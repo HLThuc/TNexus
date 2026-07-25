@@ -1,0 +1,83 @@
+version: '3.8'
+
+services:
+  # Backend API Service (NestJS)
+  backend:
+    build:
+      context: ./backend-nestjs
+      dockerfile: Dockerfile
+    ports:
+      - "${BACKEND_PORT:-3000}:3000"
+    environment:
+      - NODE_ENV=production
+      - DB_HOST=postgres
+      - DB_PORT=${DB_PORT:-5432}
+      - DB_USER=${DB_USER:-postgres}
+      - DB_PASSWORD=${DB_PASSWORD:-password}
+      - REDIS_HOST=redis
+      - REDIS_PORT=${REDIS_PORT:-6379}
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-redis_password}
+    depends_on:
+      - postgres
+      - redis
+    volumes:
+      - ./backend-nestjs:/app
+      - /app/node_modules
+    networks:
+      - t-iot-network
+
+  # Frontend Service (Vue.js)
+  frontend:
+    build:
+      context: ./frontend-vuejs
+      dockerfile: Dockerfile
+    ports:
+      - "${FRONTEND_PORT:-8080}:8080"
+    environment:
+      - VUE_APP_API_URL=http://backend:${BACKEND_PORT:-3000}
+    depends_on:
+      - backend
+    volumes:
+      - ./frontend-vuejs:/app
+      - /app/node_modules
+    networks:
+      - t-iot-network
+
+  # PostgreSQL Database
+  postgres:
+    build:
+      context: ./postgres
+      dockerfile: Dockerfile
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    environment:
+      - POSTGRES_USER=${DB_USER:-postgres}
+      - POSTGRES_PASSWORD=${DB_PASSWORD:-password}
+      - POSTGRES_DB=t_iot_db
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres/init-scripts:/docker-entrypoint-initdb.d
+    networks:
+      - t-iot-network
+
+  # Redis Cache
+  redis:
+    build:
+      context: ./redis
+      dockerfile: Dockerfile
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    environment:
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-redis_password}
+    volumes:
+      - redis_data:/data
+    networks:
+      - t-iot-network
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  t-iot-network:
+    driver: bridge

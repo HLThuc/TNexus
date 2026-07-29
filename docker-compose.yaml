@@ -9,7 +9,7 @@ services:
     ports:
       - "${BACKEND_PORT:-3000}:3000"
     environment:
-      - NODE_ENV=production
+      - NODE_ENV=development
       - DB_HOST=postgres
       - DB_PORT=${DB_PORT:-5432}
       - DB_USER=${DB_USER:-postgres}

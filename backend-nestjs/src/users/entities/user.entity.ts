@@ -16,4 +16,10 @@ export class User {
 
   @Column({ default: 'user' })
   role!: string;
+
+  @Column({ name: 'created_at' })
+  createdAt!: Date;
+
+  @Column({ name: 'updated_at' })
+  updatedAt!: Date;
 }

@@ -1,6 +1,6 @@
 import { Body, Controller, Post } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { LoginDto } from './auth.dto';
+import { LoginDto, LoginResponse } from './auth.dto';
 import { AuthService } from './auth.service';
 
 @ApiTags('1. auth')
@@ -11,7 +11,7 @@ export class AuthController {
     ) {}
 
     @Post('login')
-    async login(@Body() loginDto: LoginDto) {
+    async login(@Body() loginDto: LoginDto): Promise<LoginResponse> {
         return await this.authService.login(loginDto.email, loginDto.password);
     }
 }

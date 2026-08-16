@@ -19,7 +19,7 @@ export class UserController {
   ) {}
 
   @Post()
-  @Roles(UserRoles.SUPPER_ADMIN)
+  @Roles(UserRoles.SUPPER_ADMIN, UserRoles.ADMIN)
   @ApiResponse({
     status: 201,
     description: 'The user has been successfully created.',

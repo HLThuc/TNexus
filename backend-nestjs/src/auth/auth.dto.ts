@@ -1,5 +1,6 @@
 import { ApiProperty } from "@nestjs/swagger";
 import { IsEmail, IsNotEmpty, IsString } from "class-validator";
+import { User } from "src/users/entities/user.entity";
 
 export class LoginDto {
     @IsNotEmpty()
@@ -17,4 +18,11 @@ export class LoginDto {
     @IsNotEmpty()
     @IsString()
     password!: string;
+}
+
+export type SaveUser = Omit<User, 'passwordHash'>;
+
+export class LoginResponse {
+    access_token!: string;
+    user!: SaveUser;
 }

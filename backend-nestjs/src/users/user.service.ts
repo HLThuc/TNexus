@@ -1,9 +1,10 @@
-import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
+import { ForbiddenException, HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { User } from './entities/user.entity';
 import * as bcrypt from 'bcrypt';
 import { CreateUserDto } from './user.dto';
+import { UserRoleMap } from './user.data';
 
 @Injectable()
 export class UserService {
@@ -17,6 +18,9 @@ export class UserService {
   }
 
   async createUser(createUserDto: CreateUserDto, currentRole: string): Promise<User> {
+    if (UserRoleMap[currentRole] >= UserRoleMap[createUserDto.role]) {
+      throw new ForbiddenException(`The '${currentRole}' role account does not have sufficient authority to create an account with the '${createUserDto.role}' role.`);
+    }
     const { email, name, password, role } = createUserDto;
     const usedEmailUser = await this.findByEmail(email);
     if (usedEmailUser) {

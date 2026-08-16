@@ -1,5 +1,6 @@
 import { ApiProperty } from "@nestjs/swagger";
-import { IsEmail, IsNotEmpty, IsNumber, IsString } from "class-validator";
+import { IsEmail, IsEnum, IsNotEmpty, IsNumber, IsString } from "class-validator";
+import { UserRoles } from "./user.data";
 
 export class CreateUserDto {
     @IsNotEmpty()
@@ -25,7 +26,9 @@ export class CreateUserDto {
     })
     password!: string;
 
-    @IsString()
+    @IsEnum(UserRoles, {
+        message: `The role must be one of the following values: ${Object.values(UserRoles).join(', ')}`
+    })
     @ApiProperty({
         example: "user",
         description: "role of registering user"

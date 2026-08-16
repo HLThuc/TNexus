@@ -3,6 +3,7 @@ import { HttpException, HttpStatus, Injectable, UnauthorizedException } from '@n
 import { JwtService } from '@nestjs/jwt';
 import { UserService } from 'src/users/user.service';
 import * as bcrypt from 'bcrypt';
+import { LoginResponse } from './auth.dto';
 
 @Injectable()
 export class AuthService {
@@ -21,7 +22,7 @@ export class AuthService {
     return null;
   }
 
-  async login(email: string, password: string): Promise<{ access_token: string }> {
+  async login(email: string, password: string): Promise<LoginResponse> {
     const user = await this.usersService.findByEmail(email);
     if (!user) {
       throw new HttpException(
@@ -32,8 +33,10 @@ export class AuthService {
     if (bcrypt.compareSync(password, user.passwordHash)) {
       const payload = { email: user.email, sub: user.id, role: user.role };
       const jwt = this.jwtService.sign(payload);
+      const { passwordHash, ...userData } = user;
       return {
         access_token: jwt,
+        user: { ...userData },
       };
     }
     throw new HttpException(

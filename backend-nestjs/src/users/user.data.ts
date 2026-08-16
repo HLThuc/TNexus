@@ -1,7 +1,7 @@
-export const UserRoles = {
-    SUPPER_ADMIN: "super_admin",
-    ADMIN: "admin",
-    USER: "user",
+export enum UserRoles {
+    SUPPER_ADMIN = 'super_admin',
+    ADMIN = 'admin',
+    USER = 'user',
 }
 
 export const UserRoleMap = {

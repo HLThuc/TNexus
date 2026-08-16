@@ -9,3 +9,4 @@
 
 * create migration file: `yarn migration:generate`
 * run migration: `yarn migration:run`
+* revert: `migration:revert`

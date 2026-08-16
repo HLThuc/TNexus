@@ -1,10 +1,17 @@
-import { Controller, Get, Post } from '@nestjs/common';
-import { ApiTags, ApiResponse } from '@nestjs/swagger';
+import { Controller, Get, Post, UseGuards } from '@nestjs/common';
+import { ApiTags, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { User } from './entities/user.entity';
+import { UserService } from './user.service';
+import { AuthGuard } from '@nestjs/passport';
 
-@ApiTags('users')
+@ApiTags('2. users')
 @Controller('users')
+@ApiBearerAuth('JWT-auth')
+@UseGuards(AuthGuard('jwt'))
 export class UserController {
+  constructor(
+    private userService: UserService
+  ) {}
 
   @Post()
   @ApiResponse({

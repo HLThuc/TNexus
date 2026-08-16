@@ -6,14 +6,29 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   
   const config = new DocumentBuilder()
-    .setTitle('Hello World API')
-    .setDescription('A simple Hello World API example with Swagger documentation')
+    .setTitle('API Documentation')
     .setVersion('1.0')
     .addTag('hello')
+    .addBearerAuth(
+      {
+        type: 'http',
+        scheme: 'bearer',
+        bearerFormat: 'JWT',
+        name: 'JWT',
+        description: 'Enter the JWT Access Token here.',
+        in: 'header',
+      },
+      'JWT-auth', // Security Key Name
+    )
     .build();
     
   const document = SwaggerModule.createDocument(app, config);
-  SwaggerModule.setup('api-docs', app, document);
+  SwaggerModule.setup('api-docs', app, document, {
+      swaggerOptions: {
+      tagsSorter: 'alpha',
+      operationsSorter: 'alpha',
+    },
+  });
 
   await app.listen(3000);
 }

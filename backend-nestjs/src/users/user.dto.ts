@@ -49,3 +49,12 @@ export class CurrentUserDto {
     @IsString()
     role!: string;
 }
+
+export class RenameDto {
+    @IsString()
+    @IsNotEmpty()
+    @ApiProperty({
+        example: "newName",
+    })
+    name!: string;
+}

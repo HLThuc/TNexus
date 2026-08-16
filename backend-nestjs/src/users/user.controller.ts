@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { User } from './entities/user.entity';
 import { UserService } from './user.service';
@@ -6,8 +6,9 @@ import { AuthGuard } from '@nestjs/passport';
 import { RolesGuard } from 'src/auth/guards/roles.guard';
 import { Roles } from 'src/auth/decorators/roles.decorator';
 import { UserRoles } from './user.data';
-import { CreateUserDto, CurrentUserDto } from './user.dto';
+import { CreateUserDto, CurrentUserDto, RenameDto } from './user.dto';
 import { CurrentUser } from 'src/auth/decorators/current-user.decorator';
+import { SafeUser } from 'src/auth/auth.dto';
 
 @ApiTags('2. users')
 @Controller('users')
@@ -51,5 +52,18 @@ export class UserController {
   @ApiResponse({ status: 200, description: 'Returns a hello message' })
   getUser(): string {
     return 'oke user';
+  }
+
+  @Patch(':id/rename')
+  async renameUser(
+    @Param('id') id: number,
+    @Body() newName: RenameDto,
+    @CurrentUser() currentUser: CurrentUserDto,
+  ): Promise<{ success: boolean, data: SafeUser }> {
+    const updatedUser = await this.userService.rename(id, newName.name, currentUser.role);
+    return {
+      success: true,
+      data: updatedUser
+    };
   }
 }

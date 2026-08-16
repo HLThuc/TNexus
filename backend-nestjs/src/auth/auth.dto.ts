@@ -20,9 +20,9 @@ export class LoginDto {
     password!: string;
 }
 
-export type SaveUser = Omit<User, 'passwordHash'>;
+export type SafeUser = Omit<User, 'passwordHash'>;
 
 export class LoginResponse {
     access_token!: string;
-    user!: SaveUser;
+    user!: SafeUser;
 }

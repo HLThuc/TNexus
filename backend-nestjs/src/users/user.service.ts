@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { User } from './entities/user.entity';
 import * as bcrypt from 'bcrypt';
-import { UserLoginResponse } from './user.dto';
+import { CreateUserDto } from './user.dto';
 
 @Injectable()
 export class UserService {
@@ -16,18 +16,19 @@ export class UserService {
     return this.userRepository.findOne({ where: { email } });
   }
 
-  async createUser(email: string, password: string): Promise<User> {
+  async createUser(createUserDto: CreateUserDto, currentRole: string): Promise<User> {
+    const { email, name, password, role } = createUserDto;
     const usedEmailUser = await this.findByEmail(email);
     if (usedEmailUser) {
       throw new HttpException("this email has been use, please use other email", HttpStatus.FORBIDDEN);
     }
-    const salt = await bcrypt.genSalt(10);
+    const salt = bcrypt.genSaltSync(10);
     const passwordHash = await bcrypt.hash(password, salt);
     const newAdmin = this.userRepository.create({
         email: email,
-        name: 'Super Admin',
+        name: name,
         passwordHash: passwordHash,
-        role: 'super_admin'
+        role: role
     });
     return this.userRepository.save(newAdmin);
   }

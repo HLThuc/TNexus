@@ -1,19 +1,25 @@
-import { Controller, Get, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { User } from './entities/user.entity';
 import { UserService } from './user.service';
 import { AuthGuard } from '@nestjs/passport';
+import { RolesGuard } from 'src/auth/guards/roles.guard';
+import { Roles } from 'src/auth/decorators/roles.decorator';
+import { UserRoles } from './user.data';
+import { CreateUserDto, CurrentUserDto } from './user.dto';
+import { CurrentUser } from 'src/auth/decorators/current-user.decorator';
 
 @ApiTags('2. users')
 @Controller('users')
 @ApiBearerAuth('JWT-auth')
-@UseGuards(AuthGuard('jwt'))
+@UseGuards(AuthGuard('jwt'), RolesGuard)
 export class UserController {
   constructor(
     private userService: UserService
   ) {}
 
   @Post()
+  @Roles(UserRoles.SUPPER_ADMIN)
   @ApiResponse({
     status: 201,
     description: 'The user has been successfully created.',
@@ -33,8 +39,12 @@ export class UserController {
       }
     }
   })
-  createUser(): User | null {
-    return null;
+  async createUser(
+    @Body() body: CreateUserDto,
+    @CurrentUser() currentUser: CurrentUserDto,
+  ) {
+    await this.userService.createUser(body, currentUser.role);
+    return currentUser;
   }
 
   @Get()

@@ -5,14 +5,14 @@ export class LoginDto {
     @IsNotEmpty()
     @ApiProperty({
         example: 'admin@example.com',
-        description: 'Email đăng nhập',
+        description: 'Login Email',
     })
     @IsEmail()
     email!: string;
 
     @ApiProperty({
         example: '12345678',
-        description: 'Mật khẩu người dùng',
+        description: 'user password',
     })
     @IsNotEmpty()
     @IsString()

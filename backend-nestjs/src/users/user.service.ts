@@ -1,11 +1,11 @@
 import { ForbiddenException, HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { User } from './entities/user.entity';
 import * as bcrypt from 'bcrypt';
 import { CreateUserDto } from './user.dto';
-import { UserRoleMap } from './user.data';
-import { SafeUser } from 'src/auth/auth.dto';
+import { UserRoleEnum, UserRoleMap, UserRoles } from './user.data';
+import { SafeUser } from '@/auth/auth.dto';
 
 @Injectable()
 export class UserService {
@@ -18,7 +18,7 @@ export class UserService {
     return this.userRepository.findOne({ where: { email } });
   }
 
-  async createUser(createUserDto: CreateUserDto, currentRole: string): Promise<User> {
+  async createUser(createUserDto: CreateUserDto, currentRole: UserRoleEnum): Promise<SafeUser> {
     if (UserRoleMap[currentRole] >= UserRoleMap[createUserDto.role]) {
       throw new ForbiddenException(`The '${currentRole}' role account does not have sufficient authority to create an account with the '${createUserDto.role}' role.`);
     }
@@ -28,21 +28,23 @@ export class UserService {
       throw new HttpException("this email has been use, please use other email", HttpStatus.FORBIDDEN);
     }
     const salt = bcrypt.genSaltSync(10);
-    const passwordHash = await bcrypt.hash(password, salt);
+    const hashedPassword = await bcrypt.hash(password, salt);
     const newAdmin = this.userRepository.create({
         email: email,
         name: name,
-        passwordHash: passwordHash,
+        passwordHash: hashedPassword,
         role: role
     });
-    return this.userRepository.save(newAdmin);
+    const newUser = await this.userRepository.save(newAdmin);
+    const { passwordHash, ...dataUser } = newUser;
+    return dataUser;
   }
 
   async findById(id: number): Promise<User | null> {
     return this.userRepository.findOne({ where: { id } });
   }
 
-  async rename(id: number, newName: string, currentRole: string): Promise<SafeUser> {
+  async rename(id: number, newName: string, currentRole: UserRoleEnum): Promise<SafeUser> {
     const user = await this.findById(id);
     if (!user) {
       throw new HttpException("user id is now available", HttpStatus.NOT_FOUND);
@@ -59,4 +61,58 @@ export class UserService {
     return userData;
   }
 
+  async getUserInfo(id: number): Promise<SafeUser> {
+    const user = await this.findById(id);
+    if (!user) {
+      throw new HttpException("id account is not found", HttpStatus.NOT_FOUND);
+    }
+    const { passwordHash, ...userInfo } = user;
+    return userInfo;
+  }
+
+  async getUsers(currentRole: UserRoleEnum): Promise<SafeUser[]> {
+    const validRoles = UserRoles.filter(role => UserRoleMap[role] > UserRoleMap[currentRole]);
+    const users = await this.userRepository.find({
+      where: {
+        role: In(validRoles)
+      }
+    });
+    return users.map(user => {
+      const { passwordHash, ...userInfo } = user;
+      return userInfo;
+    });
+  }
+
+  async deleteUser(id: number, currentRole: UserRoleEnum): Promise<boolean> {
+    const deletingUser = await this.findById(id);
+    if (!deletingUser) {
+      throw new HttpException("user id is not available", HttpStatus.NOT_FOUND);
+    }
+    if (UserRoleMap[currentRole] > UserRoleMap[deletingUser.role]) {
+      throw new ForbiddenException(`The '${currentRole}' role account does not have sufficient authority to delete an account with the '${deletingUser.role}' role.`);
+    }
+    const res = await this.userRepository.delete(id);
+    if (res.affected === 0) {
+      throw new HttpException("delete user failed", HttpStatus.BAD_GATEWAY);
+    }
+    return true;
+  }
+
+  async changePassword(id: number, oldPassword: string, newPassword: string): Promise<boolean> {
+    const user = await this.findById(id);
+    if (!user) {
+      throw new HttpException("user id is not available", HttpStatus.NOT_FOUND);
+    }
+    if (oldPassword === newPassword) {
+      throw new HttpException("old password and new password must be difference", HttpStatus.FORBIDDEN);
+    }
+    if (!bcrypt.compareSync(oldPassword, user.passwordHash)) {
+      throw new HttpException("wrong old password", HttpStatus.FORBIDDEN);
+    }
+    const salt = bcrypt.genSaltSync(10);
+    const hashedPassword = await bcrypt.hash(newPassword, salt);
+    user.passwordHash = hashedPassword;
+    await this.userRepository.save(user);
+    return true;
+  }
 }

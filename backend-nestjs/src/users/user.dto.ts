@@ -1,6 +1,6 @@
 import { ApiProperty } from "@nestjs/swagger";
-import { IsEmail, IsEnum, IsNotEmpty, IsNumber, IsString } from "class-validator";
-import { UserRoles } from "./user.data";
+import { IsEmail, IsEnum, IsNotEmpty, IsNumber, IsString, IsStrongPassword } from "class-validator";
+import { UserRoleEnum } from "./user.data";
 
 export class CreateUserDto {
     @IsNotEmpty()
@@ -26,14 +26,14 @@ export class CreateUserDto {
     })
     password!: string;
 
-    @IsEnum(UserRoles, {
-        message: `The role must be one of the following values: ${Object.values(UserRoles).join(', ')}`
+    @IsEnum(UserRoleEnum, {
+        message: `The role must be one of the following values: ${Object.values(UserRoleEnum).join(', ')}`
     })
     @ApiProperty({
         example: "user",
         description: "role of registering user"
     })
-    role!: string;
+    role!: UserRoleEnum;
 }
 
 export class CurrentUserDto {
@@ -43,11 +43,14 @@ export class CurrentUserDto {
 
     @IsNotEmpty()
     @IsNumber()
-    sub!: string;
+    sub!: number;
 
     @IsNotEmpty()
     @IsString()
-    role!: string;
+    @IsEnum(UserRoleEnum, {
+        message: `The role must be one of the following values: ${Object.values(UserRoleEnum).join(', ')}`
+    })
+    role!: UserRoleEnum;
 }
 
 export class RenameDto {
@@ -57,4 +60,19 @@ export class RenameDto {
         example: "newName",
     })
     name!: string;
+}
+
+export class ChangePasswordDto {
+  @ApiProperty({ example: 'OldPass@123' })
+  @IsNotEmpty()
+  @IsString()
+  old_password!: string;
+
+  @ApiProperty({ example: 'NewPass@456' })
+  @IsNotEmpty()
+  @IsStrongPassword(
+    { minLength: 8, minUppercase: 1, minNumbers: 1, minSymbols: 1 },
+    { message: 'The new password must be at least 8 characters long and include uppercase letters, numbers, and special characters.' }
+  )
+  new_password!: string;
 }

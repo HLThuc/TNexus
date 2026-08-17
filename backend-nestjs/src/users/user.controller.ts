@@ -1,14 +1,14 @@
-import { Body, Controller, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { User } from './entities/user.entity';
 import { UserService } from './user.service';
 import { AuthGuard } from '@nestjs/passport';
-import { RolesGuard } from 'src/auth/guards/roles.guard';
-import { Roles } from 'src/auth/decorators/roles.decorator';
-import { UserRoles } from './user.data';
-import { CreateUserDto, CurrentUserDto, RenameDto } from './user.dto';
-import { CurrentUser } from 'src/auth/decorators/current-user.decorator';
-import { SafeUser } from 'src/auth/auth.dto';
+import { RolesGuard } from '@/auth/guards/roles.guard';
+import { Roles } from '@/auth/decorators/roles.decorator';
+import { UserRoleEnum } from './user.data';
+import { ChangePasswordDto, CreateUserDto, CurrentUserDto, RenameDto } from './user.dto';
+import { CurrentUser } from '@/auth/decorators/current-user.decorator';
+import { SafeUser } from '@/auth/auth.dto';
 
 @ApiTags('2. users')
 @Controller('users')
@@ -20,7 +20,7 @@ export class UserController {
   ) {}
 
   @Post()
-  @Roles(UserRoles.SUPPER_ADMIN, UserRoles.ADMIN)
+  @Roles(UserRoleEnum.SUPPER_ADMIN, UserRoleEnum.ADMIN)
   @ApiResponse({
     status: 201,
     description: 'The user has been successfully created.',
@@ -43,15 +43,35 @@ export class UserController {
   async createUser(
     @Body() body: CreateUserDto,
     @CurrentUser() currentUser: CurrentUserDto,
-  ) {
-    await this.userService.createUser(body, currentUser.role);
-    return currentUser;
+  ): Promise<{ success: boolean, data: SafeUser }> {
+    const newUser = await this.userService.createUser(body, currentUser.role);
+    return {
+      success: true,
+      data: newUser,
+    };
+  }
+
+  @Get(':id')
+  @ApiResponse({ status: 200, description: 'Returns user information' })
+  async getUserInfo(
+    @Param('id') id: number,
+  ): Promise<{ success: boolean, data: SafeUser }> {
+    const userInfo = await this.userService.getUserInfo(id);
+    return {
+      success: true,
+      data: userInfo
+    };
   }
 
   @Get()
-  @ApiResponse({ status: 200, description: 'Returns a hello message' })
-  getUser(): string {
-    return 'oke user';
+  async getUsers(
+    @CurrentUser() currentUser: CurrentUserDto,
+  ): Promise<{ success: boolean, data: SafeUser[] }> {
+    const users = await this.userService.getUsers(currentUser.role);
+    return {
+      success: true,
+      data: users
+    }
   }
 
   @Patch(':id/rename')
@@ -65,5 +85,27 @@ export class UserController {
       success: true,
       data: updatedUser
     };
+  }
+
+  @Delete(':id')
+  async deleteUser(
+    @Param('id') id: number,
+    @CurrentUser() currentUser: CurrentUserDto,
+  ): Promise<{ success: boolean }> {
+    const res = await this.userService.deleteUser(id, currentUser.role);
+    return {
+      success: res
+    };
+  }
+  
+  @Patch('change-password')
+  async changePassword(
+    @CurrentUser() currentUser: CurrentUserDto,
+    @Body() body: ChangePasswordDto,
+  ): Promise<{ success: boolean }> {
+    await this.userService.changePassword(currentUser.sub, body.old_password, body.new_password);
+    return {
+      success: true,
+    }
   }
 }

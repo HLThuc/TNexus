@@ -6,11 +6,18 @@ import { AuthController } from './auth.controller';
 import { UserModule } from '@/users/user.module';
 import { JwtStrategy } from './auth.strategy';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { EmailModule } from '@/email/email.module';
+import { RedisModule } from '@/redis/redis.module';
+import { User } from '@/users/entities/user.entity';
+import { TypeOrmModule } from '@nestjs/typeorm';
 
 @Module({
   imports: [
     UserModule,
     PassportModule,
+    EmailModule,
+    RedisModule,
+    TypeOrmModule.forFeature([User]),
     JwtModule.registerAsync({
       imports: [ConfigModule],
       inject: [ConfigService],

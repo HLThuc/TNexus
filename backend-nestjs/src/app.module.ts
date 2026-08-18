@@ -5,6 +5,8 @@ import { ConfigModule } from '@nestjs/config';
 import { UserModule } from './users/user.module';
 import { AuthModule } from './auth/auth.module';
 import { SeedModule } from './database/seed.module';
+import { EmailModule } from './email/email.module';
+import { RedisModule } from './redis/redis.module';
 
 @Module({
   imports: [
@@ -16,6 +18,8 @@ import { SeedModule } from './database/seed.module';
     }),
     ConfigModule.forRoot({ isGlobal: true }),
     AuthModule,
+    EmailModule,
+    RedisModule,
   ],
   controllers: [],
   providers: [],

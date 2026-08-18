@@ -26,6 +26,7 @@ export class CreateUserDto {
     })
     password!: string;
 
+    @IsNotEmpty()
     @IsEnum(UserRoleEnum, {
         message: `The role must be one of the following values: ${Object.values(UserRoleEnum).join(', ')}`
     })

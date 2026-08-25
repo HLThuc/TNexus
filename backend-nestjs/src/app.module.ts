@@ -7,6 +7,8 @@ import { AuthModule } from './auth/auth.module';
 import { SeedModule } from './database/seed.module';
 import { EmailModule } from './email/email.module';
 import { RedisModule } from './redis/redis.module';
+import { DeviceModule } from './devices/device.module';
+import { TelemetryModule } from './telemetries/telemetry.module';
 
 @Module({
   imports: [
@@ -20,6 +22,8 @@ import { RedisModule } from './redis/redis.module';
     AuthModule,
     EmailModule,
     RedisModule,
+    DeviceModule,
+    TelemetryModule,
   ],
   controllers: [],
   providers: [],

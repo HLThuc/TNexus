@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
 import { User } from './entities/user.entity';
 import { UserService } from './user.service';
@@ -51,12 +51,12 @@ export class UserController {
     };
   }
 
-  @Get(':id')
-  @ApiResponse({ status: 200, description: 'Returns user information' })
-  async getUserInfo(
-    @Param('id') id: number,
+  @Get('info')
+  async getCurrentUserInfo(
+    @CurrentUser() currentUser: CurrentUserDto,
   ): Promise<{ success: boolean, data: SafeUser }> {
-    const userInfo = await this.userService.getUserInfo(id);
+    console.log('idddd: ', currentUser.id);
+    const userInfo = await this.userService.getUserInfo(currentUser.id);
     return {
       success: true,
       data: userInfo
@@ -74,9 +74,21 @@ export class UserController {
     }
   }
 
+  @Get(':id')
+  @ApiResponse({ status: 200, description: 'Returns user information' })
+  async getUserInfo(
+    @Param('id', ParseIntPipe) id: number,
+  ): Promise<{ success: boolean, data: SafeUser }> {
+    const userInfo = await this.userService.getUserInfo(id);
+    return {
+      success: true,
+      data: userInfo
+    };
+  }
+
   @Patch(':id/rename')
   async renameUser(
-    @Param('id') id: number,
+    @Param('id', ParseIntPipe) id: number,
     @Body() newName: RenameDto,
     @CurrentUser() currentUser: CurrentUserDto,
   ): Promise<{ success: boolean, data: SafeUser }> {
@@ -89,7 +101,7 @@ export class UserController {
 
   @Delete(':id')
   async deleteUser(
-    @Param('id') id: number,
+    @Param('id', ParseIntPipe) id: number,
     @CurrentUser() currentUser: CurrentUserDto,
   ): Promise<{ success: boolean }> {
     const res = await this.userService.deleteUser(id, currentUser.role);
@@ -103,7 +115,7 @@ export class UserController {
     @CurrentUser() currentUser: CurrentUserDto,
     @Body() body: ChangePasswordDto,
   ): Promise<{ success: boolean }> {
-    await this.userService.changePassword(currentUser.sub, body.old_password, body.new_password);
+    await this.userService.changePassword(currentUser.id, body.old_password, body.new_password);
     return {
       success: true,
     }

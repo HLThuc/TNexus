@@ -44,7 +44,7 @@ export class CurrentUserDto {
 
     @IsNotEmpty()
     @IsNumber()
-    sub!: number;
+    id!: number;
 
     @IsNotEmpty()
     @IsString()

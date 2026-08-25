@@ -54,7 +54,7 @@ export class UserService {
     }
     const res = await this.userRepository.update(id, { name: newName });
     if (res.affected === 0) {
-      throw new HttpException("update user name failed", HttpStatus.BAD_GATEWAY);
+      throw new HttpException("update user name failed", HttpStatus.BAD_REQUEST);
     }
     let { passwordHash, ...userData } = user;
     userData.name = newName;
@@ -93,7 +93,7 @@ export class UserService {
     }
     const res = await this.userRepository.delete(id);
     if (res.affected === 0) {
-      throw new HttpException("delete user failed", HttpStatus.BAD_GATEWAY);
+      throw new HttpException("delete user failed", HttpStatus.BAD_REQUEST);
     }
     return true;
   }
@@ -114,5 +114,12 @@ export class UserService {
     user.passwordHash = hashedPassword;
     await this.userRepository.save(user);
     return true;
+  }
+
+  async validateUser(id: number) {
+    const user = await this.findById(id);
+    if (!user) {
+      throw new HttpException("user id is not available", HttpStatus.NOT_FOUND);
+    }
   }
 }

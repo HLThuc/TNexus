@@ -45,7 +45,7 @@ export class AuthService {
       );
     }
     if (bcrypt.compareSync(password, user.passwordHash)) {
-      const payload = { email: user.email, sub: user.id, role: user.role };
+      const payload = { email: user.email, id: user.id, role: user.role };
       const jwt = this.jwtService.sign(payload);
       const { passwordHash, ...userData } = user;
       return {

@@ -4,7 +4,8 @@ import { Device } from "./entities/device.entity";
 import { Repository } from "typeorm";
 import { randomUUID } from "crypto";
 import { UserService } from "@/users/user.service";
-import { updateDeviceDto } from "./device.dto";
+import { UpdateDeviceDto } from "./device.dto";
+import { PaginationResponse } from "@/shared/dtos/pagination-response.dto";
 
 
 @Injectable()
@@ -29,14 +30,36 @@ export class DeviceService {
         return res;
     }
 
-    async getDeviceFromUserId(user_id: number): Promise<Device[]> {
+    async getDeviceFromUserId(user_id: number, page: number, limit: number): Promise<{ data: Device[], pagination: PaginationResponse }> {
         await this.userService.validateUser(user_id);
+        const total = await this.deviceRepository.count({
+            where: {
+                user_id: user_id,
+            }
+        })
+        const totalPage = Math.ceil(total / limit);
+        const offset = (page - 1) * limit;
+        if (offset >= total) {
+            throw new HttpException(`Page ${page} is out of range. Total pages: ${totalPage}`, HttpStatus.BAD_REQUEST);
+        }
         const devices = await this.deviceRepository.find({
             where: {
-                user_id: user_id
-            }
+                user_id: user_id,
+            },
+            take: limit,
+            skip: offset,
         });
-        return devices;
+        return {
+            data: devices,
+            pagination: {
+                page: page,
+                limit: limit,
+                total_page: totalPage,
+                total_item: total,
+                can_next: page * limit < total,
+                can_prev: page > 1,
+            }
+        };
     }
 
     async getDeviceById(id: number): Promise<Device> {
@@ -51,7 +74,7 @@ export class DeviceService {
         return device;
     }
 
-    async updateDevice(data: updateDeviceDto): Promise<Device> {
+    async updateDevice(data: UpdateDeviceDto): Promise<Device> {
         const device = await this.getDeviceById(data.id);
         device.name = data.name;
         device.user_id = data.user_id;

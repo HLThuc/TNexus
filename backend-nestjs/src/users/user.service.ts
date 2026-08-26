@@ -6,6 +6,7 @@ import * as bcrypt from 'bcrypt';
 import { CreateUserDto } from './user.dto';
 import { UserRoleEnum, UserRoleMap, UserRoles } from './user.data';
 import { SafeUser } from '@/auth/auth.dto';
+import { PaginationResponse } from '@/shared/dtos/pagination-response.dto';
 
 @Injectable()
 export class UserService {
@@ -70,17 +71,42 @@ export class UserService {
     return userInfo;
   }
 
-  async getUsers(currentRole: UserRoleEnum): Promise<SafeUser[]> {
-    const validRoles = UserRoles.filter(role => UserRoleMap[role] > UserRoleMap[currentRole]);
-    const users = await this.userRepository.find({
+  async getUsers(currentRole: UserRoleEnum, page: number, limit: number): Promise<{ data: SafeUser[], pagination: PaginationResponse }> {
+    const validRoles = currentRole === UserRoleEnum.SUPPER_ADMIN ?
+      UserRoles :
+      UserRoles.filter(role => UserRoleMap[role] > UserRoleMap[currentRole]);
+    const total = await this.userRepository.count({
       where: {
         role: In(validRoles)
       }
     });
-    return users.map(user => {
+    const totalPage = Math.ceil(total / limit);
+    const offset = (page - 1) * limit;
+    if (offset >= total) {
+      throw new HttpException(`Page ${page} is out of range. Total pages: ${totalPage}`, HttpStatus.BAD_REQUEST);
+    }
+    const users = await this.userRepository.find({
+      where: {
+        role: In(validRoles)
+      },
+      take: limit,
+      skip: offset,
+    });
+    const usersResult = users.map(user => {
       const { passwordHash, ...userInfo } = user;
       return userInfo;
     });
+    return {
+      data: usersResult,
+      pagination: {
+        page: page,
+        limit: limit,
+        total_page: totalPage,
+        total_item: total,
+        can_next: page * limit < total,
+        can_prev: page > 1,
+      }
+    }
   }
 
   async deleteUser(id: number, currentRole: UserRoleEnum): Promise<boolean> {

@@ -3,11 +3,12 @@ import { Body, Controller, Delete, ForbiddenException, Get, Logger, Param, Parse
 import { AuthGuard } from "@nestjs/passport";
 import { ApiBearerAuth, ApiQuery, ApiTags } from "@nestjs/swagger";
 import { DeviceService } from "./device.service";
-import { CreateDeviceDto, updateDeviceDto } from "./device.dto";
+import { CreateDeviceDto, UpdateDeviceDto } from "./device.dto";
 import { CurrentUser } from "@/auth/decorators/current-user.decorator";
 import { CurrentUserDto } from "@/users/user.dto";
 import { Device } from "./entities/device.entity";
 import { UserRoleEnum } from "@/users/user.data";
+import { PaginationResponse } from "@/shared/dtos/pagination-response.dto";
 
 
 @ApiTags('3. devices')
@@ -40,21 +41,39 @@ export class DeviceController {
         type: Number,
         description: "user ID (If not provided, the current user's ID will be used)",
     })
+    @ApiQuery({
+        name: 'page',
+        required: false,
+        type: Number,
+        description: "Page number (e.g. 1, 2...). Default: 1",
+    })
+    @ApiQuery({
+        name: 'limit',
+        required: false,
+        type: Number,
+        description: "Number of items per page (e.g. 10, 20...). Default: 10",
+    })
     async getDevice(
         @CurrentUser() currentUser: CurrentUserDto,
         @Query('user_id') userId?: number,
-    ): Promise<{ success: boolean, data: Device[] }> {
-        const res = await this.deviceService.getDeviceFromUserId(userId || currentUser.id);
+        @Query('page') page?: number,
+        @Query('limit') limit?: number,
+    ): Promise<{ success: boolean, data: Device[], pagination: PaginationResponse }> {
+        const res = await this.deviceService.getDeviceFromUserId(
+            userId || currentUser.id,
+            page || 1,
+            limit || 10,
+        );
         return {
             success: true,
-            data: res,
+            ...res,
         }
     }
 
     @Patch()
     async updateDevice(
         @CurrentUser() currentUser: CurrentUserDto,
-        @Body() body: updateDeviceDto,
+        @Body() body: UpdateDeviceDto,
     ): Promise<{ success: boolean, data: Device }> {
         if (body.user_id !== currentUser.id && currentUser.role === UserRoleEnum.USER) {
             throw new ForbiddenException("Only users with the admin role have the permission to change a device's user_id.");

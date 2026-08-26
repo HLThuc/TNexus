@@ -17,7 +17,7 @@ export class CreateDeviceDto {
     user_id!: number;
 }
 
-export class updateDeviceDto extends CreateDeviceDto {
+export class UpdateDeviceDto extends CreateDeviceDto {
     @IsNumber()
     @ApiProperty({
         example: 1,

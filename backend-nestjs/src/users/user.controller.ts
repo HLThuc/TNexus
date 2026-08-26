@@ -1,5 +1,5 @@
-import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, UseGuards } from '@nestjs/common';
-import { ApiTags, ApiResponse, ApiBearerAuth } from '@nestjs/swagger';
+import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { ApiTags, ApiResponse, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { User } from './entities/user.entity';
 import { UserService } from './user.service';
 import { AuthGuard } from '@nestjs/passport';
@@ -9,6 +9,7 @@ import { UserRoleEnum } from './user.data';
 import { ChangePasswordDto, CreateUserDto, CurrentUserDto, RenameDto } from './user.dto';
 import { CurrentUser } from '@/auth/decorators/current-user.decorator';
 import { SafeUser } from '@/auth/auth.dto';
+import { PaginationResponse } from '@/shared/dtos/pagination-response.dto';
 
 @ApiTags('2. users')
 @Controller('users')
@@ -64,13 +65,31 @@ export class UserController {
   }
 
   @Get()
+  @ApiQuery({
+      name: 'page',
+      required: false,
+      type: Number,
+      description: "Page number (e.g. 1, 2...). Default: 1",
+  })
+  @ApiQuery({
+      name: 'limit',
+      required: false,
+      type: Number,
+      description: "Number of items per page (e.g. 10, 20...). Default: 10",
+  })
   async getUsers(
     @CurrentUser() currentUser: CurrentUserDto,
-  ): Promise<{ success: boolean, data: SafeUser[] }> {
-    const users = await this.userService.getUsers(currentUser.role);
+    @Query('page') page?: number,
+    @Query('limit') limit?: number,
+  ): Promise<{ success: boolean, data: SafeUser[], pagination: PaginationResponse }> {
+    const users = await this.userService.getUsers(
+      currentUser.role,
+      page || 1,
+      limit || 10,
+    );
     return {
       success: true,
-      data: users
+      ...users,
     }
   }
 

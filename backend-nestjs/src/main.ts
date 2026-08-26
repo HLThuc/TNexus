@@ -33,7 +33,6 @@ async function bootstrap() {
   SwaggerModule.setup('api-docs', app, document, {
       swaggerOptions: {
       tagsSorter: 'alpha',
-      operationsSorter: 'alpha',
     },
   });
 

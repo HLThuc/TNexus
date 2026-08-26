@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
-import { ApiTags, ApiResponse, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
+import { ApiTags, ApiResponse, ApiBearerAuth, ApiQuery, ApiOperation } from '@nestjs/swagger';
 import { User } from './entities/user.entity';
 import { UserService } from './user.service';
 import { AuthGuard } from '@nestjs/passport';
@@ -22,6 +22,10 @@ export class UserController {
 
   @Post()
   @Roles(UserRoleEnum.SUPPER_ADMIN, UserRoleEnum.ADMIN)
+  @ApiOperation({
+    summary: 'Create a new user',
+    description: 'Creates a new user with the provided details. Requires SUPER_ADMIN or ADMIN role.'
+  })
   @ApiResponse({
     status: 201,
     description: 'The user has been successfully created.',
@@ -52,7 +56,11 @@ export class UserController {
     };
   }
 
-  @Get('info')
+  @Get('me')
+  @ApiOperation({
+    summary: 'Get current user info',
+    description: 'Retrieves the information of the currently authenticated user.'
+  })
   async getCurrentUserInfo(
     @CurrentUser() currentUser: CurrentUserDto,
   ): Promise<{ success: boolean, data: SafeUser }> {
@@ -65,6 +73,10 @@ export class UserController {
   }
 
   @Get()
+  @ApiOperation({
+    summary: 'Get list of users',
+    description: 'Retrieves a paginated list of users. Supports optional page and limit query parameters.'
+  })
   @ApiQuery({
       name: 'page',
       required: false,
@@ -94,6 +106,10 @@ export class UserController {
   }
 
   @Get(':id')
+  @ApiOperation({
+    summary: 'Get user info by ID',
+    description: 'Retrieves the information of a specific user identified by the provided ID.'
+  })
   @ApiResponse({ status: 200, description: 'Returns user information' })
   async getUserInfo(
     @Param('id', ParseIntPipe) id: number,
@@ -106,6 +122,10 @@ export class UserController {
   }
 
   @Patch(':id/rename')
+  @ApiOperation({
+    summary: 'Rename a user',
+    description: 'Updates the name of an existing user identified by ID. Requires appropriate permissions.'
+  })
   async renameUser(
     @Param('id', ParseIntPipe) id: number,
     @Body() newName: RenameDto,
@@ -119,6 +139,10 @@ export class UserController {
   }
 
   @Delete(':id')
+  @ApiOperation({
+    summary: 'Delete a user',
+    description: 'Deletes the user identified by ID. Requires appropriate permissions.'
+  })
   async deleteUser(
     @Param('id', ParseIntPipe) id: number,
     @CurrentUser() currentUser: CurrentUserDto,
@@ -130,6 +154,10 @@ export class UserController {
   }
   
   @Patch('change-password')
+  @ApiOperation({
+    summary: 'Change user password',
+    description: 'Changes the current authenticated user\'s password using old and new passwords.'
+  })
   async changePassword(
     @CurrentUser() currentUser: CurrentUserDto,
     @Body() body: ChangePasswordDto,

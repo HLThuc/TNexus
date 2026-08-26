@@ -1,5 +1,5 @@
 import { Body, Controller, Post, Query } from '@nestjs/common';
-import { ApiTags } from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
 import { LoginDto, LoginResponse, registerUserDto, resetPasswordDto, sendOtpDto, verifyOtpDto } from './auth.dto';
 import { AuthService } from './auth.service';
 
@@ -11,11 +11,19 @@ export class AuthController {
     ) {}
 
     @Post('login')
+    @ApiOperation({
+        summary: 'User Login',
+        description: 'Authenticates a user with email and password, returning a login response including access token and user details.'
+    })
     async login(@Body() loginDto: LoginDto): Promise<LoginResponse> {
         return await this.authService.login(loginDto.email, loginDto.password);
     }
 
     @Post('send-otp')
+    @ApiOperation({
+        summary: 'Send OTP for Email Verification',
+        description: 'Sends an OTP to the provided email address for user registration or email verification purposes.'
+    })
     async sendOtp(
         @Body() body: sendOtpDto
     ): Promise<{ success: boolean, message: string}> {
@@ -29,6 +37,10 @@ export class AuthController {
     }
 
     @Post('register')
+    @ApiOperation({
+        summary: 'Register New User',
+        description: 'Registers a new user with the provided details and returns the created user data.'
+    })
     async register(
         @Body() body: registerUserDto
     ) {
@@ -40,6 +52,10 @@ export class AuthController {
     }
 
     @Post('forgot-password')
+    @ApiOperation({
+        summary: 'Request Password Reset',
+        description: 'Sends a password reset OTP to the user\'s email address for initiating the password recovery process.'
+    })
     async forgotPassword(
         @Body() body: sendOtpDto,
     ): Promise<{ success: boolean, message: string }> {
@@ -51,6 +67,10 @@ export class AuthController {
     }
 
     @Post('reset-password')
+    @ApiOperation({
+        summary: 'Reset User Password',
+        description: 'Resets the user\'s password using the provided email, new password, and token from the reset request.'
+    })
     async resetPassword(
         @Body() body: resetPasswordDto,
     ): Promise<{ success: boolean, message: string }> {

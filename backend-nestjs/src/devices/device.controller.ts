@@ -1,7 +1,7 @@
 import { RolesGuard } from "@/auth/guards/roles.guard";
 import { Body, Controller, Delete, ForbiddenException, Get, Logger, Param, ParseIntPipe, Patch, Post, Query, UseGuards } from "@nestjs/common";
 import { AuthGuard } from "@nestjs/passport";
-import { ApiBearerAuth, ApiQuery, ApiTags } from "@nestjs/swagger";
+import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from "@nestjs/swagger";
 import { DeviceService } from "./device.service";
 import { CreateDeviceDto, UpdateDeviceDto } from "./device.dto";
 import { CurrentUser } from "@/auth/decorators/current-user.decorator";
@@ -23,6 +23,10 @@ export class DeviceController {
     ) {}
 
     @Post()
+    @ApiOperation({
+        summary: "Create a new device",
+        description: "Creates a new device for the specified user or current user if no user ID is provided."
+    })
     async createDevice(
         @CurrentUser() currentUser: CurrentUserDto,
         @Body() body: CreateDeviceDto
@@ -35,6 +39,10 @@ export class DeviceController {
     }
 
     @Get()
+    @ApiOperation({
+        summary: "Retrieve devices",
+        description: "Fetches a list of devices for the specified user or current user if no user ID is provided. Supports pagination."
+    })
     @ApiQuery({
         name: 'user_id',
         required: false,
@@ -71,6 +79,10 @@ export class DeviceController {
     }
 
     @Patch()
+    @ApiOperation({
+        summary: "Update a device",
+        description: "Updates an existing device. If the current user is not admin, they can only update their own devices."
+    })
     async updateDevice(
         @CurrentUser() currentUser: CurrentUserDto,
         @Body() body: UpdateDeviceDto,
@@ -86,6 +98,10 @@ export class DeviceController {
     }
 
     @Delete(':id')
+    @ApiOperation({
+        summary: "Delete a device",
+        description: "Deletes the specified device by ID."
+    })
     async deleteDevice(
         @Param('id', ParseIntPipe) id: number,
     ): Promise<{ success: boolean }> {

@@ -15,7 +15,6 @@ async function bootstrap() {
   const config = new DocumentBuilder()
     .setTitle('API Documentation')
     .setVersion('1.0')
-    .addTag('hello')
     .addBearerAuth(
       {
         type: 'http',

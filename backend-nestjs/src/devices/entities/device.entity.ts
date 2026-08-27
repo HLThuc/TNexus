@@ -21,10 +21,10 @@ export class Device {
     status!: DeviceStatusEnum;
 
     @CreateDateColumn()
-    createdAt!: Date;
+    created_at!: Date;
 
     @UpdateDateColumn()
-    updatedAt!: Date;
+    updated_at!: Date;
 
     @ManyToOne(() => User, (user) => user.devices, { onDelete: 'CASCADE' })
     @JoinColumn({ name: 'user_id' })

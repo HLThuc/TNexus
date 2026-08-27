@@ -1,4 +1,4 @@
-FROM postgres:15-alpine
+FROM timescale/timescaledb:latest-pg16
 
 # Create directory for initialization scripts
 RUN mkdir -p /docker-entrypoint-initdb.d

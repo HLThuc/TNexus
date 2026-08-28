@@ -15,13 +15,9 @@ export class LoginDto {
 
     @IsNotEmpty()
     @ApiProperty({
-        example: '12345678',
+        example: 'admin1234',
         description: 'new password',
     })
-    @IsStrongPassword(
-        { minLength: 8, minUppercase: 1, minNumbers: 1, minSymbols: 1 },
-        { message: 'The new password must be at least 8 characters long and include uppercase letters, numbers, and special characters.' }
-      )
     @IsString()
     password!: string;
 }

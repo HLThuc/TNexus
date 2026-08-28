@@ -93,4 +93,13 @@ export class DeviceService {
             throw new HttpException('delete device failed', HttpStatus.BAD_REQUEST);
         }
     }
+
+    async validateDeviceOwnByUser(deviceId: number, userId: number): Promise<boolean> {
+        return await this.deviceRepository.exists({
+            where: {
+                id: deviceId,
+                user_id: userId,
+            }
+        });
+    }
 }

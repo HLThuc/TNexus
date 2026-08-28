@@ -1,5 +1,5 @@
 import { Device } from "@/devices/entities/device.entity";
-import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, PrimaryColumn, PrimaryGeneratedColumn } from "typeorm";
+import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, PrimaryColumn } from "typeorm";
 
 
 @Entity('telemetries')
@@ -23,7 +23,7 @@ export class Telemetry {
     val_string?: string;
 
     @Column({ type: 'boolean', nullable: true })
-    val_boolean?: string;
+    val_boolean?: boolean;
 
     @Column({ type: 'jsonb', nullable: true })
     val_json?: string;

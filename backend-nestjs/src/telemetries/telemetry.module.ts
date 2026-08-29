@@ -5,14 +5,24 @@ import { TelemetryController } from './telemetry.controller';
 import { TelemetryService } from './telemetry.service';
 import { DeviceModule } from '@/devices/device.module';
 import { DeviceLatestMetric } from './entities/device-latest-metric.entity';
+import { RedisModule } from '@/redis/redis.module';
+import { TelemetryBatchService } from './telemetry-batch.service';
 
 @Module({
     imports: [
         TypeOrmModule.forFeature([Telemetry, DeviceLatestMetric]),
         DeviceModule,
+        RedisModule,
     ],
-    exports: [Telemetry, TelemetryService],
+    exports: [
+        Telemetry,
+        TelemetryService,
+    ],
     controllers: [TelemetryController],
-    providers: [Telemetry, TelemetryService],
+    providers: [
+        Telemetry,
+        TelemetryService,
+        TelemetryBatchService,
+    ],
 })
 export class TelemetryModule {}

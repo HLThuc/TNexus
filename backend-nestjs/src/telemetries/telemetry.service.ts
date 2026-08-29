@@ -1,16 +1,18 @@
-import { HttpException, HttpStatus, Injectable } from "@nestjs/common";
+import { HttpException, HttpStatus, Injectable, InternalServerErrorException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Telemetry } from "./entities/telemetry.entity";
 import { Repository } from "typeorm";
 import { DeviceService } from "@/devices/device.service";
 import { DeviceLatestMetric } from "./entities/device-latest-metric.entity";
 import { TelemetrySimpleData } from "./telemetry.data";
+import { RedisService } from "@/redis/redis.service";
 
 
 @Injectable()
 export class TelemetryService {
     constructor(
         private deviceService: DeviceService,
+        private redisService: RedisService,
         @InjectRepository(Telemetry)
         private telemetryRepository: Repository<Telemetry>,
         @InjectRepository(DeviceLatestMetric)
@@ -35,38 +37,14 @@ export class TelemetryService {
         });
     }
 
-    async saveData(data: Record<string | number, any>, deviceId: number, userId: number): Promise<void> {
+    async saveData(data: Record<string, any>, deviceId: number, userId: number): Promise<void> {
         const isValidDevice = await this.deviceService.validateDeviceOwnByUser(deviceId, userId);
         if (!isValidDevice) {
             throw new HttpException('Device not found or not owned by user', HttpStatus.FORBIDDEN);
         }
-        let records: Partial<Telemetry>[] = [];
-        const timeNow = new Date();
-        for (const [key, value] of Object.entries(data)) {
-            if (value === null || value === undefined) continue;
-            const record: Partial<Telemetry> = {
-                timestamp: timeNow,
-                device_id: deviceId,
-                metric_name: key,
-            };
-            if (typeof value === 'number') {
-                if (Number.isInteger(value)) {
-                    record.val_int = value;
-                } else {
-                    record.val_double = value;
-                }
-            } else if (typeof value === 'boolean') {
-                record.val_boolean = value;
-            } else if (typeof value === 'string') {
-                record.val_string = value;
-            } else if (typeof value === 'object') {
-                record.val_json = value;
-            }
-            records.push(record);
-        }
-        if (records.length > 0) {
-            await this.telemetryRepository.save(records);
-            await this.deviceLatestMetricRepository.upsert(records, ['device_id', 'metric_name']);
+        const success = await this.redisService.pushTelemetry(data, deviceId);
+        if (!success) {
+            throw new InternalServerErrorException('System busy, failed to buffer data');
         }
     }
 
@@ -80,7 +58,7 @@ export class TelemetryService {
         return this.handleTelemetryData(rawData);
     }
 
-    async getLatestMetricData(deviceId: number) {
+    async getLatestTelemetryData(deviceId: number): Promise<TelemetrySimpleData[]> {
         const rawData = await this.deviceLatestMetricRepository.find({
             where: {
                 device_id: deviceId,

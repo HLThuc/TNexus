@@ -69,7 +69,7 @@ services:
       - "${REDIS_PORT:-6379}:6379"
     environment:
       - REDIS_PASSWORD=${REDIS_PASSWORD:-redis_password}
-    command: sh -c "redis-server /etc/redis/redis.conf --requirepass $REDIS_PASSWORD"
+    command: sh -c 'redis-server /etc/redis/redis.conf --requirepass "$$REDIS_PASSWORD"'
     volumes:
       - redis_data:/data
     networks:

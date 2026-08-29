@@ -15,5 +15,5 @@ export class saveTelemetryDto {
         example: { temperature: 27, },
         description: 'saving data'
     })
-    data!: Record<string | number, any>;
+    data!: Record<string, any>;
 }

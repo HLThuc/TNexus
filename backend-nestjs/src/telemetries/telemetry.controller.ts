@@ -1,7 +1,7 @@
 import { RolesGuard } from "@/auth/guards/roles.guard";
 import { Body, Controller, Get, Post, UseGuards } from "@nestjs/common";
 import { AuthGuard } from "@nestjs/passport";
-import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
+import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { TelemetryService } from "./telemetry.service";
 import { CurrentUser } from "@/auth/decorators/current-user.decorator";
 import { CurrentUserDto } from "@/users/user.dto";
@@ -17,6 +17,10 @@ export class TelemetryController {
     ) {}
 
     @Post()
+    @ApiOperation({
+        summary: 'Insert new telemetry data',
+        description: 'Saves new telemetry data for a specific device associated with the authenticated user.',
+    })
     async saveData(
         @CurrentUser() currentUser: CurrentUserDto,
         @Body() body: saveTelemetryDto,
@@ -25,10 +29,14 @@ export class TelemetryController {
         return { success: true };
     }
 
-    @Get()
-    async getData(
+    @Get('latest')
+    @ApiOperation({
+        summary: 'Get latest telemetry data',
+        description: 'Retrieves the most recent telemetry data for the authenticated user.',
+    })
+    async getlatestData(
         @CurrentUser() currentUser: CurrentUserDto,
     ) {
-        return await this.telemetryService.getLatestMetricData(currentUser.id);
+        return await this.telemetryService.getLatestTelemetryData(currentUser.id);
     }
 }

@@ -31,21 +31,21 @@ export class TelemetryBatchService {
                     if (value === null || value === undefined) continue;
                     const record: Partial<Telemetry> = {
                         timestamp: parsedData.timestamp,
-                        device_id: parsedData.deviceId,
-                        metric_name: key,
+                        deviceId: parsedData.deviceId,
+                        metricName: key,
                     };
                     if (typeof value === 'number') {
                         if (Number.isInteger(value)) {
-                            record.val_int = value;
+                            record.valInt = value;
                         } else {
-                            record.val_double = value;
+                            record.valDouble = value;
                         }
                     } else if (typeof value === 'boolean') {
-                        record.val_boolean = value;
+                        record.valBoolean = value;
                     } else if (typeof value === 'string') {
-                        record.val_string = value;
+                        record.valString = value;
                     } else if (typeof value === 'object') {
-                        record.val_json = value;
+                        record.valJson = value;
                     }
                     records.push(record);
                 }

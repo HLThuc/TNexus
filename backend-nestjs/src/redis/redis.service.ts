@@ -36,7 +36,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     return await this.client.del(key);
   }
 
-  async pushTelemetry(data: Record<string, any>, deviceId: number): Promise<boolean> {
+  async pushTelemetry(data: Record<string, any>, deviceId: string): Promise<boolean> {
     if (typeof data !== 'object') {
       throw new HttpException('data input must be object type', HttpStatus.FORBIDDEN);
     }

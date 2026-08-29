@@ -49,7 +49,7 @@ export class AuthService {
       const jwt = this.jwtService.sign(payload);
       const { passwordHash, ...userData } = user;
       return {
-        access_token: jwt,
+        accessToken: jwt,
         user: { ...userData },
       };
     }

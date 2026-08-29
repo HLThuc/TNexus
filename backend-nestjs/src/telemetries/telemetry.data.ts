@@ -7,6 +7,6 @@ export class TelemetrySimpleData {
 
 export class TelemetryQueueData {
     timestamp!: Date;
-    deviceId!: number;
+    deviceId!: string;
     data!: Record<string, any>;
 }

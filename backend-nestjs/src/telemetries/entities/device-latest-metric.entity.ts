@@ -3,31 +3,31 @@ import { Column, Entity, JoinColumn, ManyToOne, PrimaryColumn } from "typeorm";
 
 @Entity('device_latest_metrics')
 export class DeviceLatestMetric {
-    @PrimaryColumn({ type: 'bigint' })
-    device_id!: number;
+    @PrimaryColumn({ name: 'device_id', type: 'bigint' })
+    deviceId!: string;
 
-    @PrimaryColumn()
-    metric_name!: string;
+    @PrimaryColumn({ name: 'metric_name' })
+    metricName!: string;
 
     @Column({ type: 'timestamptz' })
     timestamp!: Date;
 
-    @Column({ type: 'bigint', nullable: true })
-    val_int?: number;
+    @Column({ name: 'val_int', type: 'bigint', nullable: true })
+    valInt?: number;
 
-    @Column({ type: 'double precision', nullable: true })
-    val_double?: number;
+    @Column({ name: 'val_double', type: 'double precision', nullable: true })
+    valDouble?: number;
 
-    @Column({ type: 'text', nullable: true })
-    val_string?: string;
+    @Column({ name: 'val_string', type: 'text', nullable: true })
+    valString?: string;
 
-    @Column({ type: 'boolean', nullable: true })
-    val_boolean?: boolean;
+    @Column({ name: 'val_boolean', type: 'boolean', nullable: true })
+    valBoolean?: boolean;
 
-    @Column({ type: 'jsonb', nullable: true })
-    val_json?: string;
+    @Column({ name: 'val_json', type: 'jsonb', nullable: true })
+    valJson?: Record<string, any>;
 
     @ManyToOne(() => Device, (device) => device.telemetries, { onDelete: 'CASCADE' })
     @JoinColumn({ name: 'device_id' })
-    device!: Device[];
+    device!: Device;
 }

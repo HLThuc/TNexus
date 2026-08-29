@@ -1,15 +1,15 @@
 import { User } from "@/users/entities/user.entity";
-import { Column, CreateDateColumn, Entity, ForeignKey, JoinColumn, ManyToOne, OneToMany, PrimaryGeneratedColumn, UpdateDateColumn } from "typeorm";
+import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, OneToMany, PrimaryGeneratedColumn, UpdateDateColumn } from "typeorm";
 import { DeviceStatusEnum } from "../device.data";
 import { Telemetry } from "@/telemetries/entities/telemetry.entity";
 
 @Entity('devices')
 export class Device {
     @PrimaryGeneratedColumn({ type: 'bigint'})
-    id!: number;
+    id!: string;
 
-    @Column({ type: 'bigint' })
-    user_id!: number
+    @Column({ name: 'user_id', type: 'bigint' })
+    userId!: string
 
     @Column()
     name!: string;
@@ -20,16 +20,16 @@ export class Device {
     @Column({ type: 'enum', enum: DeviceStatusEnum, default: DeviceStatusEnum.OFFLINE })
     status!: DeviceStatusEnum;
 
-    @CreateDateColumn()
-    created_at!: Date;
+    @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
+    createdAt!: Date;
 
-    @UpdateDateColumn()
-    updated_at!: Date;
+    @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
+    updatedAt!: Date;
 
     @ManyToOne(() => User, (user) => user.devices, { onDelete: 'CASCADE' })
     @JoinColumn({ name: 'user_id' })
     user!: User;
 
     @OneToMany(() => Telemetry, (telemetry) => telemetry.device)
-    telemetries!: Telemetry[];
+    telemetries!: Telemetry[]; 
 }

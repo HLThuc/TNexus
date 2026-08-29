@@ -23,21 +23,21 @@ export class TelemetryService {
         return rawData.map(item => {
             let value: any = null;
 
-            if (item.val_int !== null && item.val_int !== undefined) value = Number(item.val_int);
-            else if (item.val_double !== null && item.val_double !== undefined) value = item.val_double;
-            else if (item.val_string !== null && item.val_string !== undefined) value = item.val_string;
-            else if (item.val_boolean !== null && item.val_boolean !== undefined) value = item.val_boolean;
-            else if (item.val_json !== null && item.val_json !== undefined) value = item.val_json;
+            if (item.valInt !== null && item.valInt !== undefined) value = Number(item.valInt);
+            else if (item.valDouble !== null && item.valDouble !== undefined) value = item.valDouble;
+            else if (item.valString !== null && item.valString !== undefined) value = item.valString;
+            else if (item.valBoolean !== null && item.valBoolean !== undefined) value = item.valBoolean;
+            else if (item.valJson !== null && item.valJson !== undefined) value = item.valJson;
 
             return {
                 timestamp: item.timestamp,
-                metricName: item.metric_name,
+                metricName: item.metricName,
                 value: value,
             };
         });
     }
 
-    async saveData(data: Record<string, any>, deviceId: number, userId: number): Promise<void> {
+    async saveData(data: Record<string, any>, deviceId: string, userId: string): Promise<void> {
         const isValidDevice = await this.deviceService.validateDeviceOwnByUser(deviceId, userId);
         if (!isValidDevice) {
             throw new HttpException('Device not found or not owned by user', HttpStatus.FORBIDDEN);
@@ -48,20 +48,20 @@ export class TelemetryService {
         }
     }
 
-    async getTelemetryData(deviceId: number): Promise<TelemetrySimpleData[]> {
+    async getTelemetryData(deviceId: string): Promise<TelemetrySimpleData[]> {
         const rawData = await this.telemetryRepository.find({
             where: {
-                device_id: deviceId,
+                deviceId: deviceId,
             }
         });
 
         return this.handleTelemetryData(rawData);
     }
 
-    async getLatestTelemetryData(deviceId: number): Promise<TelemetrySimpleData[]> {
+    async getLatestTelemetryData(deviceId: string): Promise<TelemetrySimpleData[]> {
         const rawData = await this.deviceLatestMetricRepository.find({
             where: {
-                device_id: deviceId,
+                deviceId: deviceId,
             }
         });
 

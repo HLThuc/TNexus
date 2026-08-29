@@ -74,7 +74,7 @@ export class AuthController {
     async resetPassword(
         @Body() body: resetPasswordDto,
     ): Promise<{ success: boolean, message: string }> {
-        const success = await this.authService.resetPassword(body.email, body.new_password, body.token);
+        const success = await this.authService.resetPassword(body.email, body.newPassword, body.token);
         return {
             success: success,
             message: success

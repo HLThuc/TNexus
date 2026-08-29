@@ -20,9 +20,10 @@ export class CreateUserDto {
 
     @IsNotEmpty()
     @IsString()
+    @IsStrongPassword()
     @ApiProperty({
-        example: "123456",
-        description: "user password"
+        example: "123456Aa@",
+        description: "strong user password"
     })
     password!: string;
 
@@ -44,7 +45,7 @@ export class CurrentUserDto {
 
     @IsNotEmpty()
     @IsNumber()
-    id!: number;
+    id!: string;
 
     @IsNotEmpty()
     @IsString()
@@ -67,7 +68,7 @@ export class ChangePasswordDto {
   @ApiProperty({ example: 'OldPass@123' })
   @IsNotEmpty()
   @IsString()
-  old_password!: string;
+  oldPassword!: string;
 
   @ApiProperty({ example: 'NewPass@456' })
   @IsNotEmpty()
@@ -75,5 +76,5 @@ export class ChangePasswordDto {
     { minLength: 8, minUppercase: 1, minNumbers: 1, minSymbols: 1 },
     { message: 'The new password must be at least 8 characters long and include uppercase letters, numbers, and special characters.' }
   )
-  new_password!: string;
+  newPassword!: string;
 }

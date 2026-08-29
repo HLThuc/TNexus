@@ -25,7 +25,7 @@ export class TelemetryController {
         @CurrentUser() currentUser: CurrentUserDto,
         @Body() body: saveTelemetryDto,
     ): Promise<{ success: boolean }> {
-        await this.telemetryService.saveData(body.data, body.device_id, currentUser.id);
+        await this.telemetryService.saveData(body.data, body.userId, currentUser.id);
         return { success: true };
     }
 

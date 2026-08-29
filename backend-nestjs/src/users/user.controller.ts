@@ -112,7 +112,7 @@ export class UserController {
   })
   @ApiResponse({ status: 200, description: 'Returns user information' })
   async getUserInfo(
-    @Param('id', ParseIntPipe) id: number,
+    @Param('id', ParseIntPipe) id: string,
   ): Promise<{ success: boolean, data: SafeUser }> {
     const userInfo = await this.userService.getUserInfo(id);
     return {
@@ -127,7 +127,7 @@ export class UserController {
     description: 'Updates the name of an existing user identified by ID. Requires appropriate permissions.'
   })
   async renameUser(
-    @Param('id', ParseIntPipe) id: number,
+    @Param('id', ParseIntPipe) id: string,
     @Body() newName: RenameDto,
     @CurrentUser() currentUser: CurrentUserDto,
   ): Promise<{ success: boolean, data: SafeUser }> {
@@ -144,7 +144,7 @@ export class UserController {
     description: 'Deletes the user identified by ID. Requires appropriate permissions.'
   })
   async deleteUser(
-    @Param('id', ParseIntPipe) id: number,
+    @Param('id', ParseIntPipe) id: string,
     @CurrentUser() currentUser: CurrentUserDto,
   ): Promise<{ success: boolean }> {
     const res = await this.userService.deleteUser(id, currentUser.role);
@@ -162,7 +162,7 @@ export class UserController {
     @CurrentUser() currentUser: CurrentUserDto,
     @Body() body: ChangePasswordDto,
   ): Promise<{ success: boolean }> {
-    await this.userService.changePassword(currentUser.id, body.old_password, body.new_password);
+    await this.userService.changePassword(currentUser.id, body.oldPassword, body.newPassword);
     return {
       success: true,
     }

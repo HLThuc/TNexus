@@ -41,11 +41,11 @@ export class UserService {
     return dataUser;
   }
 
-  async findById(id: number): Promise<User | null> {
+  async findById(id: string): Promise<User | null> {
     return this.userRepository.findOne({ where: { id } });
   }
 
-  async rename(id: number, newName: string, currentRole: UserRoleEnum): Promise<SafeUser> {
+  async rename(id: string, newName: string, currentRole: UserRoleEnum): Promise<SafeUser> {
     const user = await this.findById(id);
     if (!user) {
       throw new HttpException("user id is now available", HttpStatus.NOT_FOUND);
@@ -62,7 +62,7 @@ export class UserService {
     return userData;
   }
 
-  async getUserInfo(id: number): Promise<SafeUser> {
+  async getUserInfo(id: string): Promise<SafeUser> {
     const user = await this.findById(id);
     if (!user) {
       throw new HttpException("id account is not found", HttpStatus.NOT_FOUND);
@@ -101,15 +101,15 @@ export class UserService {
       pagination: {
         page: page,
         limit: limit,
-        total_page: totalPage,
-        total_item: total,
-        can_next: page * limit < total,
-        can_prev: page > 1,
+        totalPage: totalPage,
+        totalItem: total,
+        canNext: page * limit < total,
+        canPrev: page > 1,
       }
     }
   }
 
-  async deleteUser(id: number, currentRole: UserRoleEnum): Promise<boolean> {
+  async deleteUser(id: string, currentRole: UserRoleEnum): Promise<boolean> {
     const deletingUser = await this.findById(id);
     if (!deletingUser) {
       throw new HttpException("user id is not available", HttpStatus.NOT_FOUND);
@@ -124,7 +124,7 @@ export class UserService {
     return true;
   }
 
-  async changePassword(id: number, oldPassword: string, newPassword: string): Promise<boolean> {
+  async changePassword(id: string, oldPassword: string, newPassword: string): Promise<boolean> {
     const user = await this.findById(id);
     if (!user) {
       throw new HttpException("user id is not available", HttpStatus.NOT_FOUND);
@@ -142,7 +142,7 @@ export class UserService {
     return true;
   }
 
-  async validateUser(id: number) {
+  async validateUser(id: string) {
     const user = await this.findById(id);
     if (!user) {
       throw new HttpException("user id is not available", HttpStatus.NOT_FOUND);

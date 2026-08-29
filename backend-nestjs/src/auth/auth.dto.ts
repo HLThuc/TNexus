@@ -25,7 +25,7 @@ export class LoginDto {
 export type SafeUser = Omit<User, 'passwordHash'>;
 
 export class LoginResponse {
-    access_token!: string;
+    accessToken!: string;
     user!: SafeUser;
 }
 
@@ -88,7 +88,7 @@ export class resetPasswordDto {
         { message: 'The new password must be at least 8 characters long and include uppercase letters, numbers, and special characters.' }
       )
     @IsString()
-    new_password!: string;
+    newPassword!: string;
 
     @IsNotEmpty()
     @ApiProperty({

@@ -14,7 +14,7 @@ export class CreateDeviceDto {
     @ApiProperty({
         example: 1,
     })
-    user_id!: number;
+    userId!: string;
 }
 
 export class UpdateDeviceDto extends CreateDeviceDto {
@@ -22,5 +22,5 @@ export class UpdateDeviceDto extends CreateDeviceDto {
     @ApiProperty({
         example: 1,
     })
-    id!: number;
+    id!: string;
 }

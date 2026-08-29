@@ -31,7 +31,7 @@ export class DeviceController {
         @CurrentUser() currentUser: CurrentUserDto,
         @Body() body: CreateDeviceDto
     ): Promise<{ success: boolean, data: Device }> {
-        const newDevice = await this.deviceService.createDevice(body.user_id || currentUser.id, body.name);
+        const newDevice = await this.deviceService.createDevice(body.userId || currentUser.id, body.name);
         return {
             success: true,
             data: newDevice,
@@ -44,7 +44,7 @@ export class DeviceController {
         description: "Fetches a list of devices for the specified user or current user if no user ID is provided. Supports pagination."
     })
     @ApiQuery({
-        name: 'user_id',
+        name: 'userId',
         required: false,
         type: Number,
         description: "user ID (If not provided, the current user's ID will be used)",
@@ -63,7 +63,7 @@ export class DeviceController {
     })
     async getDevice(
         @CurrentUser() currentUser: CurrentUserDto,
-        @Query('user_id') userId?: number,
+        @Query('userId') userId?: string,
         @Query('page') page?: number,
         @Query('limit') limit?: number,
     ): Promise<{ success: boolean, data: Device[], pagination: PaginationResponse }> {
@@ -87,8 +87,8 @@ export class DeviceController {
         @CurrentUser() currentUser: CurrentUserDto,
         @Body() body: UpdateDeviceDto,
     ): Promise<{ success: boolean, data: Device }> {
-        if (body.user_id !== currentUser.id && currentUser.role === UserRoleEnum.USER) {
-            throw new ForbiddenException("Only users with the admin role have the permission to change a device's user_id.");
+        if (body.userId !== currentUser.id && currentUser.role === UserRoleEnum.USER) {
+            throw new ForbiddenException("Only users with the admin role have the permission to change a device's userId.");
         }
         const updatedDevice = await this.deviceService.updateDevice(body);
         return {
@@ -103,7 +103,7 @@ export class DeviceController {
         description: "Deletes the specified device by ID."
     })
     async deleteDevice(
-        @Param('id', ParseIntPipe) id: number,
+        @Param('id', ParseIntPipe) id: string,
     ): Promise<{ success: boolean }> {
         await this.deviceService.deleteDevice(id);
         return { success: true };

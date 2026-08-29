@@ -17,10 +17,10 @@ export class DeviceService {
         private userService: UserService,
     ) {}
 
-    async createDevice(user_id: number, name: string): Promise<Device> {
+    async createDevice(userId: string, name: string): Promise<Device> {
         const newDevice = this.deviceRepository.create({
             name: name,
-            user_id: user_id,
+            userId: userId,
             token: randomUUID(),
         })
         const res = await this.deviceRepository.save(newDevice);
@@ -30,11 +30,11 @@ export class DeviceService {
         return res;
     }
 
-    async getDeviceFromUserId(user_id: number, page: number, limit: number): Promise<{ data: Device[], pagination: PaginationResponse }> {
-        await this.userService.validateUser(user_id);
+    async getDeviceFromUserId(userId: string, page: number, limit: number): Promise<{ data: Device[], pagination: PaginationResponse }> {
+        await this.userService.validateUser(userId);
         const total = await this.deviceRepository.count({
             where: {
-                user_id: user_id,
+                userId: userId,
             }
         })
         const totalPage = Math.ceil(total / limit);
@@ -44,7 +44,7 @@ export class DeviceService {
         }
         const devices = await this.deviceRepository.find({
             where: {
-                user_id: user_id,
+                userId: userId,
             },
             take: limit,
             skip: offset,
@@ -54,15 +54,15 @@ export class DeviceService {
             pagination: {
                 page: page,
                 limit: limit,
-                total_page: totalPage,
-                total_item: total,
-                can_next: page * limit < total,
-                can_prev: page > 1,
+                totalPage: totalPage,
+                totalItem: total,
+                canNext: page * limit < total,
+                canPrev: page > 1,
             }
         };
     }
 
-    async getDeviceById(id: number): Promise<Device> {
+    async getDeviceById(id: string): Promise<Device> {
         const device = await this.deviceRepository.findOne({
             where: {
                 id: id,
@@ -77,11 +77,11 @@ export class DeviceService {
     async updateDevice(data: UpdateDeviceDto): Promise<Device> {
         const device = await this.getDeviceById(data.id);
         device.name = data.name;
-        device.user_id = data.user_id;
+        device.userId = data.userId;
         return await this.deviceRepository.save(device);
     }
 
-    async deleteDevice(id: number): Promise<void> {
+    async deleteDevice(id: string): Promise<void> {
         const device = await this.getDeviceById(id);
         if (!device) {
             throw new HttpException('device not found', HttpStatus.NOT_FOUND);
@@ -94,11 +94,11 @@ export class DeviceService {
         }
     }
 
-    async validateDeviceOwnByUser(deviceId: number, userId: number): Promise<boolean> {
+    async validateDeviceOwnByUser(deviceId: string, userId: string): Promise<boolean> {
         return await this.deviceRepository.exists({
             where: {
                 id: deviceId,
-                user_id: userId,
+                userId: userId,
             }
         });
     }

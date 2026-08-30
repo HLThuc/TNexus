@@ -31,11 +31,11 @@ export class DeviceController {
         @CurrentUser() currentUser: CurrentUserDto,
         @Body() body: CreateDeviceDto
     ): Promise<{ success: boolean, data: Device }> {
-        const newDevice = await this.deviceService.createDevice(body.userId || currentUser.id, body.name);
+        const newDevice = await this.deviceService.createDevice(body, currentUser);
         return {
             success: true,
             data: newDevice,
-        }
+        };
     }
 
     @Get()
@@ -75,7 +75,7 @@ export class DeviceController {
         return {
             success: true,
             ...res,
-        }
+        };
     }
 
     @Patch()
@@ -87,14 +87,11 @@ export class DeviceController {
         @CurrentUser() currentUser: CurrentUserDto,
         @Body() body: UpdateDeviceDto,
     ): Promise<{ success: boolean, data: Device }> {
-        if (body.userId !== currentUser.id && currentUser.role === UserRoleEnum.USER) {
-            throw new ForbiddenException("Only users with the admin role have the permission to change a device's userId.");
-        }
-        const updatedDevice = await this.deviceService.updateDevice(body);
+        const updatedDevice = await this.deviceService.updateDevice(body, currentUser);
         return {
             success: true,
             data: updatedDevice,
-        }
+        };
     }
 
     @Delete(':id')

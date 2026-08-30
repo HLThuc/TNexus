@@ -44,7 +44,7 @@ export class CurrentUserDto {
     email!: string;
 
     @IsNotEmpty()
-    @IsNumber()
+    @IsString()
     id!: string;
 
     @IsNotEmpty()

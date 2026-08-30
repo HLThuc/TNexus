@@ -64,7 +64,6 @@ export class UserController {
   async getCurrentUserInfo(
     @CurrentUser() currentUser: CurrentUserDto,
   ): Promise<{ success: boolean, data: SafeUser }> {
-    console.log('idddd: ', currentUser.id);
     const userInfo = await this.userService.getUserInfo(currentUser.id);
     return {
       success: true,
@@ -102,7 +101,7 @@ export class UserController {
     return {
       success: true,
       ...users,
-    }
+    };
   }
 
   @Get(':id')

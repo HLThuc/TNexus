@@ -9,7 +9,7 @@ export class CreateDeviceDto {
     })
     name!: string;
 
-    @IsNumber()
+    @IsString()
     @IsOptional()
     @ApiProperty({
         example: 1,
@@ -18,9 +18,9 @@ export class CreateDeviceDto {
 }
 
 export class UpdateDeviceDto extends CreateDeviceDto {
-    @IsNumber()
+    @IsString()
     @ApiProperty({
-        example: 1,
+        example: "1",
     })
     id!: string;
 }

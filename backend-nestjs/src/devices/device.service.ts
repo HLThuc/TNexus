@@ -1,11 +1,13 @@
-import { HttpException, HttpStatus, Injectable, Logger } from "@nestjs/common";
+import { ForbiddenException, HttpException, HttpStatus, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Device } from "./entities/device.entity";
 import { Repository } from "typeorm";
 import { randomUUID } from "crypto";
 import { UserService } from "@/users/user.service";
-import { UpdateDeviceDto } from "./device.dto";
+import { CreateDeviceDto, UpdateDeviceDto } from "./device.dto";
 import { PaginationResponse } from "@/shared/dtos/pagination-response.dto";
+import { CurrentUserDto } from "@/users/user.dto";
+import { UserRoleMap } from "@/users/user.data";
 
 
 @Injectable()
@@ -17,12 +19,21 @@ export class DeviceService {
         private userService: UserService,
     ) {}
 
-    async createDevice(userId: string, name: string): Promise<Device> {
+    async createDevice(payload: CreateDeviceDto, currentUser: CurrentUserDto): Promise<Device> {
+        // if userId in query param and this userId different to current user id
+        if (payload.userId && payload.userId !== currentUser.id) {
+            const deviceOwner = await this.userService.validateAndGetUser(payload.userId);
+            // Only administrators with a higher-level role have the authority to create devices for users with a lower-level role.
+            if (UserRoleMap[currentUser.role] >= UserRoleMap[deviceOwner.role]) {
+                throw new ForbiddenException('You do not have the authority to create device for this userId.');
+            }
+        }
+        const userId = payload.userId || currentUser.id;
         const newDevice = this.deviceRepository.create({
-            name: name,
+            name: payload.name,
             userId: userId,
             token: randomUUID(),
-        })
+        });
         const res = await this.deviceRepository.save(newDevice);
         if (!res) {
             throw new HttpException('create new device failed', HttpStatus.BAD_REQUEST);
@@ -31,7 +42,7 @@ export class DeviceService {
     }
 
     async getDeviceFromUserId(userId: string, page: number, limit: number): Promise<{ data: Device[], pagination: PaginationResponse }> {
-        await this.userService.validateUser(userId);
+        await this.userService.validateAndGetUser(userId);
         const total = await this.deviceRepository.count({
             where: {
                 userId: userId,
@@ -74,10 +85,22 @@ export class DeviceService {
         return device;
     }
 
-    async updateDevice(data: UpdateDeviceDto): Promise<Device> {
-        const device = await this.getDeviceById(data.id);
-        device.name = data.name;
-        device.userId = data.userId;
+    async updateDevice(payload: UpdateDeviceDto, currentUser: CurrentUserDto): Promise<Device> {
+        const device = await this.getDeviceById(payload.id);
+        if (!device) {
+            throw new NotFoundException('device not found');
+        }
+        // case not device owner
+        if (device.userId !== currentUser.id) {
+            const deviceOwner = await this.userService.validateAndGetUser(payload.userId);
+            /* Only administrators with a higher-level role have the authority to
+                update the device belonging to a user with a lower-level role. */
+            if (UserRoleMap[currentUser.role] >= UserRoleMap[deviceOwner.role]) {
+                throw new ForbiddenException('You do not have the authority to update this device');
+            }
+        }
+        device.name = payload.name;
+        device.userId = payload.userId;
         return await this.deviceRepository.save(device);
     }
 

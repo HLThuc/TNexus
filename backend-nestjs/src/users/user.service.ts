@@ -80,6 +80,19 @@ export class UserService {
         role: In(validRoles)
       }
     });
+    if (!total) {
+      return {
+        data: [],
+        pagination: {
+          page: page,
+          limit: limit,
+          totalPage: 0,
+          totalItem: 0,
+          canNext: false,
+          canPrev: false,
+        }
+      };
+    }
     const totalPage = Math.ceil(total / limit);
     const offset = (page - 1) * limit;
     if (offset >= total) {
@@ -142,10 +155,11 @@ export class UserService {
     return true;
   }
 
-  async validateUser(id: string) {
+  async validateAndGetUser(id: string): Promise<User> {
     const user = await this.findById(id);
     if (!user) {
       throw new HttpException("user id is not available", HttpStatus.NOT_FOUND);
     }
+    return user;
   }
 }

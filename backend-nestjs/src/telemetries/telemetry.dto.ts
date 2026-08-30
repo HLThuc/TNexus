@@ -1,8 +1,9 @@
 import { ApiProperty } from "@nestjs/swagger";
-import { IsNotEmpty, IsNotEmptyObject, IsNumber, IsObject } from "class-validator";
+import { Transform, Type } from "class-transformer";
+import { IsArray, IsNotEmpty, IsNotEmptyObject, IsNumber, IsObject, IsOptional, IsString } from "class-validator";
 
 export class saveTelemetryDto {
-    @IsNumber()
+    @IsString()
     @IsNotEmpty()
     @ApiProperty({
         example: 1
@@ -16,4 +17,40 @@ export class saveTelemetryDto {
         description: 'saving data'
     })
     data!: Record<string, any>;
+}
+
+export class GetTelemetryDto {
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  @Transform(({ value }) => {
+    // Case 1 & 2: Multiple queries (?key=1&key=2 or ?key=1,2&key=3)
+    // Express parses into Array, keep as is without splitting by comma
+    if (Array.isArray(value)) {
+      return value;
+    }
+
+    // Case 3: Single query (?key=1,2 or ?key=1)
+    // Express parses into String
+    if (typeof value === 'string') {
+      if (value.includes(',')) {
+        // ?key=1,2 -> Split into ["1", "2"]
+        return value.split(',').map((v) => v.trim());
+      }
+      // ?key=1 -> Wrap into ["1"]
+      return [value];
+    }
+
+    return value;
+  })
+  key?: string[];
+
+  @Type(() => Number)
+  @IsString()
+  deviceId!: string;
+}
+
+export class DeleteTelemetryDto extends GetTelemetryDto {
+  @IsNotEmpty()
+  declare key: string[];
 }

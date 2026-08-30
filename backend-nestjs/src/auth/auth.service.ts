@@ -26,7 +26,7 @@ export class AuthService {
     return Math.floor(100000 + Math.random() * 900000).toString();
   }
   
-  async validateUser(email: string, pass: string): Promise<any> {
+  async validateAndGetUser(email: string, pass: string): Promise<any> {
     const user = await this.usersService.findByEmail(email);
     
     if (user && bcrypt.compareSync(pass, user.passwordHash)) {

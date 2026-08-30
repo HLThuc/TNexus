@@ -1,7 +1,7 @@
 import { HttpException, HttpStatus, Injectable, InternalServerErrorException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Telemetry } from "./entities/telemetry.entity";
-import { Repository } from "typeorm";
+import { In, Repository } from "typeorm";
 import { DeviceService } from "@/devices/device.service";
 import { DeviceLatestMetric } from "./entities/device-latest-metric.entity";
 import { TelemetrySimpleData } from "./telemetry.data";
@@ -30,6 +30,7 @@ export class TelemetryService {
             else if (item.valJson !== null && item.valJson !== undefined) value = item.valJson;
 
             return {
+                deviceId: item.deviceId,
                 timestamp: item.timestamp,
                 metricName: item.metricName,
                 value: value,
@@ -58,13 +59,23 @@ export class TelemetryService {
         return this.handleTelemetryData(rawData);
     }
 
-    async getLatestTelemetryData(deviceId: string): Promise<TelemetrySimpleData[]> {
-        const rawData = await this.deviceLatestMetricRepository.find({
+    async getLatestTelemetryData(deviceId: string, metricName: string[]): Promise<TelemetrySimpleData[]> {
+        const rawData: DeviceLatestMetric[] = await this.deviceLatestMetricRepository.find({
             where: {
                 deviceId: deviceId,
-            }
+                ...(metricName.length && { metricName: In(metricName) }),
+            },
         });
-
         return this.handleTelemetryData(rawData);
+    }
+
+    async deleteTelemetryData(deviceId: string, metricName: string[]) {
+        const res = await this.telemetryRepository.delete({
+            deviceId: deviceId,
+            metricName: In(metricName),
+        });
+        if (res.affected === 0) {
+            throw new HttpException('Delete Telemetry Failed', HttpStatus.BAD_REQUEST);
+        }
     }
 }

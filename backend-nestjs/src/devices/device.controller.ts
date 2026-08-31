@@ -7,7 +7,6 @@ import { CreateDeviceDto, UpdateDeviceDto } from "./device.dto";
 import { CurrentUser } from "@/auth/decorators/current-user.decorator";
 import { CurrentUserDto } from "@/users/user.dto";
 import { Device } from "./entities/device.entity";
-import { UserRoleEnum } from "@/users/user.data";
 import { PaginationResponse } from "@/shared/dtos/pagination-response.dto";
 
 
@@ -68,7 +67,8 @@ export class DeviceController {
         @Query('limit') limit?: number,
     ): Promise<{ success: boolean, data: Device[], pagination: PaginationResponse }> {
         const res = await this.deviceService.getDeviceFromUserId(
-            userId || currentUser.id,
+            userId,
+            currentUser,
             page || 1,
             limit || 10,
         );

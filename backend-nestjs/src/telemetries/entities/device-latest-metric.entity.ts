@@ -13,19 +13,19 @@ export class DeviceLatestMetric {
     timestamp!: Date;
 
     @Column({ name: 'val_int', type: 'bigint', nullable: true })
-    valInt?: number;
+    valInt!: number|null;
 
     @Column({ name: 'val_double', type: 'double precision', nullable: true })
-    valDouble?: number;
+    valDouble!: number|null;
 
     @Column({ name: 'val_string', type: 'text', nullable: true })
-    valString?: string;
+    valString!: string|null;
 
     @Column({ name: 'val_boolean', type: 'boolean', nullable: true })
-    valBoolean?: boolean;
+    valBoolean!: boolean|null;
 
     @Column({ name: 'val_json', type: 'jsonb', nullable: true })
-    valJson?: Record<string, any>;
+    valJson!: Record<string, any>|null;
 
     @ManyToOne(() => Device, (device) => device.telemetries, { onDelete: 'CASCADE' })
     @JoinColumn({ name: 'device_id' })

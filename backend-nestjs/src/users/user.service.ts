@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { User } from './entities/user.entity';
 import * as bcrypt from 'bcrypt';
-import { CreateUserDto } from './user.dto';
+import { CreateUserDto, CurrentUserDto } from './user.dto';
 import { UserRoleEnum, UserRoleMap, UserRoles } from './user.data';
 import { SafeUser } from '@/auth/auth.dto';
 import { PaginationResponse } from '@/shared/dtos/pagination-response.dto';
@@ -19,11 +19,12 @@ export class UserService {
     return this.userRepository.findOne({ where: { email } });
   }
 
-  async createUser(createUserDto: CreateUserDto, currentRole: UserRoleEnum): Promise<SafeUser> {
-    if (UserRoleMap[currentRole] >= UserRoleMap[createUserDto.role]) {
-      throw new ForbiddenException(`The '${currentRole}' role account does not have sufficient authority to create an account with the '${createUserDto.role}' role.`);
+  async createUser(payload: CreateUserDto, currentUser: CurrentUserDto|null): Promise<SafeUser> {
+    if (currentUser && UserRoleMap[currentUser.role] >= UserRoleMap[payload.role]) {
+      throw new ForbiddenException(`The '${currentUser.role}' role account does not have sufficient authority to create an account with the '${payload.role}' role.`);
     }
-    const { email, name, password, role } = createUserDto;
+    const { email, name, password, role } = payload;
+    const parentId = currentUser ? currentUser.id : null;
     const usedEmailUser = await this.findByEmail(email);
     if (usedEmailUser) {
       throw new HttpException("this email has been use, please use other email", HttpStatus.FORBIDDEN);
@@ -31,6 +32,7 @@ export class UserService {
     const salt = bcrypt.genSaltSync(10);
     const hashedPassword = await bcrypt.hash(password, salt);
     const newAdmin = this.userRepository.create({
+        parentId: parentId,
         email: email,
         name: name,
         passwordHash: hashedPassword,
@@ -71,15 +73,14 @@ export class UserService {
     return userInfo;
   }
 
-  async getUsers(currentRole: UserRoleEnum, page: number, limit: number): Promise<{ data: SafeUser[], pagination: PaginationResponse }> {
-    const validRoles = currentRole === UserRoleEnum.SUPPER_ADMIN ?
-      UserRoles :
-      UserRoles.filter(role => UserRoleMap[role] > UserRoleMap[currentRole]);
-    const total = await this.userRepository.count({
-      where: {
-        role: In(validRoles)
-      }
-    });
+  async getUsers(currentUser: CurrentUserDto, page: number, limit: number): Promise<{ data: SafeUser[], pagination: PaginationResponse }> {
+    const total = (currentUser.role === UserRoleEnum.SUPPER_ADMIN) ?
+      await this.userRepository.count() :
+      await this.userRepository
+        .createQueryBuilder('adm')
+        .where('adm.id = :currentUserId', { currentUserId: currentUser.id })
+        .orWhere('adm.parent_id = :currentUserId', { currentUserId: currentUser.id })
+        .getCount();
     if (!total) {
       return {
         data: [],
@@ -98,13 +99,18 @@ export class UserService {
     if (offset >= total) {
       throw new HttpException(`Page ${page} is out of range. Total pages: ${totalPage}`, HttpStatus.BAD_REQUEST);
     }
-    const users = await this.userRepository.find({
-      where: {
-        role: In(validRoles)
-      },
-      take: limit,
-      skip: offset,
-    });
+    const users = currentUser.role === UserRoleEnum.SUPPER_ADMIN ?
+      await this.userRepository.find({
+        take: limit,
+        skip: offset,
+      }) :
+      await this.userRepository
+        .createQueryBuilder('adm')
+        .where('adm.id = :currentUserId', { currentUserId: currentUser.id })
+        .orWhere('adm.parent_id = :currentUserId', { currentUserId: currentUser.id })
+        .take(limit)
+        .skip(offset)
+        .getMany();
     const usersResult = users.map(user => {
       const { passwordHash, ...userInfo } = user;
       return userInfo;

@@ -1,13 +1,20 @@
 export enum UserRoleEnum {
-    SUPPER_ADMIN = 'super_admin',
-    ADMIN = 'admin',
-    USER = 'user',
+    SUPPER_ADMIN = 'SUPPER_ADMIN',
+    ADMIN = 'ADMIN',
+    USER = 'USER',
 }
 
 export const UserRoleMap = {
-    super_admin: 1,
-    admin: 2,
-    user: 3
+    SUPPER_ADMIN: 1,
+    ADMIN: 2,
+    USER: 3
 }
 
-export const UserRoles = [ 'super_admin', 'admin', 'user' ];
+export const UserRoles = [ 'SUPPER_ADMIN', 'ADMIN', 'USER' ];
+
+export enum UserStatusEnum {
+    ACTIVE = 'ACTIVE',
+    INACTIVE = 'INACTIVE',
+    SUSPENDED = 'SUSPENDED',
+    FORCE_CHANGE = 'FORCE_CHANGE'
+};

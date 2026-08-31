@@ -49,7 +49,7 @@ export class UserController {
     @Body() body: CreateUserDto,
     @CurrentUser() currentUser: CurrentUserDto,
   ): Promise<{ success: boolean, data: SafeUser }> {
-    const newUser = await this.userService.createUser(body, currentUser.role);
+    const newUser = await this.userService.createUser(body, currentUser);
     return {
       success: true,
       data: newUser,
@@ -94,7 +94,7 @@ export class UserController {
     @Query('limit') limit?: number,
   ): Promise<{ success: boolean, data: SafeUser[], pagination: PaginationResponse }> {
     const users = await this.userService.getUsers(
-      currentUser.role,
+      currentUser,
       page || 1,
       limit || 10,
     );

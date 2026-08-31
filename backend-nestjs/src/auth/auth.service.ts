@@ -99,7 +99,7 @@ export class AuthService {
     if (savedOtp !== data.otp) {
       throw new BadRequestException('Incorrect OTP!');
     }
-    const newUser = await this.usersService.createUser(data, UserRoleEnum.ADMIN);
+    const newUser = await this.usersService.createUser(data, null);
     await this.redisService.del(redisKey);
     return newUser;
   }

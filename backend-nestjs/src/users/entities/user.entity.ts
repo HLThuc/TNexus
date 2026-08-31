@@ -1,11 +1,15 @@
 import { Device } from '@/devices/entities/device.entity';
 import { Exclude } from 'class-transformer';
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, OneToMany } from 'typeorm';
+import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, OneToMany, ManyToOne, JoinColumn } from 'typeorm';
+import { UserRoleEnum, UserStatusEnum } from '../user.data';
 
 @Entity('users')
 export class User {
   @PrimaryGeneratedColumn({ type: 'bigint' })
   id!: string;
+
+  @Column({ name: 'parent_id', type: 'bigint', nullable: true })
+  parentId!: string | null;
 
   @Column({ unique: true })
   email!: string;
@@ -17,8 +21,19 @@ export class User {
   @Exclude()
   passwordHash!: string;
 
-  @Column({ default: 'user' })
-  role!: string;
+  @Column({
+    type: 'enum',
+    enum: UserRoleEnum,
+    default: UserRoleEnum.USER,
+  })
+  role!: UserRoleEnum;
+
+  @Column({
+    type: 'enum',
+    enum: UserStatusEnum,
+    default: UserStatusEnum.ACTIVE,
+  })
+  status!: UserStatusEnum;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;
@@ -26,6 +41,13 @@ export class User {
   @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
   updatedAt!: Date;
 
+  @OneToMany(() => User, (child) => child.parent, { onDelete: 'SET NULL' })
+  children!: User[]
+
+  @ManyToOne(() => User, (parent) => parent.children)
+  @JoinColumn({ name: 'parent_id' })
+  parent!: User | null;
+
   @OneToMany(() => Device, (device) => device.user)
-  devices!: Device[]
+  devices!: Device[];
 }

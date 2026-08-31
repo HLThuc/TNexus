@@ -7,7 +7,7 @@ import { UserService } from "@/users/user.service";
 import { CreateDeviceDto, UpdateDeviceDto } from "./device.dto";
 import { PaginationResponse } from "@/shared/dtos/pagination-response.dto";
 import { CurrentUserDto } from "@/users/user.dto";
-import { UserRoleMap } from "@/users/user.data";
+import { UserRoleEnum, UserRoleMap } from "@/users/user.data";
 
 
 @Injectable()
@@ -41,25 +41,55 @@ export class DeviceService {
         return res;
     }
 
-    async getDeviceFromUserId(userId: string, page: number, limit: number): Promise<{ data: Device[], pagination: PaginationResponse }> {
+    async getDeviceFromUserId(userId: string|undefined, currentUser: CurrentUserDto, page: number, limit: number): Promise<{
+        data: Device[],
+        pagination: PaginationResponse
+    }> {
+        if (userId && currentUser.id !== userId && currentUser.role === UserRoleEnum.USER) {
+            throw new ForbiddenException('You do not have sufficient permissions to view information from this device.');
+        }
+        userId = userId || currentUser.id;
+        const findAll = (currentUser.role === UserRoleEnum.SUPPER_ADMIN) && (userId === currentUser.id)
         await this.userService.validateAndGetUser(userId);
-        const total = await this.deviceRepository.count({
-            where: {
-                userId: userId,
-            }
-        })
+        const total = findAll ?
+            await this.deviceRepository.count() :
+            await this.deviceRepository
+                .createQueryBuilder('device')
+                .innerJoin('device.user', 'user')
+                .where('user.id = :userId', { userId })
+                .orWhere('user.parent_id = :userId', { userId })
+                .getCount();
+        if (!total) {
+            return {
+                data: [],
+                pagination: {
+                    page: page,
+                    limit: limit,
+                    totalPage: 0,
+                    totalItem: 0,
+                    canNext: false,
+                    canPrev: false,
+                }
+            };
+        }
         const totalPage = Math.ceil(total / limit);
         const offset = (page - 1) * limit;
         if (offset >= total) {
             throw new HttpException(`Page ${page} is out of range. Total pages: ${totalPage}`, HttpStatus.BAD_REQUEST);
         }
-        const devices = await this.deviceRepository.find({
-            where: {
-                userId: userId,
-            },
-            take: limit,
-            skip: offset,
-        });
+        const devices = findAll ?
+            await this.deviceRepository.find({
+                take: limit,
+                skip: offset,
+            }) :
+            await this.deviceRepository
+                .createQueryBuilder('device')
+                .innerJoin('device.user', 'user')
+                .where('user.id = :userId', { userId })
+                .orWhere('user.parent_id = :userId', { userId })
+                .take(limit)
+                .skip(offset)
+                .getMany();
         return {
             data: devices,
             pagination: {

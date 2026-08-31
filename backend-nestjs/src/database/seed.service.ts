@@ -4,6 +4,7 @@ import { InjectRepository } from "@nestjs/typeorm";
 import { User } from "@/users/entities/user.entity";
 import { Repository } from "typeorm";
 import * as bcrypt from 'bcrypt';
+import { UserRoleEnum, UserStatusEnum } from "@/users/user.data";
 
 @Injectable()
 export class SeedService implements OnModuleInit {
@@ -28,7 +29,8 @@ export class SeedService implements OnModuleInit {
                     email: email,
                     name: 'Super Admin',
                     passwordHash: passwordHash,
-                    role: 'super_admin'
+                    role: UserRoleEnum.SUPPER_ADMIN,
+                    status: UserStatusEnum.FORCE_CHANGE,
                 });
                 this.userRepository.save(adminObj);
             }

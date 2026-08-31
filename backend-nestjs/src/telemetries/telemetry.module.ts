@@ -7,12 +7,14 @@ import { DeviceModule } from '@/devices/device.module';
 import { DeviceLatestMetric } from './entities/device-latest-metric.entity';
 import { RedisModule } from '@/redis/redis.module';
 import { TelemetryBatchService } from './telemetry-batch.service';
+import { UserModule } from '@/users/user.module';
 
 @Module({
     imports: [
         TypeOrmModule.forFeature([Telemetry, DeviceLatestMetric]),
         DeviceModule,
         RedisModule,
+        UserModule,
     ],
     exports: [
         Telemetry,

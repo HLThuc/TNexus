@@ -2,10 +2,11 @@ import { RedisService } from "@/redis/redis.service";
 import { Injectable, Logger } from "@nestjs/common";
 import { Cron } from "@nestjs/schedule";
 import { Telemetry } from "./entities/telemetry.entity";
-import { InjectRepository } from "@nestjs/typeorm";
+import { InjectDataSource, InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { DeviceLatestMetric } from "./entities/device-latest-metric.entity";
 import { TelemetryQueueData } from "./telemetry.data";
+import { DataSource } from "typeorm/browser";
 
 
 @Injectable()
@@ -13,11 +14,34 @@ export class TelemetryBatchService {
     private logger = new Logger(TelemetryBatchService.name);
     constructor(
         private redisService: RedisService,
+        @InjectDataSource()
+        private dataSource: DataSource,
         @InjectRepository(Telemetry)
         private telemetryRepository: Repository<Telemetry>,
         @InjectRepository(DeviceLatestMetric)
         private deviceLatestMetricRepository: Repository<DeviceLatestMetric>,
     ) {}
+
+    private async saveProcessedBatchData(records: Partial<Telemetry>[]): Promise<void> {
+        if (!records.length) return;
+        const latestRecordsOnly = Object.values(
+            records.reduce((acc, item) => {
+                const key = `${item.deviceId}_${item.metricName}`;
+                if (
+                    !(key in acc) ||
+                    (key in acc && acc[key]?.timestamp && acc[key].timestamp < item.timestamp!)
+                ) {
+                    acc[key] = item; // Override to get latest data
+                }
+                return acc;
+            }, {} as Record<string, Partial<Telemetry>>)
+        );
+
+        await this.dataSource.transaction(async (manager) => {
+            await manager.insert(Telemetry, records);
+            await manager.upsert(DeviceLatestMetric, latestRecordsOnly, ['deviceId', 'metricName']);
+        });
+    }
 
     @Cron('*/1 * * * * *')
     async processBatch() {
@@ -51,8 +75,7 @@ export class TelemetryBatchService {
                 }
             });
             if (records.length > 0) {
-                await this.telemetryRepository.insert(records);
-                await this.deviceLatestMetricRepository.upsert(records, ['device_id', 'metric_name']);
+                await this.saveProcessedBatchData(records);
                 this.logger.log(` Successfully processed batch of ${records.length} telemetries.`);
             }
         } catch (error) {

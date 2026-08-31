@@ -26,7 +26,7 @@ export class TelemetryController {
         @CurrentUser() currentUser: CurrentUserDto,
         @Body() body: saveTelemetryDto,
     ): Promise<{ success: boolean }> {
-        await this.telemetryService.saveData(body.data, body.userId, currentUser.id);
+        await this.telemetryService.saveData(body, currentUser);
         return { success: true };
     }
 
@@ -36,21 +36,23 @@ export class TelemetryController {
         description: 'Retrieves the most recent telemetry data for the authenticated user.',
     })
     @ApiQuery({
-        name: 'device_id',
+        name: 'deviceId',
         required: true,
-        type: Number,
+        type: String,
         description: "Device Id (e.g. 1, 2...).",
     })
     @ApiQuery({
         name: 'key',
         required: false,
-        type: String,
-        description: "Telemetry Key (e.g. ...).",
+        type: [String],
+        description: "Telemetry Key(s) (e.g., 'temperature', or multiple values like 'temp,humidity'). Supports comma-separated keys in a single query parameter.",
+        example: ['temperature', 'humidity'],
     })
     async getlatestData(
+        @CurrentUser() currentUser: CurrentUserDto,
         @Query() query: GetTelemetryDto,
     ): Promise<{ success: boolean, data: TelemetrySimpleData[] }> {
-        const res = await this.telemetryService.getLatestTelemetryData(query.deviceId, query.key || []);
+        const res = await this.telemetryService.getLatestTelemetryData(currentUser, query.deviceId, query.key || []);
         return {
             success: true,
             data: res,
@@ -58,22 +60,28 @@ export class TelemetryController {
     }
 
     @Delete()
+    @ApiOperation({
+        summary: 'Delete telemetry data',
+        description: 'Deletes telemetry data for a specific device and key associated with the authenticated user.',
+    })
     @ApiQuery({
-        name: 'device_id',
+        name: 'deviceId',
         required: true,
-        type: Number,
+        type: String,
         description: "Device Id (e.g. 1, 2...).",
     })
     @ApiQuery({
         name: 'key',
         required: true,
-        type: String,
-        description: "Telemetry Key (e.g. ...).",
+        type: [String],
+        description: "Telemetry Key(s) to delete (e.g., 'temperature', or multiple values like 'temp,humidity'). Supports comma-separated keys in a single query parameter.",
+        example: ['temperature'],
     })
     async deleteTelemetryData(
+        @CurrentUser() currentUser: CurrentUserDto,
         @Query() query: DeleteTelemetryDto,
     ): Promise<{ success: true }> {
-        await this.telemetryService.deleteTelemetryData(query.deviceId, query.key);
+        await this.telemetryService.deleteTelemetryData(currentUser, query.deviceId, query.key);
         return { success: true };
     }
 }

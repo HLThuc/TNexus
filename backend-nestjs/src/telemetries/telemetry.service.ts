@@ -6,6 +6,9 @@ import { DeviceService } from "@/devices/device.service";
 import { DeviceLatestMetric } from "./entities/device-latest-metric.entity";
 import { TelemetrySimpleData } from "./telemetry.data";
 import { RedisService } from "@/redis/redis.service";
+import { saveTelemetryDto } from "./telemetry.dto";
+import { CurrentUserDto } from "@/users/user.dto";
+import { UserService } from "@/users/user.service";
 
 
 @Injectable()
@@ -13,6 +16,7 @@ export class TelemetryService {
     constructor(
         private deviceService: DeviceService,
         private redisService: RedisService,
+        private userService: UserService,
         @InjectRepository(Telemetry)
         private telemetryRepository: Repository<Telemetry>,
         @InjectRepository(DeviceLatestMetric)
@@ -30,7 +34,6 @@ export class TelemetryService {
             else if (item.valJson !== null && item.valJson !== undefined) value = item.valJson;
 
             return {
-                deviceId: item.deviceId,
                 timestamp: item.timestamp,
                 metricName: item.metricName,
                 value: value,
@@ -38,12 +41,12 @@ export class TelemetryService {
         });
     }
 
-    async saveData(data: Record<string, any>, deviceId: string, userId: string): Promise<void> {
-        const isValidDevice = await this.deviceService.validateDeviceOwnByUser(deviceId, userId);
-        if (!isValidDevice) {
-            throw new HttpException('Device not found or not owned by user', HttpStatus.FORBIDDEN);
+    async saveData(payload: saveTelemetryDto, currentUser: CurrentUserDto): Promise<void> {
+        const device = await this.deviceService.validateAndGetDevice(payload.deviceId);
+        if (device.userId !== currentUser.id) {
+            await this.userService.verifyCurrentUserHasAuthorityFoTargetUser(currentUser.role, device.userId);
         }
-        const success = await this.redisService.pushTelemetry(data, deviceId);
+        const success = await this.redisService.pushTelemetry(payload.data, payload.deviceId);
         if (!success) {
             throw new InternalServerErrorException('System busy, failed to buffer data');
         }
@@ -59,7 +62,15 @@ export class TelemetryService {
         return this.handleTelemetryData(rawData);
     }
 
-    async getLatestTelemetryData(deviceId: string, metricName: string[]): Promise<TelemetrySimpleData[]> {
+    async getLatestTelemetryData(
+        currentUser: CurrentUserDto,
+        deviceId: string,
+        metricName: string[],
+    ): Promise<TelemetrySimpleData[]> {
+        const device = await this.deviceService.validateAndGetDevice(deviceId);
+        if (device.userId !== currentUser.id) {
+            await this.userService.verifyCurrentUserHasAuthorityFoTargetUser(currentUser.role, device.userId);
+        }
         const rawData: DeviceLatestMetric[] = await this.deviceLatestMetricRepository.find({
             where: {
                 deviceId: deviceId,
@@ -69,7 +80,15 @@ export class TelemetryService {
         return this.handleTelemetryData(rawData);
     }
 
-    async deleteTelemetryData(deviceId: string, metricName: string[]) {
+    async deleteTelemetryData(
+        currentUser: CurrentUserDto,
+        deviceId: string,
+        metricName: string[],
+    ): Promise<void> {
+        const device = await this.deviceService.validateAndGetDevice(deviceId);
+        if (device.userId !== currentUser.id) {
+            await this.userService.verifyCurrentUserHasAuthorityFoTargetUser(currentUser.role, device.userId);
+        }
         const res = await this.telemetryRepository.delete({
             deviceId: deviceId,
             metricName: In(metricName),

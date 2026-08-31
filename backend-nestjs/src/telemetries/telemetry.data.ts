@@ -1,6 +1,5 @@
 
 export class TelemetrySimpleData {
-    deviceId!: string;
     timestamp!: Date;
     metricName!: string;
     value: any;

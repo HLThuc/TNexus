@@ -141,12 +141,15 @@ export class DeviceService {
         }
     }
 
-    async validateDeviceOwnByUser(deviceId: string, userId: string): Promise<boolean> {
-        return await this.deviceRepository.exists({
+    async validateAndGetDevice(deviceId: string): Promise<Device> {
+        const device = await this.deviceRepository.findOne({
             where: {
                 id: deviceId,
-                userId: userId,
             }
         });
+        if (!device) {
+            throw new NotFoundException('device not found');
+        }
+        return device;
     }
 }

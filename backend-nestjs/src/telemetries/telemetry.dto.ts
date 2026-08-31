@@ -8,7 +8,7 @@ export class saveTelemetryDto {
     @ApiProperty({
         example: 1
     })
-    userId!: string
+    deviceId!: string
 
     @IsObject({ message: 'Body must be a JSON object' })
     @IsNotEmptyObject({}, { message: 'JSON body cannot be empty, must have at least 1 key and value' })
@@ -45,7 +45,7 @@ export class GetTelemetryDto {
   })
   key?: string[];
 
-  @Type(() => Number)
+  @Type(() => String)
   @IsString()
   deviceId!: string;
 }

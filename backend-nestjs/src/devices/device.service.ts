@@ -22,11 +22,7 @@ export class DeviceService {
     async createDevice(payload: CreateDeviceDto, currentUser: CurrentUserDto): Promise<Device> {
         // if userId in query param and this userId different to current user id
         if (payload.userId && payload.userId !== currentUser.id) {
-            const deviceOwner = await this.userService.validateAndGetUser(payload.userId);
-            // Only administrators with a higher-level role have the authority to create devices for users with a lower-level role.
-            if (UserRoleMap[currentUser.role] >= UserRoleMap[deviceOwner.role]) {
-                throw new ForbiddenException('You do not have the authority to create device for this userId.');
-            }
+            await this.userService.verifyCurrentUserHasAuthorityFoTargetUser(currentUser.role, payload.userId);
         }
         const userId = payload.userId || currentUser.id;
         const newDevice = this.deviceRepository.create({
@@ -45,12 +41,12 @@ export class DeviceService {
         data: Device[],
         pagination: PaginationResponse
     }> {
-        if (userId && currentUser.id !== userId && currentUser.role === UserRoleEnum.USER) {
-            throw new ForbiddenException('You do not have sufficient permissions to view information from this device.');
+        if (userId && currentUser.id !== userId) {
+            await this.userService.verifyCurrentUserHasAuthorityFoTargetUser(currentUser.role, userId);
         }
         userId = userId || currentUser.id;
+        // if superadmin wanna retrieve their own devices then findAll
         const findAll = (currentUser.role === UserRoleEnum.SUPPER_ADMIN) && (userId === currentUser.id)
-        await this.userService.validateAndGetUser(userId);
         const total = findAll ?
             await this.deviceRepository.count() :
             await this.deviceRepository
@@ -122,22 +118,20 @@ export class DeviceService {
         }
         // case not device owner
         if (device.userId !== currentUser.id) {
-            const deviceOwner = await this.userService.validateAndGetUser(payload.userId);
-            /* Only administrators with a higher-level role have the authority to
-                update the device belonging to a user with a lower-level role. */
-            if (UserRoleMap[currentUser.role] >= UserRoleMap[deviceOwner.role]) {
-                throw new ForbiddenException('You do not have the authority to update this device');
-            }
+            await this.userService.verifyCurrentUserHasAuthorityFoTargetUser(currentUser.role, payload.userId);
         }
         device.name = payload.name;
         device.userId = payload.userId;
         return await this.deviceRepository.save(device);
     }
 
-    async deleteDevice(id: string): Promise<void> {
+    async deleteDevice(currentUser: CurrentUserDto, id: string): Promise<void> {
         const device = await this.getDeviceById(id);
         if (!device) {
             throw new HttpException('device not found', HttpStatus.NOT_FOUND);
+        }
+        if (device.userId !== currentUser.id) {
+            await this.userService.verifyCurrentUserHasAuthorityFoTargetUser(currentUser.role, device.userId);
         }
         const res = await this.deviceRepository.delete({
             id: id,

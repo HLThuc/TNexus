@@ -100,9 +100,10 @@ export class DeviceController {
         description: "Deletes the specified device by ID."
     })
     async deleteDevice(
+        @CurrentUser() currentUser: CurrentUserDto,
         @Param('id', ParseIntPipe) id: string,
     ): Promise<{ success: boolean }> {
-        await this.deviceService.deleteDevice(id);
+        await this.deviceService.deleteDevice(currentUser, id);
         return { success: true };
     }
 }

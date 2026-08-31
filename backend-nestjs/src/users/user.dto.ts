@@ -1,6 +1,6 @@
 import { ApiProperty } from "@nestjs/swagger";
 import { IsEmail, IsEnum, IsNotEmpty, IsNumber, IsString, IsStrongPassword } from "class-validator";
-import { UserRoleEnum } from "./user.data";
+import { UserRoleEnum, UserStatusEnum } from "./user.data";
 
 export class CreateUserDto {
     @IsNotEmpty()
@@ -32,7 +32,7 @@ export class CreateUserDto {
         message: `The role must be one of the following values: ${Object.values(UserRoleEnum).join(', ')}`
     })
     @ApiProperty({
-        example: "user",
+        example: UserRoleEnum.USER,
         description: "role of registering user"
     })
     role!: UserRoleEnum;
@@ -48,11 +48,16 @@ export class CurrentUserDto {
     id!: string;
 
     @IsNotEmpty()
-    @IsString()
     @IsEnum(UserRoleEnum, {
         message: `The role must be one of the following values: ${Object.values(UserRoleEnum).join(', ')}`
     })
     role!: UserRoleEnum;
+
+    @IsNotEmpty()
+    @IsEnum(UserStatusEnum, {
+        message: `The status must be one of the following values: ${Object.values(UserStatusEnum).join(', ')}`
+    })
+    status!: UserStatusEnum;
 }
 
 export class RenameDto {

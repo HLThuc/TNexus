@@ -168,4 +168,17 @@ export class UserService {
     }
     return user;
   }
+
+  async verifyCurrentUserHasAuthorityFoTargetUser(currentUserRole: UserRoleEnum, targetUserId: string): Promise<User> {
+    if (currentUserRole === UserRoleEnum.USER) {
+      throw new ForbiddenException('The user role does not have permission to perform this action for other users.');
+    }
+    const targetUser = await this.validateAndGetUser(targetUserId);
+    // Only the admin for this user has the authority to CRUD a device for that specific user.
+    if (currentUserRole === UserRoleEnum.ADMIN && targetUser.parentId !== targetUserId) {
+      throw new ForbiddenException('You do not have the authority to perform this action for this userId.');
+    }
+    // otherwise, super admin can do anything to device for any user
+    return targetUser;
+  }
 }

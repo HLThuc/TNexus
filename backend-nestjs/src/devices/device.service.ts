@@ -46,7 +46,7 @@ export class DeviceService {
         }
         userId = userId || currentUser.id;
         // if superadmin wanna retrieve their own devices then findAll
-        const findAll = (currentUser.role === UserRoleEnum.SUPPER_ADMIN) && (userId === currentUser.id)
+        const findAll = (currentUser.role === UserRoleEnum.SUPER_ADMIN) && (userId === currentUser.id)
         const total = findAll ?
             await this.deviceRepository.count() :
             await this.deviceRepository

@@ -1,14 +1,14 @@
-import { HttpException, HttpStatus, Injectable, InternalServerErrorException } from "@nestjs/common";
+import { ForbiddenException, HttpException, HttpStatus, Injectable, InternalServerErrorException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Telemetry } from "./entities/telemetry.entity";
-import { In, Repository } from "typeorm";
+import { Between, In, Repository } from "typeorm";
 import { DeviceService } from "@/devices/device.service";
 import { DeviceLatestMetric } from "./entities/device-latest-metric.entity";
-import { TelemetrySimpleData } from "./telemetry.data";
 import { RedisService } from "@/redis/redis.service";
-import { saveTelemetryDto } from "./telemetry.dto";
+import { GetTelemetryHistoryDto, saveTelemetryDto, TelemetryHistoryData, TelemetryHistorySingleData } from "./telemetry.dto";
 import { CurrentUserDto } from "@/users/user.dto";
 import { UserService } from "@/users/user.service";
+import { OrderBy } from "@/shared/data/common.enum";
 
 
 @Injectable()
@@ -23,22 +23,12 @@ export class TelemetryService {
         private deviceLatestMetricRepository: Repository<DeviceLatestMetric>,
     ) {}
 
-    private async handleTelemetryData(rawData: Telemetry[] | DeviceLatestMetric[]): Promise<TelemetrySimpleData[]> {
-        return rawData.map(item => {
-            let value: any = null;
-
-            if (item.valInt !== null && item.valInt !== undefined) value = Number(item.valInt);
-            else if (item.valDouble !== null && item.valDouble !== undefined) value = item.valDouble;
-            else if (item.valString !== null && item.valString !== undefined) value = item.valString;
-            else if (item.valBoolean !== null && item.valBoolean !== undefined) value = item.valBoolean;
-            else if (item.valJson !== null && item.valJson !== undefined) value = item.valJson;
-
-            return {
-                timestamp: item.timestamp,
-                metricName: item.metricName,
-                value: value,
-            };
-        });
+    private processTelemetryRawData(rawData: any): any {
+        if (rawData.valInt !== null && rawData.valInt !== undefined) return Number(rawData.valInt);
+        else if (rawData.valDouble !== null && rawData.valDouble !== undefined) return rawData.valDouble;
+        else if (rawData.valString !== null && rawData.valString !== undefined) return rawData.valString;
+        else if (rawData.valBoolean !== null && rawData.valBoolean !== undefined) return rawData.valBoolean;
+        else if (rawData.valJson !== null && rawData.valJson !== undefined) return rawData.valJson;
     }
 
     async saveData(payload: saveTelemetryDto, currentUser: CurrentUserDto): Promise<void> {
@@ -52,21 +42,11 @@ export class TelemetryService {
         }
     }
 
-    async getTelemetryData(deviceId: string): Promise<TelemetrySimpleData[]> {
-        const rawData = await this.telemetryRepository.find({
-            where: {
-                deviceId: deviceId,
-            }
-        });
-
-        return this.handleTelemetryData(rawData);
-    }
-
     async getLatestTelemetryData(
         currentUser: CurrentUserDto,
         deviceId: string,
         metricName: string[],
-    ): Promise<TelemetrySimpleData[]> {
+    ): Promise<TelemetryHistoryData> {
         const device = await this.deviceService.validateAndGetDevice(deviceId);
         if (device.userId !== currentUser.id) {
             await this.userService.verifyCurrentUserHasAuthorityFoTargetUser(currentUser.role, device.userId);
@@ -77,7 +57,66 @@ export class TelemetryService {
                 ...(metricName.length && { metricName: In(metricName) }),
             },
         });
-        return this.handleTelemetryData(rawData);
+        return rawData.reduce((acc, item) => {
+            const key = item.metricName;
+            if (!acc[key]) {
+                acc[key] = [];
+            }
+            const val = this.processTelemetryRawData(item);
+            acc[key].push({
+                timestamp: item.timestamp,
+                value: val,
+            });
+            return acc;
+        }, {} as Record<string, { timestamp: Date; value: any }[]>);
+    }
+
+    async getTelemetryHistory(
+        currentUser: CurrentUserDto,
+        queryData: GetTelemetryHistoryDto,
+    ): Promise<TelemetryHistoryData> {
+        if (queryData.startTs >= queryData.endTs) {
+            throw new ForbiddenException('endTs must greater than startTs');
+        }
+        const device = await this.deviceService.validateAndGetDevice(queryData.deviceId);
+        if (device.userId !== currentUser.id) {
+            await this.userService.verifyCurrentUserHasAuthorityFoTargetUser(currentUser.role, device.userId);
+        }
+        let metricNames = queryData.key || [];
+        if (metricNames.length) {
+            // filter to remove deleted metric name in this device
+            const res = await this.deviceLatestMetricRepository
+                .createQueryBuilder()
+                .select('metric_name')
+                .where('device_id = :deviceId', { deviceId: queryData.deviceId })
+                .andWhere('metric_name IN (:...metricNames)', { metricNames })
+                .andWhere('deleted_at IS NULL')
+                .getRawMany();
+            metricNames = res.map(item => item.metric_name);
+        }
+        const rawData = await this.telemetryRepository.find({
+            where: {
+                deviceId: queryData.deviceId,
+                ...(metricNames.length && { metricName: In(metricNames) }),
+                timestamp: Between(new Date(queryData.startTs), new Date(queryData.endTs)),
+            },
+            take: queryData.limit || 500,
+            order: {
+                timestamp: queryData.orderBy || OrderBy.ASC
+            }
+        });
+        return rawData.reduce((acc, item) => {
+            const key = item.metricName;
+            if (!acc[key]) {
+                acc[key] = [];
+            }
+            const val = this.processTelemetryRawData(item);
+            acc[key].push({
+                timestamp: item.timestamp,
+                value: val,
+            });
+            return acc;
+        }, {} as Record<string, { timestamp: Date; value: any }[]>);
     }
 
     async deleteTelemetryData(
@@ -89,7 +128,7 @@ export class TelemetryService {
         if (device.userId !== currentUser.id) {
             await this.userService.verifyCurrentUserHasAuthorityFoTargetUser(currentUser.role, device.userId);
         }
-        const res = await this.telemetryRepository.delete({
+        const res = await this.deviceLatestMetricRepository.delete({
             deviceId: deviceId,
             metricName: In(metricName),
         });

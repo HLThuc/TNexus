@@ -1,16 +1,16 @@
 export enum UserRoleEnum {
-    SUPPER_ADMIN = 'SUPPER_ADMIN',
+    SUPER_ADMIN = 'SUPER_ADMIN',
     ADMIN = 'ADMIN',
     USER = 'USER',
 }
 
 export const UserRoleMap = {
-    SUPPER_ADMIN: 1,
+    SUPER_ADMIN: 1,
     ADMIN: 2,
     USER: 3
 }
 
-export const UserRoles = [ 'SUPPER_ADMIN', 'ADMIN', 'USER' ];
+export const UserRoles = [ 'SUPER_ADMIN', 'ADMIN', 'USER' ];
 
 export enum UserStatusEnum {
     ACTIVE = 'ACTIVE',

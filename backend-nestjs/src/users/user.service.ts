@@ -74,7 +74,7 @@ export class UserService {
   }
 
   async getUsers(currentUser: CurrentUserDto, page: number, limit: number): Promise<{ data: SafeUser[], pagination: PaginationResponse }> {
-    const total = (currentUser.role === UserRoleEnum.SUPPER_ADMIN) ?
+    const total = (currentUser.role === UserRoleEnum.SUPER_ADMIN) ?
       await this.userRepository.count() :
       await this.userRepository
         .createQueryBuilder('adm')
@@ -99,7 +99,7 @@ export class UserService {
     if (offset >= total) {
       throw new HttpException(`Page ${page} is out of range. Total pages: ${totalPage}`, HttpStatus.BAD_REQUEST);
     }
-    const users = currentUser.role === UserRoleEnum.SUPPER_ADMIN ?
+    const users = currentUser.role === UserRoleEnum.SUPER_ADMIN ?
       await this.userRepository.find({
         take: limit,
         skip: offset,

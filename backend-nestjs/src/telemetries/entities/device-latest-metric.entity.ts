@@ -1,5 +1,5 @@
 import { Device } from "@/devices/entities/device.entity";
-import { Column, Entity, JoinColumn, ManyToOne, PrimaryColumn } from "typeorm";
+import { Column, DeleteDateColumn, Entity, JoinColumn, ManyToOne, PrimaryColumn } from "typeorm";
 
 @Entity('device_latest_metrics')
 export class DeviceLatestMetric {
@@ -27,7 +27,10 @@ export class DeviceLatestMetric {
     @Column({ name: 'val_json', type: 'jsonb', nullable: true })
     valJson!: Record<string, any>|null;
 
-    @ManyToOne(() => Device, (device) => device.telemetries, { onDelete: 'CASCADE' })
+    @DeleteDateColumn({ name: 'deleted_at', type: 'timestamptz' })
+    deletedAt!: Date;
+
+    @ManyToOne(() => Device, (device) => device.device_latest_metrics, { onDelete: 'CASCADE' })
     @JoinColumn({ name: 'device_id' })
     device!: Device;
 }

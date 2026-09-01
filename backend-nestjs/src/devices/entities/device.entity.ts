@@ -2,6 +2,7 @@ import { User } from "@/users/entities/user.entity";
 import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, OneToMany, PrimaryGeneratedColumn, UpdateDateColumn } from "typeorm";
 import { DeviceStatusEnum } from "../device.data";
 import { Telemetry } from "@/telemetries/entities/telemetry.entity";
+import { DeviceLatestMetric } from "@/telemetries/entities/device-latest-metric.entity";
 
 @Entity('devices')
 export class Device {
@@ -30,6 +31,6 @@ export class Device {
     @JoinColumn({ name: 'user_id' })
     user!: User;
 
-    @OneToMany(() => Telemetry, (telemetry) => telemetry.device)
-    telemetries!: Telemetry[]; 
+    @OneToMany(() => DeviceLatestMetric, (deviceLatestMetric) => deviceLatestMetric.device)
+    device_latest_metrics!: DeviceLatestMetric[]; 
 }

@@ -21,7 +21,7 @@ export class UserController {
   ) {}
 
   @Post()
-  @Roles(UserRoleEnum.SUPPER_ADMIN, UserRoleEnum.ADMIN)
+  @Roles(UserRoleEnum.SUPER_ADMIN, UserRoleEnum.ADMIN)
   @ApiOperation({
     summary: 'Create a new user',
     description: 'Creates a new user with the provided details. Requires SUPER_ADMIN or ADMIN role.'

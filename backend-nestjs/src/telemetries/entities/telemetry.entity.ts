@@ -1,7 +1,6 @@
 import { Device } from "@/devices/entities/device.entity";
 import { Column, Entity, JoinColumn, ManyToOne, PrimaryColumn } from "typeorm";
 
-
 @Entity('telemetries')
 export class Telemetry {
     @PrimaryColumn({ type: 'timestamptz' })
@@ -27,8 +26,4 @@ export class Telemetry {
 
     @Column({ name: 'val_json', type: 'jsonb', nullable: true })
     valJson!: Record<string, any>|null;
-
-    @ManyToOne(() => Device, (device) => device.telemetries, { onDelete: 'CASCADE' })
-    @JoinColumn({ name: 'device_id' })
-    device!: Device;
 }

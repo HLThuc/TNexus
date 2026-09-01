@@ -1,6 +1,6 @@
 import { RedisService } from "@/redis/redis.service";
 import { Injectable, Logger } from "@nestjs/common";
-import { Cron } from "@nestjs/schedule";
+import { Cron, CronExpression } from "@nestjs/schedule";
 import { Telemetry } from "./entities/telemetry.entity";
 import { InjectDataSource, InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
@@ -39,7 +39,40 @@ export class TelemetryBatchService {
 
         await this.dataSource.transaction(async (manager) => {
             await manager.insert(Telemetry, records);
-            await manager.upsert(DeviceLatestMetric, latestRecordsOnly, ['deviceId', 'metricName']);
+            // await manager.upsert(DeviceLatestMetric, latestRecordsOnly, ['deviceId', 'metricName']);
+            await manager
+                .createQueryBuilder()
+                .insert()
+                .into(DeviceLatestMetric)
+                .values(latestRecordsOnly)
+                .orUpdate(
+                    [
+                        'timestamp', 
+                        'val_int', 
+                        'val_double', 
+                        'val_string', 
+                        'val_boolean', 
+                        'val_json', 
+                        'deleted_at'
+                    ],
+                    [
+                        'device_id', 
+                        'metric_name'
+                    ],
+                    {
+                        overwriteCondition: {
+                            // only override if this metric name has not deleted
+                            where: `
+                                EXCLUDED.timestamp > device_latest_metrics.timestamp 
+                                AND (
+                                device_latest_metrics.deleted_at IS NULL 
+                                OR EXCLUDED.timestamp > device_latest_metrics.deleted_at
+                                )
+                            `,
+                        }
+                    },
+                )
+                .execute();
         });
     }
 
@@ -80,6 +113,26 @@ export class TelemetryBatchService {
             }
         } catch (error) {
             this.logger.error('Error processing telemetry batch from Redis', error);
+        }
+    }
+
+    @Cron(CronExpression.EVERY_DAY_AT_3AM)
+    async handlePurgeDeletedLatestMetrics() {
+        const PURGE_THRESHOLD_DAYS = 7; // Soft-deleted 7 days ago.
+        const thresholdDate = new Date();
+        thresholdDate.setDate(thresholdDate.getDate() - PURGE_THRESHOLD_DAYS);
+
+        // Hard delete from DB
+        const result = await this.deviceLatestMetricRepository
+            .createQueryBuilder()
+            .delete()
+            .from(DeviceLatestMetric)
+            .where('deleted_at IS NOT NULL')
+            .andWhere('deleted_at <= :thresholdDate', { thresholdDate })
+            .execute();
+
+        if (result.affected) {
+            this.logger.log(`Purged ${result.affected} soft-deleted metrics from device_latest_metrics.`);
         }
     }
 }

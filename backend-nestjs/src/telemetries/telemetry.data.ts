@@ -1,9 +1,4 @@
 
-export class TelemetrySimpleData {
-    timestamp!: Date;
-    metricName!: string;
-    value: any;
-}
 
 export class TelemetryQueueData {
     timestamp!: Date;

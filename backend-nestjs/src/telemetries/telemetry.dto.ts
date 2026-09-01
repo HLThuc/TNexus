@@ -1,6 +1,7 @@
+import { OrderBy } from "@/shared/data/common.enum";
 import { ApiProperty } from "@nestjs/swagger";
 import { Transform, Type } from "class-transformer";
-import { IsArray, IsNotEmpty, IsNotEmptyObject, IsNumber, IsObject, IsOptional, IsString } from "class-validator";
+import { IsArray, IsDate, IsEnum, IsNotEmpty, IsNotEmptyObject, IsNumber, IsObject, IsOptional, IsString } from "class-validator";
 
 export class saveTelemetryDto {
     @IsString()
@@ -50,7 +51,38 @@ export class GetTelemetryDto {
   deviceId!: string;
 }
 
+export class GetTelemetryHistoryDto extends GetTelemetryDto {
+  @IsNotEmpty()
+  @IsNumber()
+  @Type(() => Number)
+  startTs!: number;
+
+  @IsNotEmpty()
+  @IsNumber()
+  @Type(() => Number)
+  endTs!: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Type(() => Number)
+  limit?: number;
+
+  @IsOptional()
+  @IsEnum(OrderBy, {
+    message: `the order must be one of the following values: ${Object.values(OrderBy).join(', ')}`
+  })
+  @Type(() => String)
+  orderBy?: OrderBy;
+}
+
 export class DeleteTelemetryDto extends GetTelemetryDto {
   @IsNotEmpty()
   declare key: string[];
 }
+
+export class TelemetryHistorySingleData {
+  timestamp!: Date;
+  value!: any;
+}
+
+export type TelemetryHistoryData = Record<string, TelemetryHistorySingleData[]>;

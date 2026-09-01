@@ -29,7 +29,7 @@ export class SeedService implements OnModuleInit {
                     email: email,
                     name: 'Super Admin',
                     passwordHash: passwordHash,
-                    role: UserRoleEnum.SUPPER_ADMIN,
+                    role: UserRoleEnum.SUPER_ADMIN,
                     status: UserStatusEnum.FORCE_CHANGE,
                 });
                 this.userRepository.save(adminObj);

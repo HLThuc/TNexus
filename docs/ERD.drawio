@@ -1,6 +1,6 @@
 <mxfile host="app.diagrams.net">
   <diagram name="Page-1" id="eoofuujr2BEH2ClicNue">
-    <mxGraphModel dx="273" dy="1877" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="850" pageHeight="1100" math="0" shadow="0">
+    <mxGraphModel dx="947" dy="1633" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="850" pageHeight="1100" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -461,7 +461,7 @@
           </mxGeometry>
         </mxCell>
         <mxCell id="8KpaeSrLQptFS1xtMxU4-1" parent="1" style="shape=table;startSize=30;container=1;collapsible=1;childLayout=tableLayout;fixedRows=1;rowLines=0;fontStyle=1;align=center;resizeLast=1;html=1;" value="attributes" vertex="1">
-          <mxGeometry height="210" width="320" x="590" y="460" as="geometry" />
+          <mxGeometry height="250" width="320" x="590" y="460" as="geometry" />
         </mxCell>
         <mxCell id="8KpaeSrLQptFS1xtMxU4-2" parent="8KpaeSrLQptFS1xtMxU4-1" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=1;" value="" vertex="1">
           <mxGeometry height="30" width="320" y="30" as="geometry" />
@@ -484,7 +484,7 @@
             <mxRectangle height="30" width="60" as="alternateBounds" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="8KpaeSrLQptFS1xtMxU4-16" parent="8KpaeSrLQptFS1xtMxU4-14" style="shape=partialRectangle;connectable=0;fillColor=none;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=6;fontStyle=5;overflow=hidden;whiteSpace=wrap;html=1;" value="scope: enum (&quot;client&quot;, &quot;server&quot;, &quot;shared&quot;)" vertex="1">
+        <mxCell id="8KpaeSrLQptFS1xtMxU4-16" parent="8KpaeSrLQptFS1xtMxU4-14" style="shape=partialRectangle;connectable=0;fillColor=none;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=6;fontStyle=5;overflow=hidden;whiteSpace=wrap;html=1;" value="scope: enum (CLIENT, SERVER, SHARED)" vertex="1">
           <mxGeometry height="30" width="260" x="60" as="geometry">
             <mxRectangle height="30" width="260" as="alternateBounds" />
           </mxGeometry>
@@ -502,8 +502,21 @@
             <mxRectangle height="30" width="260" as="alternateBounds" />
           </mxGeometry>
         </mxCell>
+        <mxCell id="A5rp5Rt-Ua1UEdAAZxRl-1" parent="8KpaeSrLQptFS1xtMxU4-1" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" vertex="1">
+          <mxGeometry height="40" width="320" y="120" as="geometry" />
+        </mxCell>
+        <mxCell id="A5rp5Rt-Ua1UEdAAZxRl-2" parent="A5rp5Rt-Ua1UEdAAZxRl-1" style="shape=partialRectangle;connectable=0;fillColor=none;top=0;left=0;bottom=0;right=0;editable=1;overflow=hidden;whiteSpace=wrap;html=1;" vertex="1">
+          <mxGeometry height="40" width="60" as="geometry">
+            <mxRectangle height="40" width="60" as="alternateBounds" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="A5rp5Rt-Ua1UEdAAZxRl-3" parent="A5rp5Rt-Ua1UEdAAZxRl-1" style="shape=partialRectangle;connectable=0;fillColor=none;top=0;left=0;bottom=0;right=0;align=left;spacingLeft=6;overflow=hidden;whiteSpace=wrap;html=1;" value="value_type: enum (INT, DOUBLE, STRING, BOOLEAN, JSON)" vertex="1">
+          <mxGeometry height="40" width="260" x="60" as="geometry">
+            <mxRectangle height="40" width="260" as="alternateBounds" />
+          </mxGeometry>
+        </mxCell>
         <mxCell id="8KpaeSrLQptFS1xtMxU4-5" parent="8KpaeSrLQptFS1xtMxU4-1" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" value="" vertex="1">
-          <mxGeometry height="30" width="320" y="120" as="geometry" />
+          <mxGeometry height="30" width="320" y="160" as="geometry" />
         </mxCell>
         <mxCell id="8KpaeSrLQptFS1xtMxU4-6" parent="8KpaeSrLQptFS1xtMxU4-5" style="shape=partialRectangle;connectable=0;fillColor=none;top=0;left=0;bottom=0;right=0;editable=1;overflow=hidden;whiteSpace=wrap;html=1;" value="" vertex="1">
           <mxGeometry height="30" width="60" as="geometry">
@@ -516,7 +529,7 @@
           </mxGeometry>
         </mxCell>
         <mxCell id="8KpaeSrLQptFS1xtMxU4-8" parent="8KpaeSrLQptFS1xtMxU4-1" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" value="" vertex="1">
-          <mxGeometry height="30" width="320" y="150" as="geometry" />
+          <mxGeometry height="30" width="320" y="190" as="geometry" />
         </mxCell>
         <mxCell id="8KpaeSrLQptFS1xtMxU4-9" parent="8KpaeSrLQptFS1xtMxU4-8" style="shape=partialRectangle;connectable=0;fillColor=none;top=0;left=0;bottom=0;right=0;editable=1;overflow=hidden;whiteSpace=wrap;html=1;" value="" vertex="1">
           <mxGeometry height="30" width="60" as="geometry">
@@ -529,7 +542,7 @@
           </mxGeometry>
         </mxCell>
         <mxCell id="8KpaeSrLQptFS1xtMxU4-11" parent="8KpaeSrLQptFS1xtMxU4-1" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=none;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;" value="" vertex="1">
-          <mxGeometry height="30" width="320" y="180" as="geometry" />
+          <mxGeometry height="30" width="320" y="220" as="geometry" />
         </mxCell>
         <mxCell id="8KpaeSrLQptFS1xtMxU4-12" parent="8KpaeSrLQptFS1xtMxU4-11" style="shape=partialRectangle;connectable=0;fillColor=none;top=0;left=0;bottom=0;right=0;editable=1;overflow=hidden;whiteSpace=wrap;html=1;" value="" vertex="1">
           <mxGeometry height="30" width="60" as="geometry">

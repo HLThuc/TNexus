@@ -3,6 +3,7 @@ import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, OneToMany, Pri
 import { DeviceStatusEnum } from "../device.data";
 import { Telemetry } from "@/telemetries/entities/telemetry.entity";
 import { DeviceLatestMetric } from "@/telemetries/entities/device-latest-metric.entity";
+import { Attribute } from "@/attributes/entities/attribute.entity";
 
 @Entity('devices')
 export class Device {
@@ -33,4 +34,7 @@ export class Device {
 
     @OneToMany(() => DeviceLatestMetric, (deviceLatestMetric) => deviceLatestMetric.device)
     device_latest_metrics!: DeviceLatestMetric[]; 
+
+    @OneToMany(() => Attribute, (attribute) => attribute.device)
+    attributes!: Attribute[];
 }

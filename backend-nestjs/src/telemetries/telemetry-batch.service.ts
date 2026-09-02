@@ -91,17 +91,18 @@ export class TelemetryBatchService {
                         deviceId: parsedData.deviceId,
                         metricName: key,
                     };
-                    if (typeof value === 'number') {
+                    const valueType = typeof value;
+                    if (valueType === 'number') {
                         if (Number.isInteger(value)) {
                             record.valInt = value;
                         } else {
                             record.valDouble = value;
                         }
-                    } else if (typeof value === 'boolean') {
+                    } else if (valueType === 'boolean') {
                         record.valBoolean = value;
-                    } else if (typeof value === 'string') {
+                    } else if (valueType === 'string') {
                         record.valString = value;
-                    } else if (typeof value === 'object') {
+                    } else if (valueType === 'object') {
                         record.valJson = value;
                     }
                     records.push(record);

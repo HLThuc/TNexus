@@ -1,0 +1,22 @@
+
+export enum AttributeScopeEnum {
+    CLIENT = 'CLIENT',
+    SERVER = 'SERVER',
+    SHARED = 'SHARED',
+};
+
+export enum AttributeTypeEnum {
+    INT = 'INT',
+    DOUBLE = 'DOUBLE',
+    STRING = 'STRING',
+    BOOLEAN = 'BOOLEAN',
+    JSON = 'JSON',
+};
+
+export class AttributeSingleData {
+    value!: any;
+    createdAt!: Date;
+    updatedAt!: Date;
+}
+
+export type AttributeData = Record<string, AttributeSingleData>;

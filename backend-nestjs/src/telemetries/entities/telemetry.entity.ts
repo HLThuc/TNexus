@@ -1,5 +1,4 @@
-import { Device } from "@/devices/entities/device.entity";
-import { Column, Entity, JoinColumn, ManyToOne, PrimaryColumn } from "typeorm";
+import { Column, Entity, PrimaryColumn } from "typeorm";
 
 @Entity('telemetries')
 export class Telemetry {

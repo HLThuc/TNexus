@@ -10,6 +10,7 @@ import { RedisModule } from './redis/redis.module';
 import { DeviceModule } from './devices/device.module';
 import { TelemetryModule } from './telemetries/telemetry.module';
 import { ScheduleModule } from '@nestjs/schedule';
+import { AttributesModule } from './attributes/attribute.module';
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { ScheduleModule } from '@nestjs/schedule';
     DeviceModule,
     TelemetryModule,
     ScheduleModule.forRoot(),
+    AttributesModule,
   ],
   controllers: [],
   providers: [],

@@ -6,7 +6,7 @@ import { TelemetryService } from "./telemetry.service";
 import { CurrentUser } from "@/auth/decorators/current-user.decorator";
 import { CurrentUserDto } from "@/users/user.dto";
 import { DeleteTelemetryDto, GetTelemetryDto, GetTelemetryHistoryDto, saveTelemetryDto, TelemetryHistoryData, TelemetryHistorySingleData } from "./telemetry.dto";
-import { OrderBy } from "@/shared/data/common.enum";
+import { OrderByEnum } from "@/shared/data/common.enum";
 
 @ApiTags('4. telemetries')
 @Controller('telemetries')
@@ -70,7 +70,7 @@ export class TelemetryController {
         name: 'orderBy',
         required: false,
         type: String,
-        enum: OrderBy,
+        enum: OrderByEnum,
         description: "order (e.g. ASC, DEC).",
     })
     async getData(

@@ -11,6 +11,7 @@ import { DeviceModule } from './devices/device.module';
 import { TelemetryModule } from './telemetries/telemetry.module';
 import { ScheduleModule } from '@nestjs/schedule';
 import { AttributesModule } from './attributes/attribute.module';
+import { RulesModule } from './rules/rule.module';
 
 @Module({
   imports: [
@@ -28,6 +29,7 @@ import { AttributesModule } from './attributes/attribute.module';
     TelemetryModule,
     ScheduleModule.forRoot(),
     AttributesModule,
+    RulesModule,
   ],
   controllers: [],
   providers: [],

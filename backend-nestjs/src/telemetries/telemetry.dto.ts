@@ -1,4 +1,4 @@
-import { OrderBy } from "@/shared/data/common.enum";
+import { OrderByEnum } from "@/shared/data/common.enum";
 import { ApiProperty } from "@nestjs/swagger";
 import { Transform, Type } from "class-transformer";
 import { IsArray, IsDate, IsEnum, IsNotEmpty, IsNotEmptyObject, IsNumber, IsObject, IsOptional, IsString } from "class-validator";
@@ -68,11 +68,11 @@ export class GetTelemetryHistoryDto extends GetTelemetryDto {
   limit?: number;
 
   @IsOptional()
-  @IsEnum(OrderBy, {
-    message: `the order must be one of the following values: ${Object.values(OrderBy).join(', ')}`
+  @IsEnum(OrderByEnum, {
+    message: `the order must be one of the following values: ${Object.values(OrderByEnum).join(', ')}`
   })
   @Type(() => String)
-  orderBy?: OrderBy;
+  orderBy?: OrderByEnum;
 }
 
 export class DeleteTelemetryDto extends GetTelemetryDto {

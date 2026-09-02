@@ -8,7 +8,7 @@ import { RedisService } from "@/redis/redis.service";
 import { GetTelemetryHistoryDto, saveTelemetryDto, TelemetryHistoryData, TelemetryHistorySingleData } from "./telemetry.dto";
 import { CurrentUserDto } from "@/users/user.dto";
 import { UserService } from "@/users/user.service";
-import { OrderBy } from "@/shared/data/common.enum";
+import { OrderByEnum } from "@/shared/data/common.enum";
 
 
 @Injectable()
@@ -102,7 +102,7 @@ export class TelemetryService {
             },
             take: queryData.limit || 500,
             order: {
-                timestamp: queryData.orderBy || OrderBy.ASC
+                timestamp: queryData.orderBy || OrderByEnum.ASC
             }
         });
         return rawData.reduce((acc, item) => {

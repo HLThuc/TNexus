@@ -1,6 +1,5 @@
 import { 
     IsString, 
-    IsBoolean, 
     IsEnum, 
     IsNumber, 
     IsDate, 
@@ -10,12 +9,13 @@ import {
     IsIn, 
     ArrayNotEmpty, 
     Min, 
-    Max 
+    Max, 
+    Equals
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { CompareOperatorEnum, TelemetryScopeEnum } from "@/shared/data/common.enum";
-import { RuleActionTypeEnum, RuleScheudleConditionType, RuleTypeEnum, ScheduleRepeatType, WeekDay } from './rule.data';
-import { RuleActionDelayDto, RuleActionDto, RuleActionNoneDto, RuleActionNotifyDto, RuleActionSetDataDto } from './rule-action.dto';
+import { RuleActionTypeEnum, RuleScheduleConditionType, RuleTypeEnum, ScheduleRepeatType, WeekDay } from './rule.data';
+import { RuleActionBaseDto, RuleActionDelayDto, RuleActionDto, RuleActionNoneDto, RuleActionNotifyDto, RuleActionSetDataDto } from './rule-action.dto';
 
 
 // ==================== COMMON CONDITION DTOs ====================
@@ -38,9 +38,8 @@ class ThresholdConditionDto {
 // ==================== SCHEDULE CONDITION DTOs ====================
 
 class ScheduleOnceConditionDto {
-    @IsEnum(RuleScheudleConditionType)
-    @IsIn([RuleScheudleConditionType.ONCE])
-    repeat!: RuleScheudleConditionType.ONCE;
+    @Equals(RuleScheduleConditionType.ONCE)
+    repeat!: RuleScheduleConditionType.ONCE;
 
     @Type(() => Date)
     @IsDate()
@@ -48,22 +47,18 @@ class ScheduleOnceConditionDto {
 }
 
 class ScheduleDailyConditionDto {
-    @IsEnum(RuleScheudleConditionType)
-    @IsIn([RuleScheudleConditionType.REPEAT])
-    repeat!: RuleScheudleConditionType.REPEAT;
+    @Equals(RuleScheduleConditionType.REPEAT)
+    repeat!: RuleScheduleConditionType.REPEAT;
 
-    @IsEnum(ScheduleRepeatType)
-    @IsIn([ScheduleRepeatType.DAILY])
+    @Equals(ScheduleRepeatType.DAILY)
     type!: ScheduleRepeatType.DAILY;
 }
 
 class ScheduleWeeklyConditionDto {
-    @IsEnum(RuleScheudleConditionType)
-    @IsIn([RuleScheudleConditionType.REPEAT])
-    repeat!: RuleScheudleConditionType.REPEAT;
+    @Equals(RuleScheduleConditionType.REPEAT)
+    repeat!: RuleScheduleConditionType.REPEAT;
 
-    @IsEnum(ScheduleRepeatType)
-    @IsIn([ScheduleRepeatType.WEEKLY])
+    @Equals(ScheduleRepeatType.WEEKLY)
     type!: ScheduleRepeatType.WEEKLY;
 
     @IsArray()
@@ -73,12 +68,10 @@ class ScheduleWeeklyConditionDto {
 }
 
 class ScheduleMonthlyConditionDto {
-    @IsEnum(RuleScheudleConditionType)
-    @IsIn([RuleScheudleConditionType.REPEAT])
-    repeat!: RuleScheudleConditionType.REPEAT;
+    @Equals(RuleScheduleConditionType.REPEAT)
+    repeat!: RuleScheduleConditionType.REPEAT;
 
-    @IsEnum(ScheduleRepeatType)
-    @IsIn([ScheduleRepeatType.MOONTHLY])
+    @Equals(ScheduleRepeatType.MOONTHLY)
     type!: ScheduleRepeatType.MOONTHLY;
 
     @IsArray()
@@ -110,7 +103,8 @@ export class CreateRuleDto {
         
         // Distinguish between schedule types based on the submitted data.
         const condition = (object?.object as any)?.condition;
-        if (condition?.repeat === RuleScheudleConditionType.ONCE) return ScheduleOnceConditionDto;
+        if (condition?.repeat === RuleScheduleConditionType.ONCE) return ScheduleOnceConditionDto;
+        // condition.repeat === RuleScheduleConditionType.REPEAT
         if (condition?.type === ScheduleRepeatType.DAILY) return ScheduleDailyConditionDto;
         if (condition?.type === ScheduleRepeatType.WEEKLY) return ScheduleWeeklyConditionDto;
         if (condition?.type === ScheduleRepeatType.MOONTHLY) return ScheduleMonthlyConditionDto;
@@ -122,7 +116,8 @@ export class CreateRuleDto {
     @IsArray()
     @ArrayNotEmpty()
     @ValidateNested({ each: true })
-    @Type(() => Object, {
+    @Type(() => RuleActionBaseDto, {
+        keepDiscriminatorProperty: true,
         discriminator: {
             property: 'actionType', // The field is used to differentiate subclasses.
             subTypes: [

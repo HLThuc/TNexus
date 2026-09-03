@@ -18,13 +18,18 @@ export enum RuleActionTypeEnum {
     NONE = 'NONE',
 }
 
-export enum RuleScheudleConditionType {
+export enum RuleScheduleConditionType {
     ONCE = 'ONCE',
     REPEAT = 'REPEAT',
 }
 
 export enum ChannelNofityEnum {
     EMAIL = 'EMAIL',
+}
+
+export enum SubConditionTypeEnum {
+    TIME_RANGE = 'TIME_RANGE',
+    THRESHOLD = 'THRESHOLD',
 }
 
 export type WeekDay = 'MONDAY' | 'TUESDAY' | 'WEDNESDAY' | 'THURSDAY' | 'FRIDAY' | 'SATURDAY' | 'SUNDAY';
@@ -53,21 +58,21 @@ export class RuleSchedle extends RuleBase {
 
 export class RuleScheduleOnce extends RuleSchedle {
     condition!: {
-        repeat: RuleScheudleConditionType.ONCE,
+        repeat: RuleScheduleConditionType.ONCE,
         time: Date,
     };
 }
 
 export class RuleScheduleDaily extends RuleSchedle {
     condition!: {
-        repeat: RuleScheudleConditionType.REPEAT,
+        repeat: RuleScheduleConditionType.REPEAT,
         type: ScheduleRepeatType.DAILY,
     };
 }
 
 export class RuleScheduleWeekly extends RuleSchedle {
     condition!: {
-        repeat: RuleScheudleConditionType.REPEAT,
+        repeat: RuleScheduleConditionType.REPEAT,
         type: ScheduleRepeatType.WEEKLY,
         days: WeekDay[],
     };
@@ -75,7 +80,7 @@ export class RuleScheduleWeekly extends RuleSchedle {
 
 export class RuleScheduleMonthly extends RuleSchedle {
     condition!: {
-        repeat: RuleScheudleConditionType.REPEAT,
+        repeat: RuleScheduleConditionType.REPEAT,
         type: ScheduleRepeatType.MOONTHLY,
         days: number[],
     };
@@ -83,14 +88,16 @@ export class RuleScheduleMonthly extends RuleSchedle {
 
 export type RuleScheduleType = RuleScheduleOnce | RuleScheduleDaily | RuleScheduleWeekly | RuleScheduleMonthly;
 
+// ===================================== Sub Condtion =====================================
+
 export class SubConditionTimeRange {
-    type!: 'TIME_RANGE';
+    type!: SubConditionTypeEnum.TIME_RANGE;
     from!: string; // eg '10:00'
     to!: string; // eg '11:00'
 }
 
 export class SubConditionThreshold {
-    type!: 'THRESHOLD';
+    type!: SubConditionTypeEnum.THRESHOLD;
     metricName!: string;
     scope!: TelemetryScopeEnum;
     operator!: CompareOperatorEnum;
@@ -98,7 +105,6 @@ export class SubConditionThreshold {
 }
 
 class RuleActionBase {
-    ruleId!: string;
     subCondition!: SubConditionTimeRange | SubConditionThreshold | null;
     execution_order!: number;
 }
@@ -127,7 +133,8 @@ export class RuleActionNotify extends RuleActionBase {
     actionType!: RuleActionTypeEnum.NOTIFICATION;
     actionConfig!: {
         channel: ChannelNofityEnum,
-        target: string // email if ChannelNofityEnum.EMAIL (and email is unique option until now)
+        target: string, // email if ChannelNofityEnum.EMAIL (and email is unique option until now)
+        content: string,
     };
 }
 

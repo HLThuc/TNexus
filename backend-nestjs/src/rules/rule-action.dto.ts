@@ -2,13 +2,12 @@
 
 import { CompareOperatorEnum, TelemetryScopeEnum } from "@/shared/data/common.enum";
 import { Type } from "class-transformer";
-import { IsEnum, IsNotEmpty, IsNumber, IsObject, IsOptional, IsString, ValidateNested } from "class-validator";
-import { ChannelNofityEnum, RuleActionTypeEnum } from "./rule.data";
+import { Equals, IsEnum, IsNotEmpty, IsNumber, IsObject, IsOptional, IsString, ValidateNested } from "class-validator";
+import { ChannelNofityEnum, RuleActionTypeEnum, SubConditionTypeEnum } from "./rule.data";
 
 export class SubConditionTimeRangeDto {
-  @IsString()
-  @IsNotEmpty()
-  type!: 'TIME_RANGE';
+  @Equals(SubConditionTypeEnum.TIME_RANGE)
+  type!: SubConditionTypeEnum.TIME_RANGE;
 
   @IsString()
   @IsNotEmpty()
@@ -20,9 +19,8 @@ export class SubConditionTimeRangeDto {
 }
 
 export class SubConditionThresholdDto {
-  @IsString()
-  @IsNotEmpty()
-  type!: 'THRESHOLD';
+  @Equals(SubConditionTypeEnum.THRESHOLD)
+  type!: SubConditionTypeEnum.THRESHOLD;
 
   @IsString()
   @IsNotEmpty()
@@ -34,23 +32,22 @@ export class SubConditionThresholdDto {
   @IsEnum(CompareOperatorEnum)
   operator!: CompareOperatorEnum;
 
-  @IsNumber()
-  value!: number;
+  @IsNotEmpty()
+  value!: any;
 }
 
-export class RuleActionBaseDto {
-  @IsString()
-  @IsNotEmpty()
-  ruleId!: string;
+export abstract class SubConditionBaseDto { type!: string; }
 
+export class RuleActionBaseDto {
   @IsOptional()
   @ValidateNested()
-  @Type(() => Object, {
+  @Type(() => SubConditionBaseDto, {
+    keepDiscriminatorProperty: true,
     discriminator: {
       property: 'type',
       subTypes: [
-        { value: SubConditionTimeRangeDto, name: 'TIME_RANGE' },
-        { value: SubConditionThresholdDto, name: 'THRESHOLD' },
+        { value: SubConditionTimeRangeDto, name: SubConditionTypeEnum.TIME_RANGE },
+        { value: SubConditionThresholdDto, name: SubConditionTypeEnum.THRESHOLD },
       ],
     },
   })
@@ -61,7 +58,7 @@ export class RuleActionBaseDto {
 }
 
 export class RuleActionNoneDto extends RuleActionBaseDto {
-  @IsEnum(RuleActionTypeEnum)
+  @Equals(RuleActionTypeEnum.NONE)
   actionType!: RuleActionTypeEnum.NONE;
 
   @IsOptional()
@@ -77,11 +74,12 @@ export class SetDataConfigDto {
 }
 
 export class RuleActionSetDataDto extends RuleActionBaseDto {
-  @IsEnum(RuleActionTypeEnum)
+  @Equals(RuleActionTypeEnum.SET_DATA)
   actionType!: RuleActionTypeEnum.SET_DATA;
 
   @ValidateNested()
   @Type(() => SetDataConfigDto)
+  @IsOptional()
   actionConfig!: SetDataConfigDto;
 }
 
@@ -91,11 +89,12 @@ export class DelayConfigDto {
 }
 
 export class RuleActionDelayDto extends RuleActionBaseDto {
-  @IsEnum(RuleActionTypeEnum)
+  @Equals(RuleActionTypeEnum.DELAY)
   actionType!: RuleActionTypeEnum.DELAY;
 
   @ValidateNested()
   @Type(() => DelayConfigDto)
+  @IsOptional()
   actionConfig!: DelayConfigDto;
 }
 
@@ -106,14 +105,19 @@ export class NotifyConfigDto {
   @IsString()
   @IsNotEmpty()
   target!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  content!: string;
 }
 
 export class RuleActionNotifyDto extends RuleActionBaseDto {
-  @IsEnum(RuleActionTypeEnum)
+  @Equals(RuleActionTypeEnum.NOTIFICATION)
   actionType!: RuleActionTypeEnum.NOTIFICATION;
 
   @ValidateNested()
   @Type(() => NotifyConfigDto)
+  @IsOptional()
   actionConfig!: NotifyConfigDto;
 }
 
@@ -122,3 +126,5 @@ export type RuleActionDto =
   | RuleActionSetDataDto 
   | RuleActionDelayDto 
   | RuleActionNotifyDto;
+
+// ==================== EXAMPLES FOR API DOCUMENTATION ====================

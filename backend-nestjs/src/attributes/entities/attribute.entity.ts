@@ -25,7 +25,7 @@ export class Attribute {
     @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
     updatedAt!: Date;
 
-    @ManyToOne(() => Device, (device) => device.attributes)
+    @ManyToOne(() => Device, (device) => device.attributes, { onDelete: 'CASCADE' })
     @JoinColumn({ name: 'device_id' })
     device!: Device;
 }

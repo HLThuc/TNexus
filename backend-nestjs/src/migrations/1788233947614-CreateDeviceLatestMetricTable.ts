@@ -31,8 +31,6 @@ export class CreateDeviceLatestMetricTable1788233947614 implements MigrationInte
     }
 
     public async down(queryRunner: QueryRunner): Promise<void> {
-        await queryRunner.query(`DROP INDEX "IDX_device_latest_metrics_deleted_at"`);
-        await queryRunner.query(`ALTER TABLE "device_latest_metrics" DROP CONSTRAINT "FK_dv_latest_metric_dv_id"`);
         await queryRunner.query(`DROP TABLE "device_latest_metrics"`);
     }
 

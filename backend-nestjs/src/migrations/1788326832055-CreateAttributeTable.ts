@@ -26,7 +26,6 @@ export class CreateAttributeTable1788326832055 implements MigrationInterface {
     }
 
     public async down(queryRunner: QueryRunner): Promise<void> {
-        await queryRunner.query(`ALTER TABLE "attributes" DROP CONSTRAINT "FK_attributes_device_id"`);
         await queryRunner.query(`DROP TABLE "attributes"`);
         await queryRunner.query(`DROP TYPE "public"."attribute_value_type_enum"`);
         await queryRunner.query(`DROP TYPE "public"."attribute_scope_enum"`);

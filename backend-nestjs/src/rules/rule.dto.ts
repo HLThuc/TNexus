@@ -96,6 +96,9 @@ export class CreateRuleDto {
     @IsEnum(RuleTypeEnum)
     type!: RuleTypeEnum;
 
+    @IsNumber()
+    maxInterval!: number;
+
     @ValidateNested()
     @Type((object) => {
         const type = (object?.object as CreateRuleDto)?.type;

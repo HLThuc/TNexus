@@ -32,7 +32,7 @@ export class Rule {
     @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
     updatedAt!: Date;
 
-    @ManyToOne(() => Device, (device) => device.rules)
+    @ManyToOne(() => Device, (device) => device.rules, { onDelete: 'CASCADE' })
     @JoinColumn({ name: 'device_id' })
     device!: Device;
 

@@ -9,6 +9,7 @@ export const CreateRuleExamples = {
             deviceId: '1',
             name: 'Temperature Alert Rule',
             type: RuleTypeEnum.THRESHOLD,
+            maxInterval: 200_000,
             condition: {
                 metricName: 'temperature',
                 scope: TelemetryScopeEnum.CLIENT,
@@ -25,6 +26,7 @@ export const CreateRuleExamples = {
             deviceId: 'device_456',
             name: 'Daily Report Rule',
             type: RuleTypeEnum.SCHEDULE,
+            maxInterval: 200_000,
             condition: {
                 repeat: RuleScheduleConditionType.ONCE,
                 time: new Date('2023-10-15T09:00:00Z'),
@@ -39,6 +41,7 @@ export const CreateRuleExamples = {
             deviceId: 'device_789',
             name: 'Weekly Maintenance Rule',
             type: RuleTypeEnum.SCHEDULE,
+            maxInterval: 200_000,
             condition: {
                 repeat: RuleScheduleConditionType.REPEAT,
                 type: 'DAILY',
@@ -53,6 +56,7 @@ export const CreateRuleExamples = {
             deviceId: 'device_101',
             name: 'Weekly Report Rule',
             type: RuleTypeEnum.SCHEDULE,
+            maxInterval: 200_000,
             condition: {
                 repeat: RuleScheduleConditionType.REPEAT,
                 type: ScheduleRepeatType.WEEKLY,
@@ -68,6 +72,7 @@ export const CreateRuleExamples = {
             deviceId: 'device_202',
             name: 'Monthly Data Backup Rule',
             type: RuleTypeEnum.SCHEDULE,
+            maxInterval: 200_000,
             condition: {
                 repeat: RuleScheduleConditionType.REPEAT,
                 type: ScheduleRepeatType.MOONTHLY,
@@ -83,6 +88,7 @@ export const CreateRuleExamples = {
             deviceId: 'device_303',
             name: 'Multi-Step Alert Rule',
             type: RuleTypeEnum.THRESHOLD,
+            maxInterval: 200_000,
             condition: {
                 metricName: 'cpu_usage',
                 scope: TelemetryScopeEnum.TELEMETRY,

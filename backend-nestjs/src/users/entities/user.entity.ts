@@ -41,10 +41,10 @@ export class User {
   @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
   updatedAt!: Date;
 
-  @OneToMany(() => User, (child) => child.parent, { onDelete: 'SET NULL' })
+  @OneToMany(() => User, (child) => child.parent)
   children!: User[]
 
-  @ManyToOne(() => User, (parent) => parent.children)
+  @ManyToOne(() => User, (parent) => parent.children, { onDelete: 'SET NULL' })
   @JoinColumn({ name: 'parent_id' })
   parent!: User | null;
 

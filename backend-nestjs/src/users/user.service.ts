@@ -169,29 +169,11 @@ export class UserService {
     return user;
   }
 
-  /**
-   * Verifies that the current user has sufficient authority to perform an action on a target user.
-   *
-   * This function ensures that:
-   * - A regular USER cannot perform actions on other users (throws ForbiddenException).
-   * - An ADMIN can only perform actions on users they own (i.e., where parentId matches their ID).
-   * - A SUPER_ADMIN has full authority and can perform any action on any user.
-   *
-   * @param currentUserRole The role of the current user performing the action.
-   * @param targetUserId The ID of the user being targeted for an operation.
-   * @returns {Promise<User>} The validated target user entity if access is granted.
-   * @throws {ForbiddenException} If the current user lacks sufficient authority to perform the requested action on the target user.
-   */
-  async verifyCurrentUserHasAuthorityFoTargetUser(currentUserRole: UserRoleEnum, targetUserId: string): Promise<User> {
-    if (currentUserRole === UserRoleEnum.USER) {
-      throw new ForbiddenException('The user role does not have permission to perform this action for other users.');
-    }
-    const targetUser = await this.validateAndGetUser(targetUserId);
-    // Only the admin for this user has the authority to CRUD a device for that specific user.
-    if (currentUserRole === UserRoleEnum.ADMIN && targetUser.parentId !== targetUserId) {
+  async validateUserManager(currentUser: CurrentUserDto, validatingUserId: string): Promise<void> {
+    if (currentUser.id === validatingUserId || currentUser.role === UserRoleEnum.SUPER_ADMIN) return;
+    const validatingUser = await this.validateAndGetUser(validatingUserId);
+    if (validatingUser.parentId !== currentUser.id) {
       throw new ForbiddenException('You do not have the authority to perform this action for this userId.');
     }
-    // otherwise, super admin can do anything to device for any user
-    return targetUser;
   }
 }

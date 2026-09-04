@@ -47,10 +47,7 @@ export class AttributeService {
     }
 
     async saveAttribute(payload: SaveAttributeDto, currentUser: CurrentUserDto): Promise<void> {
-        const device = await this.deviceService.validateAndGetDevice(payload.deviceId);
-        if (device.userId !== currentUser.id) {
-            await this.userService.verifyCurrentUserHasAuthorityFoTargetUser(currentUser.role, device.userId);
-        }
+        await this.deviceService.validateDeviceOwnership(payload.deviceId, currentUser);
         const rawData = payload.data;
         let records: Partial<Attribute>[] = [];
         for (const [key, value] of Object.entries(rawData)) {
@@ -71,10 +68,7 @@ export class AttributeService {
     }
 
     async getAttribute(query: GetAttributeDto, currentUser: CurrentUserDto): Promise<AttributeData> {
-        const device = await this.deviceService.validateAndGetDevice(query.deviceId);
-        if (device.userId !== currentUser.id) {
-            await this.userService.verifyCurrentUserHasAuthorityFoTargetUser(currentUser.role, device.userId);
-        }
+        await this.deviceService.validateDeviceOwnership(query.deviceId, currentUser);
         const keys = query.key || [];
         const result = await this.attributeRepository.find({
             where: {
@@ -95,10 +89,7 @@ export class AttributeService {
     }
 
     async deleteAttribute(query: DeleteAttributeDto, currentUser: CurrentUserDto): Promise<boolean> {
-        const device = await this.deviceService.validateAndGetDevice(query.deviceId);
-        if (device.userId !== currentUser.id) {
-            await this.userService.verifyCurrentUserHasAuthorityFoTargetUser(currentUser.role, device.userId);
-        }
+        await this.deviceService.validateDeviceOwnership(query.deviceId, currentUser);
         const keys = query.key || [];
         const res = await this.attributeRepository.delete({
             deviceId: query.deviceId,

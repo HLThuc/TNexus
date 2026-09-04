@@ -1,13 +1,12 @@
 import { Injectable } from "@nestjs/common";
-import { RuleThreshold, RuleTypeEnum } from "./rule.data";
+import { CreateRuleDto } from "./rule.dto";
+import { CurrentUserDto } from "@/users/user.dto";
 
 @Injectable()
 export class RuleService {
     constructor() {}
 
-    async test(a: RuleThreshold) {
-        if (a.type === RuleTypeEnum.THRESHOLD) {
-            
-        }
+    async createNewRule(createRuleDto: CreateRuleDto, currentUser: CurrentUserDto): Promise<void> {
+        
     }
 }

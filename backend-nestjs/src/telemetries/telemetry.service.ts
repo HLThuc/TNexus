@@ -32,10 +32,7 @@ export class TelemetryService {
     }
 
     async saveData(payload: saveTelemetryDto, currentUser: CurrentUserDto): Promise<void> {
-        const device = await this.deviceService.validateAndGetDevice(payload.deviceId);
-        if (device.userId !== currentUser.id) {
-            await this.userService.verifyCurrentUserHasAuthorityFoTargetUser(currentUser.role, device.userId);
-        }
+        await this.deviceService.validateDeviceOwnership(payload.deviceId, currentUser);
         const success = await this.redisService.pushTelemetry(payload.data, payload.deviceId);
         if (!success) {
             throw new InternalServerErrorException('System busy, failed to buffer data');
@@ -47,10 +44,7 @@ export class TelemetryService {
         deviceId: string,
         metricName: string[],
     ): Promise<TelemetryHistoryData> {
-        const device = await this.deviceService.validateAndGetDevice(deviceId);
-        if (device.userId !== currentUser.id) {
-            await this.userService.verifyCurrentUserHasAuthorityFoTargetUser(currentUser.role, device.userId);
-        }
+        await this.deviceService.validateDeviceOwnership(deviceId, currentUser);
         const rawData: DeviceLatestMetric[] = await this.deviceLatestMetricRepository.find({
             where: {
                 deviceId: deviceId,
@@ -78,10 +72,7 @@ export class TelemetryService {
         if (queryData.startTs >= queryData.endTs) {
             throw new ForbiddenException('endTs must greater than startTs');
         }
-        const device = await this.deviceService.validateAndGetDevice(queryData.deviceId);
-        if (device.userId !== currentUser.id) {
-            await this.userService.verifyCurrentUserHasAuthorityFoTargetUser(currentUser.role, device.userId);
-        }
+        await this.deviceService.validateDeviceOwnership(queryData.deviceId, currentUser);
         let metricNames = queryData.key || [];
         if (metricNames.length) {
             // filter to remove deleted metric name in this device
@@ -124,10 +115,7 @@ export class TelemetryService {
         deviceId: string,
         metricName: string[],
     ): Promise<void> {
-        const device = await this.deviceService.validateAndGetDevice(deviceId);
-        if (device.userId !== currentUser.id) {
-            await this.userService.verifyCurrentUserHasAuthorityFoTargetUser(currentUser.role, device.userId);
-        }
+        await this.deviceService.validateDeviceOwnership(deviceId, currentUser);
         const res = await this.deviceLatestMetricRepository.delete({
             deviceId: deviceId,
             metricName: In(metricName),

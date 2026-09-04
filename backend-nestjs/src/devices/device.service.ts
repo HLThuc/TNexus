@@ -22,7 +22,7 @@ export class DeviceService {
     async createDevice(payload: CreateDeviceDto, currentUser: CurrentUserDto): Promise<Device> {
         // if userId in query param and this userId different to current user id
         if (payload.userId && payload.userId !== currentUser.id) {
-            await this.userService.verifyCurrentUserHasAuthorityFoTargetUser(currentUser.role, payload.userId);
+            await this.userService.validateUserManager(currentUser, payload.userId);
         }
         const userId = payload.userId || currentUser.id;
         const newDevice = this.deviceRepository.create({
@@ -42,7 +42,7 @@ export class DeviceService {
         pagination: PaginationResponse
     }> {
         if (userId && currentUser.id !== userId) {
-            await this.userService.verifyCurrentUserHasAuthorityFoTargetUser(currentUser.role, userId);
+            await this.userService.validateUserManager(currentUser, userId);
         }
         userId = userId || currentUser.id;
         // if superadmin wanna retrieve their own devices then findAll
@@ -112,27 +112,14 @@ export class DeviceService {
     }
 
     async updateDevice(payload: UpdateDeviceDto, currentUser: CurrentUserDto): Promise<Device> {
-        const device = await this.getDeviceById(payload.id);
-        if (!device) {
-            throw new NotFoundException('device not found');
-        }
-        // case not device owner
-        if (device.userId !== currentUser.id) {
-            await this.userService.verifyCurrentUserHasAuthorityFoTargetUser(currentUser.role, payload.userId);
-        }
+        const device = await this.validateDeviceOwnership(payload.id, currentUser);
         device.name = payload.name;
         device.userId = payload.userId;
         return await this.deviceRepository.save(device);
     }
 
     async deleteDevice(currentUser: CurrentUserDto, id: string): Promise<void> {
-        const device = await this.getDeviceById(id);
-        if (!device) {
-            throw new HttpException('device not found', HttpStatus.NOT_FOUND);
-        }
-        if (device.userId !== currentUser.id) {
-            await this.userService.verifyCurrentUserHasAuthorityFoTargetUser(currentUser.role, device.userId);
-        }
+        await this.validateDeviceOwnership(id, currentUser);
         const res = await this.deviceRepository.delete({
             id: id,
         });
@@ -149,6 +136,20 @@ export class DeviceService {
         });
         if (!device) {
             throw new NotFoundException('device not found');
+        }
+        return device;
+    }
+
+    async validateDeviceOwnership(deviceId: string, currentUser: CurrentUserDto): Promise<Device>{
+        const device = await this.validateAndGetDevice(deviceId);
+        if (device.userId === currentUser.id || currentUser.role === UserRoleEnum.SUPER_ADMIN) return device;
+        if (currentUser.role === UserRoleEnum.USER) {
+            throw new ForbiddenException('The user role does not have permission to perform this action for other users.');
+        }
+        const targetUser = await this.userService.validateAndGetUser(device.userId);
+        // Case current User is admin role, who are manager of device owner with user role
+        if (targetUser.parentId !== currentUser.id) {
+            throw new ForbiddenException('You do not have the authority to perform this action for this userId.');
         }
         return device;
     }

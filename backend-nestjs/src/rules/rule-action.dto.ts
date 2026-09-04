@@ -24,6 +24,10 @@ export class SubConditionThresholdDto {
 
   @IsString()
   @IsNotEmpty()
+  deviceId!: string;
+
+  @IsString()
+  @IsNotEmpty()
   metricName!: string;
 
   @IsEnum(TelemetryScopeEnum)
@@ -66,6 +70,10 @@ export class RuleActionNoneDto extends RuleActionBaseDto {
 }
 
 export class SetDataConfigDto {
+  @IsString()
+  @IsNotEmpty()
+  deviceId!: string;
+
   @IsEnum(TelemetryScopeEnum)
   scope!: TelemetryScopeEnum;
 

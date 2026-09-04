@@ -1,7 +1,7 @@
 import { RolesGuard } from "@/auth/guards/roles.guard";
-import { Body, Controller, Delete, Get, Post, Query, UseGuards } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Param, Post, Query, UseGuards } from "@nestjs/common";
 import { AuthGuard } from "@nestjs/passport";
-import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from "@nestjs/swagger";
+import { ApiBearerAuth, ApiOperation, ApiParam, ApiQuery, ApiTags } from "@nestjs/swagger";
 import { DeleteAttributeDto, GetAttributeDto, SaveAttributeDto } from "./attribute.dto";
 import { CurrentUserDto } from "@/users/user.dto";
 import { CurrentUser } from "@/auth/decorators/current-user.decorator";
@@ -31,13 +31,13 @@ export class AttributeController {
         return { success: true };
     }
 
-    @Get()
+    @Get(':deviceId')
     @ApiOperation({
         summary: 'Retrieve attributes by device and scope',
         description: 'Fetches one or more attributes for a specific device \
         based on the provided scope. Optionally filter by key(s).',
     })
-    @ApiQuery({
+    @ApiParam({
         name: 'deviceId',
         required: true,
         type: String,
@@ -61,21 +61,22 @@ export class AttributeController {
     async getAttribute(
         @CurrentUser() currentUser: CurrentUserDto,
         @Query() query: GetAttributeDto,
+        @Param('deviceId') deviceId: string,
     ): Promise<{ success: boolean, data: AttributeData }> {
-        const data = await this.attributeService.getAttribute(query, currentUser);
+        const data = await this.attributeService.getAttribute(query, currentUser, deviceId);
         return {
             success: true,
             data: data,
         };
     }
 
-    @Delete()
+    @Delete(':deviceId')
     @ApiOperation({
         summary: 'Delete attributes by device and scope',
         description: 'Deletes one or more attributes for a specific device based on the provided scope. \
         Optionally specify keys to delete only certain attributes.',
     })
-    @ApiQuery({
+    @ApiParam({
         name: 'deviceId',
         required: true,
         type: String,
@@ -99,8 +100,9 @@ export class AttributeController {
     async deleteAttribute(
         @CurrentUser() currentUser: CurrentUserDto,
         @Query() query: DeleteAttributeDto,
+        @Param('deviceId') deviceId: string,
     ): Promise<{ success: boolean }> {
-        const res = await this.attributeService.deleteAttribute(query, currentUser);
+        const res = await this.attributeService.deleteAttribute(query, currentUser, deviceId);
         return { success: res };
     }
 }

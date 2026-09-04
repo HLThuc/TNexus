@@ -45,10 +45,6 @@ export class GetTelemetryDto {
     return value;
   })
   key?: string[];
-
-  @Type(() => String)
-  @IsString()
-  deviceId!: string;
 }
 
 export class GetTelemetryHistoryDto extends GetTelemetryDto {

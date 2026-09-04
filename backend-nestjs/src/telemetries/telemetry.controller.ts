@@ -1,7 +1,7 @@
 import { RolesGuard } from "@/auth/guards/roles.guard";
-import { Body, Controller, Delete, Get, Post, Query, UseGuards } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Param, Post, Query, UseGuards } from "@nestjs/common";
 import { AuthGuard } from "@nestjs/passport";
-import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from "@nestjs/swagger";
+import { ApiBearerAuth, ApiOperation, ApiParam, ApiQuery, ApiTags } from "@nestjs/swagger";
 import { TelemetryService } from "./telemetry.service";
 import { CurrentUser } from "@/auth/decorators/current-user.decorator";
 import { CurrentUserDto } from "@/users/user.dto";
@@ -30,12 +30,12 @@ export class TelemetryController {
         return { success: true };
     }
 
-    @Get('history')
+    @Get(':deviceId/history')
     @ApiOperation({
         summary: 'Get latest telemetry data',
         description: 'Retrieves the most recent telemetry data for the authenticated user.',
     })
-    @ApiQuery({
+    @ApiParam({
         name: 'deviceId',
         required: true,
         type: String,
@@ -76,10 +76,12 @@ export class TelemetryController {
     async getData(
         @CurrentUser() currentUser: CurrentUserDto,
         @Query() query: GetTelemetryHistoryDto,
+        @Param('deviceId') deviceId: string,
     ): Promise<{ success: boolean, data: Record<string, TelemetryHistorySingleData[]> }> {
         const res = await this.telemetryService.getTelemetryHistory(
             currentUser,
             query,
+            deviceId,
         );
         return {
             success: true,
@@ -87,12 +89,12 @@ export class TelemetryController {
         };
     }
 
-    @Get('latest')
+    @Get(':deviceId/latest')
     @ApiOperation({
         summary: 'Get latest telemetry data',
         description: 'Retrieves the most recent telemetry data for the authenticated user.',
     })
-    @ApiQuery({
+    @ApiParam({
         name: 'deviceId',
         required: true,
         type: String,
@@ -108,20 +110,21 @@ export class TelemetryController {
     async getlatestData(
         @CurrentUser() currentUser: CurrentUserDto,
         @Query() query: GetTelemetryDto,
+        @Param('deviceId') deviceId: string
     ): Promise<{ success: boolean, data: TelemetryHistoryData }> {
-        const res = await this.telemetryService.getLatestTelemetryData(currentUser, query.deviceId, query.key || []);
+        const res = await this.telemetryService.getLatestTelemetryData(currentUser, deviceId, query.key || []);
         return {
             success: true,
             data: res,
         };
     }
 
-    @Delete()
+    @Delete(':deviceId')
     @ApiOperation({
         summary: 'Delete telemetry data',
         description: 'Deletes telemetry data for a specific device and key associated with the authenticated user.',
     })
-    @ApiQuery({
+    @ApiParam({
         name: 'deviceId',
         required: true,
         type: String,
@@ -137,8 +140,9 @@ export class TelemetryController {
     async deleteTelemetryData(
         @CurrentUser() currentUser: CurrentUserDto,
         @Query() query: DeleteTelemetryDto,
+        @Param('deviceId') deviceId: string,
     ): Promise<{ success: true }> {
-        await this.telemetryService.deleteTelemetryData(currentUser, query.deviceId, query.key);
+        await this.telemetryService.deleteTelemetryData(currentUser, deviceId, query.key);
         return { success: true };
     }
 }

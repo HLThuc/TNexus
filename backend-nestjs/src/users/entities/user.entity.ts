@@ -2,6 +2,7 @@ import { Device } from '@/devices/entities/device.entity';
 import { Exclude } from 'class-transformer';
 import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, OneToMany, ManyToOne, JoinColumn } from 'typeorm';
 import { UserRoleEnum, UserStatusEnum } from '../user.data';
+import { Rule } from '@/rules/entities/rule.entity';
 
 @Entity('users')
 export class User {
@@ -50,4 +51,7 @@ export class User {
 
   @OneToMany(() => Device, (device) => device.user)
   devices!: Device[];
+
+  @OneToMany(() => Rule, (rule) => rule.user)
+  rules!: Rule[];
 }

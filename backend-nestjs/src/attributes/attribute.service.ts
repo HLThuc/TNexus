@@ -67,12 +67,12 @@ export class AttributeService {
         })
     }
 
-    async getAttribute(query: GetAttributeDto, currentUser: CurrentUserDto): Promise<AttributeData> {
-        await this.deviceService.validateDeviceOwnership(query.deviceId, currentUser);
+    async getAttribute(query: GetAttributeDto, currentUser: CurrentUserDto, deviceId: string): Promise<AttributeData> {
+        await this.deviceService.validateDeviceOwnership(deviceId, currentUser);
         const keys = query.key || [];
         const result = await this.attributeRepository.find({
             where: {
-                deviceId: query.deviceId,
+                deviceId: deviceId,
                 scope: query.scope,
                 ...(keys.length && { key: In(keys) }),
             }
@@ -88,11 +88,11 @@ export class AttributeService {
         }, {} as AttributeData);
     }
 
-    async deleteAttribute(query: DeleteAttributeDto, currentUser: CurrentUserDto): Promise<boolean> {
-        await this.deviceService.validateDeviceOwnership(query.deviceId, currentUser);
+    async deleteAttribute(query: DeleteAttributeDto, currentUser: CurrentUserDto, deviceId: string): Promise<boolean> {
+        await this.deviceService.validateDeviceOwnership(deviceId, currentUser);
         const keys = query.key || [];
         const res = await this.attributeRepository.delete({
-            deviceId: query.deviceId,
+            deviceId: deviceId,
             scope: query.scope,
             ...(keys.length && { key: In(keys) }),
         })

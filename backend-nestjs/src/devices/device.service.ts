@@ -99,20 +99,12 @@ export class DeviceService {
         };
     }
 
-    async getDeviceById(id: string): Promise<Device> {
-        const device = await this.deviceRepository.findOne({
-            where: {
-                id: id,
-            }
-        });
-        if (!device) {
-            throw new HttpException('device not found!', HttpStatus.NOT_FOUND);
-        }
-        return device;
+    async getDeviceById(id: string, currentUser: CurrentUserDto): Promise<Device> {
+        return await this.validateDeviceOwnership(id, currentUser);
     }
 
-    async updateDevice(payload: UpdateDeviceDto, currentUser: CurrentUserDto): Promise<Device> {
-        const device = await this.validateDeviceOwnership(payload.id, currentUser);
+    async updateDevice(id: string, payload: UpdateDeviceDto, currentUser: CurrentUserDto): Promise<Device> {
+        const device = await this.validateDeviceOwnership(id, currentUser);
         device.name = payload.name;
         device.userId = payload.userId;
         return await this.deviceRepository.save(device);

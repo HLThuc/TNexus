@@ -39,6 +39,7 @@ export const RuleActionDelayExample = [{
 export const RuleActionSetDataExample = [{
     actionType: RuleActionTypeEnum.SET_DATA,
     actionConfig: {
+        deviceId: '1',
         scope: TelemetryScopeEnum.CLIENT,
         data: {
             'status': 'over',
@@ -46,6 +47,7 @@ export const RuleActionSetDataExample = [{
     },
     subCondition: {
         type: SubConditionTypeEnum.THRESHOLD,
+        deviceId: '1',
         scope: TelemetryScopeEnum.CLIENT,
         metricName: 'status',
         operator: CompareOperatorEnum.EQ,
@@ -59,6 +61,7 @@ export const RuleActionNoneExample = [{
     actionConfig: null,
     subCondition: {
         type: SubConditionTypeEnum.THRESHOLD,
+        deviceId: '1',
         scope: TelemetryScopeEnum.TELEMETRY,
         metricName: 'telemetry',
         operator: CompareOperatorEnum.GTE,
@@ -75,6 +78,7 @@ export const RuleActionMultipleExample = [
         },
         subCondition: {
             type: SubConditionTypeEnum.THRESHOLD,
+            deviceId: '1',
             scope: TelemetryScopeEnum.TELEMETRY,
             metricName: 'telemetry',
             operator: CompareOperatorEnum.GTE,
@@ -96,6 +100,7 @@ export const RuleActionMultipleExample = [
         actionType: RuleActionTypeEnum.SET_DATA,
         subCondition: null,
         actionConfig: {
+            deviceId: '1',
             scope: TelemetryScopeEnum.CLIENT,
             data: {
                 'status': 'over',

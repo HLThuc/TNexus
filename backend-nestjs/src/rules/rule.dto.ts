@@ -14,13 +14,21 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { CompareOperatorEnum, TelemetryScopeEnum } from "@/shared/data/common.enum";
-import { RuleActionTypeEnum, RuleScheduleConditionType, RuleTypeEnum, ScheduleRepeatType, WeekDay } from './rule.data';
+import { RuleActionTypeEnum, RuleConditionTypeEnum, WeekDay } from './rule.data';
 import { RuleActionBaseDto, RuleActionDelayDto, RuleActionDto, RuleActionNoneDto, RuleActionNotifyDto, RuleActionSetDataDto } from './rule-action.dto';
+import { IsFuture } from '@/shared/decorators/is-future.decorator';
 
 
 // ==================== COMMON CONDITION DTOs ====================
 
-class ThresholdConditionDto {
+export class ThresholdConditionDto {
+    @Equals(RuleConditionTypeEnum.THRESHOLD)
+    type!: RuleConditionTypeEnum.THRESHOLD;
+
+    @IsString()
+    @IsNotEmpty()
+    deviceId!: string
+
     @IsString()
     @IsNotEmpty()
     metricName!: string;
@@ -38,28 +46,33 @@ class ThresholdConditionDto {
 // ==================== SCHEDULE CONDITION DTOs ====================
 
 class ScheduleOnceConditionDto {
-    @Equals(RuleScheduleConditionType.ONCE)
-    repeat!: RuleScheduleConditionType.ONCE;
+    @Equals(RuleConditionTypeEnum.ONCE)
+    type!: RuleConditionTypeEnum.ONCE;
 
     @Type(() => Date)
     @IsDate()
-    time!: Date;
+    @IsFuture()
+    startTime!: Date;
 }
 
 class ScheduleDailyConditionDto {
-    @Equals(RuleScheduleConditionType.REPEAT)
-    repeat!: RuleScheduleConditionType.REPEAT;
+    @Equals(RuleConditionTypeEnum.SCHEDULE_DAILY)
+    type!: RuleConditionTypeEnum.SCHEDULE_DAILY;
 
-    @Equals(ScheduleRepeatType.DAILY)
-    type!: ScheduleRepeatType.DAILY;
+    @Type(() => Date)
+    @IsDate()
+    @IsFuture()
+    startTime!: Date;
 }
 
 class ScheduleWeeklyConditionDto {
-    @Equals(RuleScheduleConditionType.REPEAT)
-    repeat!: RuleScheduleConditionType.REPEAT;
+    @Equals(RuleConditionTypeEnum.SCHEDULE_WEEKLY)
+    type!: RuleConditionTypeEnum.SCHEDULE_WEEKLY;
 
-    @Equals(ScheduleRepeatType.WEEKLY)
-    type!: ScheduleRepeatType.WEEKLY;
+    @Type(() => Date)
+    @IsDate()
+    @IsFuture()
+    startTime!: Date;
 
     @IsArray()
     @ArrayNotEmpty()
@@ -68,11 +81,13 @@ class ScheduleWeeklyConditionDto {
 }
 
 class ScheduleMonthlyConditionDto {
-    @Equals(RuleScheduleConditionType.REPEAT)
-    repeat!: RuleScheduleConditionType.REPEAT;
+    @Equals(RuleConditionTypeEnum.SCHEDULE_MOONTHLY)
+    type!: RuleConditionTypeEnum.SCHEDULE_MOONTHLY;
 
-    @Equals(ScheduleRepeatType.MOONTHLY)
-    type!: ScheduleRepeatType.MOONTHLY;
+    @Type(() => Date)
+    @IsDate()
+    @IsFuture()
+    startTime!: Date;
 
     @IsArray()
     @ArrayNotEmpty()
@@ -82,39 +97,43 @@ class ScheduleMonthlyConditionDto {
     days!: number[];
 }
 
+export type RuleCondition = ThresholdConditionDto
+    | ScheduleOnceConditionDto
+    | ScheduleDailyConditionDto
+    | ScheduleWeeklyConditionDto
+    | ScheduleMonthlyConditionDto;
+
+export abstract class ScheduleConditionBaseDto { type!: RuleConditionTypeEnum; }
+
 // ==================== UNION DTO FOR CONTROLLER / API ====================
 
 export class CreateRuleDto {
     @IsString()
     @IsNotEmpty()
-    deviceId!: string;
+    userId!: string;
     
     @IsString()
     @IsNotEmpty()
     name!: string;
 
-    @IsEnum(RuleTypeEnum)
-    type!: RuleTypeEnum;
-
     @IsNumber()
     maxInterval!: number;
 
     @ValidateNested()
-    @Type((object) => {
-        const type = (object?.object as CreateRuleDto)?.type;
-        if (type === RuleTypeEnum.THRESHOLD) return ThresholdConditionDto;
-        
-        // Distinguish between schedule types based on the submitted data.
-        const condition = (object?.object as any)?.condition;
-        if (condition?.repeat === RuleScheduleConditionType.ONCE) return ScheduleOnceConditionDto;
-        // condition.repeat === RuleScheduleConditionType.REPEAT
-        if (condition?.type === ScheduleRepeatType.DAILY) return ScheduleDailyConditionDto;
-        if (condition?.type === ScheduleRepeatType.WEEKLY) return ScheduleWeeklyConditionDto;
-        if (condition?.type === ScheduleRepeatType.MOONTHLY) return ScheduleMonthlyConditionDto;
-        
-        return ThresholdConditionDto;
+    @Type(() => ScheduleConditionBaseDto, {
+        keepDiscriminatorProperty: true,
+        discriminator: {
+            property: 'type', // The field is used to differentiate subclasses.
+            subTypes: [
+                { value: ThresholdConditionDto, name: RuleConditionTypeEnum.THRESHOLD },
+                { value: ScheduleOnceConditionDto, name: RuleConditionTypeEnum.ONCE },
+                { value: ScheduleDailyConditionDto, name: RuleConditionTypeEnum.SCHEDULE_DAILY },
+                { value: ScheduleWeeklyConditionDto, name: RuleConditionTypeEnum.SCHEDULE_WEEKLY },
+                { value: ScheduleMonthlyConditionDto, name: RuleConditionTypeEnum.SCHEDULE_MOONTHLY },
+            ],
+        },
     })
-    condition!: any;
+    condition!: RuleCondition;
 
     @IsArray()
     @ArrayNotEmpty()
@@ -131,5 +150,7 @@ export class CreateRuleDto {
             ],
         },
     })
-    actions!: RuleActionDto[];
+    ruleActions!: RuleActionDto[];
 }
+
+export class UpdateRuleDto extends CreateRuleDto {}

@@ -78,7 +78,19 @@ export class DeviceController {
         };
     }
 
-    @Patch()
+    @Get(':id')
+    async getDeviceById(
+        @CurrentUser() currentUser: CurrentUserDto,
+        @Param('id') id: string,
+    ): Promise<{ success: boolean, data: Device }> {
+        const device = await this.deviceService.getDeviceById(id, currentUser);
+        return {
+            success: true,
+            data: device,
+        }
+    }
+
+    @Patch(':id')
     @ApiOperation({
         summary: "Update a device",
         description: "Updates an existing device. If the current user is not admin, they can only update their own devices."
@@ -86,8 +98,9 @@ export class DeviceController {
     async updateDevice(
         @CurrentUser() currentUser: CurrentUserDto,
         @Body() body: UpdateDeviceDto,
+        @Param('id') id: string,
     ): Promise<{ success: boolean, data: Device }> {
-        const updatedDevice = await this.deviceService.updateDevice(body, currentUser);
+        const updatedDevice = await this.deviceService.updateDevice(id, body, currentUser);
         return {
             success: true,
             data: updatedDevice,

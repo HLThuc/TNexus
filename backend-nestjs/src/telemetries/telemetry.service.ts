@@ -68,18 +68,19 @@ export class TelemetryService {
     async getTelemetryHistory(
         currentUser: CurrentUserDto,
         queryData: GetTelemetryHistoryDto,
+        deviceId: string,
     ): Promise<TelemetryHistoryData> {
         if (queryData.startTs >= queryData.endTs) {
             throw new ForbiddenException('endTs must greater than startTs');
         }
-        await this.deviceService.validateDeviceOwnership(queryData.deviceId, currentUser);
+        await this.deviceService.validateDeviceOwnership(deviceId, currentUser);
         let metricNames = queryData.key || [];
         if (metricNames.length) {
             // filter to remove deleted metric name in this device
             const res = await this.deviceLatestMetricRepository
                 .createQueryBuilder()
                 .select('metric_name')
-                .where('device_id = :deviceId', { deviceId: queryData.deviceId })
+                .where('device_id = :deviceId', { deviceId: deviceId })
                 .andWhere('metric_name IN (:...metricNames)', { metricNames })
                 .andWhere('deleted_at IS NULL')
                 .getRawMany();
@@ -87,7 +88,7 @@ export class TelemetryService {
         }
         const rawData = await this.telemetryRepository.find({
             where: {
-                deviceId: queryData.deviceId,
+                deviceId: deviceId,
                 ...(metricNames.length && { metricName: In(metricNames) }),
                 timestamp: Between(new Date(queryData.startTs), new Date(queryData.endTs)),
             },

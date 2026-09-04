@@ -17,10 +17,4 @@ export class CreateDeviceDto {
     userId!: string;
 }
 
-export class UpdateDeviceDto extends CreateDeviceDto {
-    @IsString()
-    @ApiProperty({
-        example: "1",
-    })
-    id!: string;
-}
+export class UpdateDeviceDto extends CreateDeviceDto {}

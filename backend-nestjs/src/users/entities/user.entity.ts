@@ -1,8 +1,17 @@
 import { Device } from '@/devices/entities/device.entity';
-import { Exclude } from 'class-transformer';
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn, OneToMany, ManyToOne, JoinColumn } from 'typeorm';
-import { UserRoleEnum, UserStatusEnum } from '../user.data';
 import { Rule } from '@/rules/entities/rule.entity';
+import { Exclude } from 'class-transformer';
+import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  JoinColumn,
+  ManyToOne,
+  OneToMany,
+  PrimaryGeneratedColumn,
+  UpdateDateColumn,
+} from 'typeorm';
+import { UserRoleEnum, UserStatusEnum } from '../user.data';
 
 @Entity('users')
 export class User {
@@ -43,7 +52,7 @@ export class User {
   updatedAt!: Date;
 
   @OneToMany(() => User, (child) => child.parent)
-  children!: User[]
+  children!: User[];
 
   @ManyToOne(() => User, (parent) => parent.children, { onDelete: 'SET NULL' })
   @JoinColumn({ name: 'parent_id' })

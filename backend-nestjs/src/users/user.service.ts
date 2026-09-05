@@ -1,12 +1,17 @@
-import { ForbiddenException, HttpException, HttpStatus, Injectable } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
-import { User } from './entities/user.entity';
-import * as bcrypt from 'bcrypt';
-import { CreateUserDto, CurrentUserDto } from './user.dto';
-import { UserRoleEnum, UserRoleMap, UserRoles } from './user.data';
 import { SafeUser } from '@/auth/auth.dto';
 import { PaginationResponse } from '@/shared/dtos/pagination-response.dto';
+import {
+  ForbiddenException,
+  HttpException,
+  HttpStatus,
+  Injectable,
+} from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import * as bcrypt from 'bcrypt';
+import { Repository } from 'typeorm';
+import { User } from './entities/user.entity';
+import { UserRoleEnum, UserRoleMap } from './user.data';
+import { CreateUserDto, CurrentUserDto } from './user.dto';
 
 @Injectable()
 export class UserService {
@@ -19,68 +24,95 @@ export class UserService {
     return this.userRepository.findOne({ where: { email } });
   }
 
-  async createUser(payload: CreateUserDto, currentUser: CurrentUserDto|null): Promise<SafeUser> {
-    if (currentUser && UserRoleMap[currentUser.role] >= UserRoleMap[payload.role]) {
-      throw new ForbiddenException(`The '${currentUser.role}' role account does not have sufficient authority to create an account with the '${payload.role}' role.`);
+  async createUser(
+    payload: CreateUserDto,
+    currentUser: CurrentUserDto | null,
+  ): Promise<SafeUser> {
+    if (
+      currentUser &&
+      UserRoleMap[currentUser.role] >= UserRoleMap[payload.role]
+    ) {
+      throw new ForbiddenException(
+        `The '${currentUser.role}' role account does not have sufficient authority to create an account with the '${payload.role}' role.`,
+      );
     }
     const { email, name, password, role } = payload;
     const parentId = currentUser ? currentUser.id : null;
     const usedEmailUser = await this.findByEmail(email);
     if (usedEmailUser) {
-      throw new HttpException("this email has been use, please use other email", HttpStatus.FORBIDDEN);
+      throw new HttpException(
+        'this email has been use, please use other email',
+        HttpStatus.FORBIDDEN,
+      );
     }
     const salt = bcrypt.genSaltSync(10);
     const hashedPassword = await bcrypt.hash(password, salt);
     const newAdmin = this.userRepository.create({
-        parentId: parentId,
-        email: email,
-        name: name,
-        passwordHash: hashedPassword,
-        role: role
+      parentId: parentId,
+      email: email,
+      name: name,
+      passwordHash: hashedPassword,
+      role: role,
     });
     const newUser = await this.userRepository.save(newAdmin);
-    const { passwordHash, ...dataUser } = newUser;
-    return dataUser;
+    delete (newUser as Partial<User>).passwordHash;
+    return newUser;
   }
 
   async findById(id: string): Promise<User | null> {
     return this.userRepository.findOne({ where: { id } });
   }
 
-  async rename(id: string, newName: string, currentRole: UserRoleEnum): Promise<SafeUser> {
+  async rename(
+    id: string,
+    newName: string,
+    currentRole: UserRoleEnum,
+  ): Promise<SafeUser> {
     const user = await this.findById(id);
     if (!user) {
-      throw new HttpException("user id is now available", HttpStatus.NOT_FOUND);
+      throw new HttpException('user id is now available', HttpStatus.NOT_FOUND);
     }
     if (UserRoleMap[currentRole] > UserRoleMap[user.role]) {
-      throw new ForbiddenException(`The '${currentRole}' role account does not have sufficient authority to rename the account with the '${user.role}' role.`);
+      throw new ForbiddenException(
+        `The '${currentRole}' role account does not have sufficient authority to rename the account with the '${user.role}' role.`,
+      );
     }
     const res = await this.userRepository.update(id, { name: newName });
     if (res.affected === 0) {
-      throw new HttpException("update user name failed", HttpStatus.BAD_REQUEST);
+      throw new HttpException(
+        'update user name failed',
+        HttpStatus.BAD_REQUEST,
+      );
     }
-    let { passwordHash, ...userData } = user;
-    userData.name = newName;
-    return userData;
+    user.name = newName;
+    delete (user as Partial<User>).passwordHash;
+    return user;
   }
 
   async getUserInfo(id: string): Promise<SafeUser> {
     const user = await this.findById(id);
     if (!user) {
-      throw new HttpException("id account is not found", HttpStatus.NOT_FOUND);
+      throw new HttpException('id account is not found', HttpStatus.NOT_FOUND);
     }
-    const { passwordHash, ...userInfo } = user;
-    return userInfo;
+    delete (user as Partial<User>).passwordHash;
+    return user;
   }
 
-  async getUsers(currentUser: CurrentUserDto, page: number, limit: number): Promise<{ data: SafeUser[], pagination: PaginationResponse }> {
-    const total = (currentUser.role === UserRoleEnum.SUPER_ADMIN) ?
-      await this.userRepository.count() :
-      await this.userRepository
-        .createQueryBuilder('adm')
-        .where('adm.id = :currentUserId', { currentUserId: currentUser.id })
-        .orWhere('adm.parent_id = :currentUserId', { currentUserId: currentUser.id })
-        .getCount();
+  async getUsers(
+    currentUser: CurrentUserDto,
+    page: number,
+    limit: number,
+  ): Promise<{ data: SafeUser[]; pagination: PaginationResponse }> {
+    const total =
+      currentUser.role === UserRoleEnum.SUPER_ADMIN
+        ? await this.userRepository.count()
+        : await this.userRepository
+            .createQueryBuilder('adm')
+            .where('adm.id = :currentUserId', { currentUserId: currentUser.id })
+            .orWhere('adm.parent_id = :currentUserId', {
+              currentUserId: currentUser.id,
+            })
+            .getCount();
     if (!total) {
       return {
         data: [],
@@ -91,29 +123,35 @@ export class UserService {
           totalItem: 0,
           canNext: false,
           canPrev: false,
-        }
+        },
       };
     }
     const totalPage = Math.ceil(total / limit);
     const offset = (page - 1) * limit;
     if (offset >= total) {
-      throw new HttpException(`Page ${page} is out of range. Total pages: ${totalPage}`, HttpStatus.BAD_REQUEST);
+      throw new HttpException(
+        `Page ${page} is out of range. Total pages: ${totalPage}`,
+        HttpStatus.BAD_REQUEST,
+      );
     }
-    const users = currentUser.role === UserRoleEnum.SUPER_ADMIN ?
-      await this.userRepository.find({
-        take: limit,
-        skip: offset,
-      }) :
-      await this.userRepository
-        .createQueryBuilder('adm')
-        .where('adm.id = :currentUserId', { currentUserId: currentUser.id })
-        .orWhere('adm.parent_id = :currentUserId', { currentUserId: currentUser.id })
-        .take(limit)
-        .skip(offset)
-        .getMany();
-    const usersResult = users.map(user => {
-      const { passwordHash, ...userInfo } = user;
-      return userInfo;
+    const users =
+      currentUser.role === UserRoleEnum.SUPER_ADMIN
+        ? await this.userRepository.find({
+            take: limit,
+            skip: offset,
+          })
+        : await this.userRepository
+            .createQueryBuilder('adm')
+            .where('adm.id = :currentUserId', { currentUserId: currentUser.id })
+            .orWhere('adm.parent_id = :currentUserId', {
+              currentUserId: currentUser.id,
+            })
+            .take(limit)
+            .skip(offset)
+            .getMany();
+    const usersResult = users.map((user) => {
+      delete (user as Partial<User>).passwordHash;
+      return user;
     });
     return {
       data: usersResult,
@@ -124,35 +162,44 @@ export class UserService {
         totalItem: total,
         canNext: page * limit < total,
         canPrev: page > 1,
-      }
-    }
+      },
+    };
   }
 
   async deleteUser(id: string, currentRole: UserRoleEnum): Promise<boolean> {
     const deletingUser = await this.findById(id);
     if (!deletingUser) {
-      throw new HttpException("user id is not available", HttpStatus.NOT_FOUND);
+      throw new HttpException('user id is not available', HttpStatus.NOT_FOUND);
     }
     if (UserRoleMap[currentRole] > UserRoleMap[deletingUser.role]) {
-      throw new ForbiddenException(`The '${currentRole}' role account does not have sufficient authority to delete an account with the '${deletingUser.role}' role.`);
+      throw new ForbiddenException(
+        `The '${currentRole}' role account does not have sufficient authority to delete an account with the '${deletingUser.role}' role.`,
+      );
     }
     const res = await this.userRepository.delete(id);
     if (res.affected === 0) {
-      throw new HttpException("delete user failed", HttpStatus.BAD_REQUEST);
+      throw new HttpException('delete user failed', HttpStatus.BAD_REQUEST);
     }
     return true;
   }
 
-  async changePassword(id: string, oldPassword: string, newPassword: string): Promise<boolean> {
+  async changePassword(
+    id: string,
+    oldPassword: string,
+    newPassword: string,
+  ): Promise<boolean> {
     const user = await this.findById(id);
     if (!user) {
-      throw new HttpException("user id is not available", HttpStatus.NOT_FOUND);
+      throw new HttpException('user id is not available', HttpStatus.NOT_FOUND);
     }
     if (oldPassword === newPassword) {
-      throw new HttpException("old password and new password must be difference", HttpStatus.FORBIDDEN);
+      throw new HttpException(
+        'old password and new password must be difference',
+        HttpStatus.FORBIDDEN,
+      );
     }
     if (!bcrypt.compareSync(oldPassword, user.passwordHash)) {
-      throw new HttpException("wrong old password", HttpStatus.FORBIDDEN);
+      throw new HttpException('wrong old password', HttpStatus.FORBIDDEN);
     }
     const salt = bcrypt.genSaltSync(10);
     const hashedPassword = await bcrypt.hash(newPassword, salt);
@@ -164,16 +211,25 @@ export class UserService {
   async validateAndGetUser(id: string): Promise<User> {
     const user = await this.findById(id);
     if (!user) {
-      throw new HttpException("user id does not exist", HttpStatus.NOT_FOUND);
+      throw new HttpException('user id does not exist', HttpStatus.NOT_FOUND);
     }
     return user;
   }
 
-  async validateUserManager(currentUser: CurrentUserDto, validatingUserId: string): Promise<void> {
+  async validateUserManager(
+    currentUser: CurrentUserDto,
+    validatingUserId: string,
+  ): Promise<void> {
     const validatingUser = await this.validateAndGetUser(validatingUserId);
-    if (currentUser.id === validatingUserId || currentUser.role === UserRoleEnum.SUPER_ADMIN) return;
+    if (
+      currentUser.id === validatingUserId ||
+      currentUser.role === UserRoleEnum.SUPER_ADMIN
+    )
+      return;
     if (validatingUser.parentId !== currentUser.id) {
-      throw new ForbiddenException('You do not have the authority to perform this action for this userId.');
+      throw new ForbiddenException(
+        'You do not have the authority to perform this action for this userId.',
+      );
     }
   }
 }

@@ -2,7 +2,7 @@ import { ApiProperty } from "@nestjs/swagger";
 import { IsEnum, IsNotEmpty, IsNotEmptyObject, IsObject, IsString } from "class-validator";
 import { AttributeScopeEnum } from "./attribute.data";
 import { Type } from "class-transformer";
-import { GetTelemetryDto } from "@/telemetries/telemetry.dto";
+import { GetTelemetryDto } from "@/telemetry/telemetry.dto";
 
 export class SaveAttributeDto {
     @IsNotEmpty()

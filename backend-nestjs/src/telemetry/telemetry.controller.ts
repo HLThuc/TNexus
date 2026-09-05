@@ -8,8 +8,8 @@ import { CurrentUserDto } from "@/users/user.dto";
 import { DeleteTelemetryDto, GetTelemetryDto, GetTelemetryHistoryDto, saveTelemetryDto, TelemetryHistoryData, TelemetryHistorySingleData } from "./telemetry.dto";
 import { OrderByEnum } from "@/shared/data/common.enum";
 
-@ApiTags('4. telemetries')
-@Controller('telemetries')
+@ApiTags('4. telemetry')
+@Controller('telemetry')
 @ApiBearerAuth('JWT-auth')
 @UseGuards(AuthGuard('jwt'), RolesGuard)
 export class TelemetryController {

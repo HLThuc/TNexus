@@ -110,7 +110,7 @@ export class TelemetryBatchService {
             });
             if (records.length > 0) {
                 await this.saveProcessedBatchData(records);
-                this.logger.log(` Successfully processed batch of ${records.length} telemetries.`);
+                this.logger.log(` Successfully processed batch of ${records.length} telemetry.`);
             }
         } catch (error) {
             this.logger.error('Error processing telemetry batch from Redis', error);

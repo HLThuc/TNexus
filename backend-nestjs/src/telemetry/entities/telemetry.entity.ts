@@ -1,6 +1,6 @@
 import { Column, Entity, PrimaryColumn } from "typeorm";
 
-@Entity('telemetries')
+@Entity('telemetry')
 export class Telemetry {
     @PrimaryColumn({ type: 'timestamptz' })
     timestamp!: Date;

@@ -1,4 +1,4 @@
-import { TelemetryQueueData } from '@/telemetries/telemetry.data';
+import { TelemetryQueueData } from '@/telemetry/telemetry.data';
 import { HttpException, HttpStatus, Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Redis from 'ioredis';

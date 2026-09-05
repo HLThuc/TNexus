@@ -1,7 +1,7 @@
 import { User } from "@/users/entities/user.entity";
 import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, OneToMany, PrimaryGeneratedColumn, UpdateDateColumn } from "typeorm";
 import { DeviceStatusEnum } from "../device.data";
-import { DeviceLatestMetric } from "@/telemetries/entities/device-latest-metric.entity";
+import { DeviceLatestMetric } from "@/telemetry/entities/device-latest-metric.entity";
 import { Attribute } from "@/attributes/entities/attribute.entity";
 
 @Entity('devices')

@@ -8,7 +8,7 @@ import { SeedModule } from './database/seed.module';
 import { EmailModule } from './email/email.module';
 import { RedisModule } from './redis/redis.module';
 import { DeviceModule } from './devices/device.module';
-import { TelemetryModule } from './telemetries/telemetry.module';
+import { TelemetryModule } from './telemetry/telemetry.module';
 import { ScheduleModule } from '@nestjs/schedule';
 import { AttributesModule } from './attributes/attribute.module';
 import { RulesModule } from './rules/rule.module';

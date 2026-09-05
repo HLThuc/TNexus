@@ -1,3 +1,4 @@
+import { getRedisConfig } from '@/shared/configs/redis.config';
 import { TelemetryQueueData } from '@/telemetry/telemetry.data';
 import { HttpException, HttpStatus, Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -13,11 +14,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit() {
-    this.client = new Redis({
-      host: this.configService.get<string>('REDIS_HOST'),
-      port: this.configService.get<number>('REDIS_PORT'),
-      password: this.configService.get<string>('REDIS_PASSWORD'),
-    });
+    this.client = new Redis(getRedisConfig(this.configService));
   }
 
   onModuleDestroy() {
@@ -26,6 +23,15 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
 
   async setWithExpiry(key: string, value: string, seconds: number): Promise<void> {
     await this.client.set(key, value, 'EX', seconds);
+  }
+
+  async set(key: string, value: any): Promise<void> {
+    await this.client.set(key, value);
+  }
+
+  async hasKey(key: string): Promise<boolean> {
+    const result = await this.client.exists(key);
+    return result === 1;
   }
 
   async get(key: string): Promise<string | null> {

@@ -12,6 +12,7 @@ import { TelemetryModule } from './telemetry/telemetry.module';
 import { ScheduleModule } from '@nestjs/schedule';
 import { AttributesModule } from './attributes/attribute.module';
 import { RulesModule } from './rules/rule.module';
+import { QueueModule } from './queue/queue.module';
 
 @Module({
   imports: [
@@ -30,6 +31,7 @@ import { RulesModule } from './rules/rule.module';
     ScheduleModule.forRoot(),
     AttributesModule,
     RulesModule,
+    QueueModule,
   ],
   controllers: [],
   providers: [],

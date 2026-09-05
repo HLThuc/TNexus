@@ -61,8 +61,10 @@ export class RuleService {
         });
     }
 
-    async getRuleById(id: string, currentUser: CurrentUserDto): Promise<Rule> {
-        await this.validateRuleOwnership(id, currentUser);
+    async getRuleById(id: string, currentUser?: CurrentUserDto): Promise<Rule> {
+        if (currentUser) {
+            await this.validateRuleOwnership(id, currentUser);
+        }
         const rule = await this.ruleRepository
             .createQueryBuilder('rule')
             .leftJoinAndSelect('rule.ruleActions', 'actions')

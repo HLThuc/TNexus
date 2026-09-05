@@ -1,4 +1,5 @@
 import { CompareOperatorEnum, TelemetryScopeEnum } from "@/shared/data/common.enum";
+import { CreateRuleDto } from "./rule.dto";
 
 export enum RuleConditionTypeEnum {
     THRESHOLD = 'THRESHOLD',
@@ -25,3 +26,17 @@ export enum SubConditionTypeEnum {
 }
 
 export type WeekDay = 'MONDAY' | 'TUESDAY' | 'WEDNESDAY' | 'THURSDAY' | 'FRIDAY' | 'SATURDAY' | 'SUNDAY';
+
+export type RuleThresholdType = InstanceType<typeof CreateRuleDto>;
+
+export type QueuedRuleThreshold = {
+    operator: CompareOperatorEnum;
+    value: string | number;
+    ruleId: string;
+    lastRun: Date | null;
+}
+
+export type QueuedRule = {
+    ruleId: string;
+    executingActionOrder: number;
+}

@@ -1,34 +1,48 @@
-import { OrderByEnum } from "@/shared/data/common.enum";
-import { ApiProperty } from "@nestjs/swagger";
-import { Transform, Type } from "class-transformer";
-import { IsArray, IsDate, IsEnum, IsNotEmpty, IsNotEmptyObject, IsNumber, IsObject, IsOptional, IsString } from "class-validator";
+import { OrderByEnum } from '@/shared/data/common.enum';
+import { ApiProperty } from '@nestjs/swagger';
+import { Transform, Type } from 'class-transformer';
+import {
+  IsArray,
+  IsEnum,
+  IsNotEmpty,
+  IsNotEmptyObject,
+  IsNumber,
+  IsObject,
+  IsOptional,
+  IsString,
+} from 'class-validator';
 
 export class saveTelemetryDto {
-    @IsString()
-    @IsNotEmpty()
-    @ApiProperty({
-        example: 1
-    })
-    deviceId!: string
+  @IsString()
+  @IsNotEmpty()
+  @ApiProperty({
+    example: 1,
+  })
+  deviceId!: string;
 
-    @IsObject({ message: 'Body must be a JSON object' })
-    @IsNotEmptyObject({}, { message: 'JSON body cannot be empty, must have at least 1 key and value' })
-    @ApiProperty({
-        example: { temperature: 27, },
-        description: 'saving data'
-    })
-    data!: Record<string, any>;
+  @IsObject({ message: 'Body must be a JSON object' })
+  @IsNotEmptyObject(
+    {},
+    {
+      message: 'JSON body cannot be empty, must have at least 1 key and value',
+    },
+  )
+  @ApiProperty({
+    example: { temperature: 27 },
+    description: 'saving data',
+  })
+  data!: Record<string, any>;
 }
 
 export class GetTelemetryDto {
   @IsOptional()
   @IsArray()
   @IsString({ each: true })
-  @Transform(({ value }) => {
+  @Transform(({ value }: { value: unknown }) => {
     // Case 1 & 2: Multiple queries (?key=1&key=2 or ?key=1,2&key=3)
     // Express parses into Array, keep as is without splitting by comma
     if (Array.isArray(value)) {
-      return value;
+      return value as string[];
     }
 
     // Case 3: Single query (?key=1,2 or ?key=1)
@@ -65,7 +79,7 @@ export class GetTelemetryHistoryDto extends GetTelemetryDto {
 
   @IsOptional()
   @IsEnum(OrderByEnum, {
-    message: `the order must be one of the following values: ${Object.values(OrderByEnum).join(', ')}`
+    message: `the order must be one of the following values: ${Object.values(OrderByEnum).join(', ')}`,
   })
   @Type(() => String)
   orderBy?: OrderByEnum;

@@ -1,16 +1,21 @@
 // src/auth/auth.service.ts
-import { BadRequestException, HttpException, HttpStatus, Injectable, UnauthorizedException } from '@nestjs/common';
-import { JwtService } from '@nestjs/jwt';
-import { UserService } from '@/users/user.service';
-import * as bcrypt from 'bcrypt';
-import { LoginResponse, registerUserDto, SafeUser } from './auth.dto';
-import { RedisService } from '@/redis/redis.service';
 import { EmailService } from '@/email/email.service';
-import { UserRoleEnum } from '@/users/user.data';
-import { randomBytes } from 'crypto';
-import { InjectRepository } from '@nestjs/typeorm';
+import { RedisService } from '@/redis/redis.service';
 import { User } from '@/users/entities/user.entity';
+import { UserService } from '@/users/user.service';
+import {
+  BadRequestException,
+  HttpException,
+  HttpStatus,
+  Injectable,
+} from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
+import { InjectRepository } from '@nestjs/typeorm';
+import * as bcrypt from 'bcrypt';
+import { randomBytes } from 'crypto';
 import { Repository } from 'typeorm';
+import { JwtPayload } from './auth.data';
+import { LoginResponse, registerUserDto, SafeUser } from './auth.dto';
 
 @Injectable()
 export class AuthService {
@@ -25,13 +30,13 @@ export class AuthService {
   private generateOtp(): string {
     return Math.floor(100000 + Math.random() * 900000).toString();
   }
-  
+
   async validateAndGetUser(email: string, pass: string): Promise<any> {
     const user = await this.usersService.findByEmail(email);
-    
+
     if (user && bcrypt.compareSync(pass, user.passwordHash)) {
-      const { passwordHash, ...result } = user;
-      return result;
+      delete (user as Partial<User>).passwordHash;
+      return user;
     }
     return null;
   }
@@ -40,28 +45,25 @@ export class AuthService {
     const user = await this.usersService.findByEmail(email);
     if (!user) {
       throw new HttpException(
-        "wrong email or password",
-        HttpStatus.UNAUTHORIZED
+        'wrong email or password',
+        HttpStatus.UNAUTHORIZED,
       );
     }
     if (bcrypt.compareSync(password, user.passwordHash)) {
-      const payload = {
+      const payload: JwtPayload = {
         email: user.email,
         id: user.id,
         role: user.role,
         status: user.status,
       };
       const jwt = this.jwtService.sign(payload);
-      const { passwordHash, ...userData } = user;
+      delete (user as Partial<User>).passwordHash;
       return {
         accessToken: jwt,
-        user: { ...userData },
+        user: user,
       };
     }
-    throw new HttpException(
-      "wrong email or password",
-      HttpStatus.UNAUTHORIZED
-    );
+    throw new HttpException('wrong email or password', HttpStatus.UNAUTHORIZED);
   }
 
   async sendOtp(email: string): Promise<boolean> {
@@ -86,11 +88,7 @@ export class AuthService {
         <p style="font-size: 12px; color: #888;">© 2025 Your Company. All rights reserved.</p>
       </div>
     `;
-    return await this.emailService.sendEmail(
-      email, 
-      subject,
-      html,
-    );
+    return await this.emailService.sendEmail(email, subject, html);
   }
 
   async register(data: registerUserDto): Promise<SafeUser> {
@@ -112,7 +110,7 @@ export class AuthService {
   async forgotPassword(email: string): Promise<boolean> {
     const user = await this.usersService.findByEmail(email);
     if (!user) {
-      throw new HttpException("email not found!", HttpStatus.NOT_FOUND);
+      throw new HttpException('email not found!', HttpStatus.NOT_FOUND);
     }
     const token = randomBytes(32).toString('hex');
     const redisKey = `token:${email}`;
@@ -144,10 +142,14 @@ export class AuthService {
     return await this.emailService.sendEmail(email, subject, html);
   }
 
-  async resetPassword(email: string, newPassword: string, token: string): Promise<boolean> {
+  async resetPassword(
+    email: string,
+    newPassword: string,
+    token: string,
+  ): Promise<boolean> {
     const user = await this.usersService.findByEmail(email);
     if (!user) {
-      throw new HttpException("email not found!", HttpStatus.NOT_FOUND);
+      throw new HttpException('email not found!', HttpStatus.NOT_FOUND);
     }
     const redisKey = `token:${email}`;
     const savedToken = await this.redisService.get(redisKey);

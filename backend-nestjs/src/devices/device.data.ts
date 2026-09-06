@@ -1,5 +1,4 @@
-
 export enum DeviceStatusEnum {
-    OFFLINE = 'offline',
-    ONLINE = 'online',
+  OFFLINE = 'offline',
+  ONLINE = 'online',
 }

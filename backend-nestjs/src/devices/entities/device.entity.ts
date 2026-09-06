@@ -1,39 +1,55 @@
-import { User } from "@/users/entities/user.entity";
-import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, OneToMany, PrimaryGeneratedColumn, UpdateDateColumn } from "typeorm";
-import { DeviceStatusEnum } from "../device.data";
-import { DeviceLatestMetric } from "@/telemetry/entities/device-latest-metric.entity";
-import { Attribute } from "@/attributes/entities/attribute.entity";
+import { Attribute } from '@/attributes/entities/attribute.entity';
+import { DeviceLatestMetric } from '@/telemetry/entities/device-latest-metric.entity';
+import { User } from '@/users/entities/user.entity';
+import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  JoinColumn,
+  ManyToOne,
+  OneToMany,
+  PrimaryGeneratedColumn,
+  UpdateDateColumn,
+} from 'typeorm';
+import { DeviceStatusEnum } from '../device.data';
 
 @Entity('devices')
 export class Device {
-    @PrimaryGeneratedColumn({ type: 'bigint'})
-    id!: string;
+  @PrimaryGeneratedColumn({ type: 'bigint' })
+  id!: string;
 
-    @Column({ name: 'user_id', type: 'bigint' })
-    userId!: string
+  @Column({ name: 'user_id', type: 'bigint' })
+  userId!: string;
 
-    @Column()
-    name!: string;
+  @Column()
+  name!: string;
 
-    @Column({ unique: true })
-    token!: string;
+  @Column({ unique: true })
+  token!: string;
 
-    @Column({ type: 'enum', enum: DeviceStatusEnum, default: DeviceStatusEnum.OFFLINE })
-    status!: DeviceStatusEnum;
+  @Column({
+    type: 'enum',
+    enum: DeviceStatusEnum,
+    default: DeviceStatusEnum.OFFLINE,
+  })
+  status!: DeviceStatusEnum;
 
-    @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
-    createdAt!: Date;
+  @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
+  createdAt!: Date;
 
-    @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
-    updatedAt!: Date;
+  @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
+  updatedAt!: Date;
 
-    @ManyToOne(() => User, (user) => user.devices, { onDelete: 'CASCADE' })
-    @JoinColumn({ name: 'user_id' })
-    user!: User;
+  @ManyToOne(() => User, (user) => user.devices, { onDelete: 'CASCADE' })
+  @JoinColumn({ name: 'user_id' })
+  user!: User;
 
-    @OneToMany(() => DeviceLatestMetric, (deviceLatestMetric) => deviceLatestMetric.device)
-    device_latest_metrics!: DeviceLatestMetric[]; 
+  @OneToMany(
+    () => DeviceLatestMetric,
+    (deviceLatestMetric) => deviceLatestMetric.device,
+  )
+  device_latest_metrics!: DeviceLatestMetric[];
 
-    @OneToMany(() => Attribute, (attribute) => attribute.device)
-    attributes!: Attribute[];
+  @OneToMany(() => Attribute, (attribute) => attribute.device)
+  attributes!: Attribute[];
 }

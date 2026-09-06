@@ -1,6 +1,8 @@
 import { DeviceService } from '@/devices/device.service';
 import { RedisService } from '@/redis/redis.service';
-import { OrderByEnum } from '@/shared/data/common.enum';
+import { MetricDataType } from '@/shared/data/common.data';
+import { CompareOperatorEnum, OrderByEnum } from '@/shared/data/common.enum';
+import { compareTelemetryData } from '@/shared/utils/compare.util';
 import { CurrentUserDto } from '@/users/user.dto';
 import { UserService } from '@/users/user.service';
 import {
@@ -165,5 +167,53 @@ export class TelemetryService {
         HttpStatus.BAD_REQUEST,
       );
     }
+  }
+
+  async checkThreshold(
+    deviceId: string,
+    metricName: string,
+    operator: CompareOperatorEnum,
+    value: any,
+  ): Promise<boolean> {
+    const latestTelmetry = await this.deviceLatestMetricRepository.findOne({
+      where: {
+        deviceId,
+        metricName,
+      },
+    });
+    if (!latestTelmetry) {
+      throw new InternalServerErrorException(
+        `threshold telemetry not found: ${deviceId}-${metricName}`,
+      );
+    }
+    const checkingData = this.processTelemetryRawData(latestTelmetry);
+    return compareTelemetryData(checkingData, value, operator);
+  }
+
+  async saveSingleData(
+    deviceId: string,
+    key: string,
+    value: MetricDataType,
+  ): Promise<void> {
+    const record = this.deviceLatestMetricRepository.create({
+      deviceId: deviceId,
+      metricName: key,
+      timestamp: new Date(),
+    });
+    const valueType = typeof value;
+    if (valueType === 'number') {
+      if (Number.isInteger(value)) {
+        record.valInt = value as number;
+      } else {
+        record.valDouble = value as number;
+      }
+    } else if (valueType === 'boolean') {
+      record.valBoolean = value as boolean;
+    } else if (valueType === 'string') {
+      record.valString = value as string;
+    } else if (valueType === 'object') {
+      record.valJson = value as Record<string, unknown>;
+    }
+    await this.deviceLatestMetricRepository.save(record);
   }
 }

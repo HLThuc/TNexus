@@ -1,25 +1,43 @@
+import { AttributeService } from '@/attributes/attribute.service';
 import { RedisService } from '@/redis/redis.service';
+import { RuleActionType } from '@/rules/rule-action.data';
 import {
+  QueuedActionRule,
   QueuedRule,
   QueuedRuleThreshold,
+  RuleActionTypeEnum,
   RuleConditionTypeEnum,
-  RuleThresholdType,
+  RuleType,
+  SubConditionTypeEnum,
 } from '@/rules/rule.data';
+import { RuleService } from '@/rules/rule.service';
 import { getBullMQConfig } from '@/shared/configs/redis.config';
 import { WEEKDAY_MAP } from '@/shared/data/common.constant';
-import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { TelemetryScopeEnum } from '@/shared/data/common.enum';
+import { telemetryToAttributeScope } from '@/shared/utils/scope.mapper';
+import { TelemetryService } from '@/telemetry/telemetry.service';
+import {
+  Injectable,
+  Logger,
+  OnModuleDestroy,
+  OnModuleInit,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JobsOptions, Queue } from 'bullmq';
 import { QUEUE_RULE_ACTION_KEY, QUEUE_RULE_KEY } from './rule-queue.data';
 
 @Injectable()
 export class RuleQueueService implements OnModuleInit, OnModuleDestroy {
+  private logger = new Logger(RuleQueueService.name);
   private ruleQueue!: Queue;
   private ruleActionQueue!: Queue;
 
   constructor(
     private configService: ConfigService,
     private redisService: RedisService,
+    private ruleService: RuleService,
+    private telemetryService: TelemetryService,
+    private attributeService: AttributeService,
   ) {}
 
   onModuleInit() {
@@ -31,26 +49,33 @@ export class RuleQueueService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-  async addRule(ruleId: string, data: RuleThresholdType): Promise<void> {
+  async addRule(ruleId: string, data: RuleType): Promise<void> {
     const condition = data.condition;
 
     // 1. THRESHOLD RULE: Save directly to Redis Key/Hash
     if (condition.type === RuleConditionTypeEnum.THRESHOLD) {
       const key = `threshold-${condition.deviceId}-${condition.scope}-${condition.metricName}`;
       const queuedData: QueuedRuleThreshold = {
+        deviceId: condition.deviceId,
+        scope: condition.scope,
+        metricName: condition.metricName,
         value: condition.value,
         operator: condition.operator,
+        maxInterval: data.maxInterval,
         lastRun: null,
         ruleId: ruleId,
       };
       await this.redisService.set(key, queuedData);
       return;
     }
+    const totalActionNUmber =
+      await this.ruleService.getTotalActionNumber(ruleId);
     const delayRaw = condition.startTime.getTime() - Date.now();
     const delay = delayRaw < 0 ? 0 : delayRaw;
     const payload: QueuedRule = {
       ruleId: ruleId,
-      executingActionOrder: -1,
+      lastRun: null,
+      totalActionNumber: totalActionNUmber,
     };
     const jobOptions: JobsOptions = {
       jobId: `rule:${ruleId}`,
@@ -88,12 +113,111 @@ export class RuleQueueService implements OnModuleInit, OnModuleDestroy {
       {
         name: `rule:${ruleId}`,
         data: payload,
-        opts: { removeOnComplete: true },
+        opts: { removeOnComplete: true, removeOnFail: true },
       },
     );
   }
 
-  async removeRule(ruleId: string, data: RuleThresholdType): Promise<void> {
+  /**
+   * @description analize time range condition of the rule action
+   * @returns return true if satisfy the condition, otherwise return false
+   */
+  private checkSubConditionTimeRange(
+    from: string,
+    to: string,
+    tzOffset: number,
+  ): boolean {
+    const [hourFromStr, minuteFromStr] = from.split(':');
+    const [hourToStr, minuteToStr] = to.split(':');
+    const hourFrom = Number(hourFromStr);
+    const minuteFrom = Number(minuteFromStr);
+    const hourTo = Number(hourToStr);
+    const minuteTo = Number(minuteToStr);
+    const now = new Date();
+    const fromTime = new Date(now.getTime() - tzOffset * 60_000); // offset
+    const toTime = fromTime;
+    const refNumOfFrom = hourFrom * 60 + minuteFrom;
+    const refNumOfTo = hourTo * 60 + minuteTo;
+    fromTime.setHours(hourFrom);
+    fromTime.setMinutes(minuteFrom);
+    toTime.setHours(hourTo);
+    toTime.setMinutes(minuteTo);
+    // If the "time from" is later than the "time to," it means the "time to" falls on the following day.
+    if (refNumOfFrom > refNumOfTo) {
+      toTime.setDate(toTime.getDate() + 1);
+    }
+    if (fromTime <= now && now <= toTime) return true;
+    return false;
+  }
+
+  async addRuleAction(
+    ruleId: string,
+    executionOrder: number,
+    totalActionNumber: number,
+    firstAction?: RuleActionType,
+  ): Promise<void> {
+    const action =
+      firstAction ||
+      ((await this.ruleService.getActionByRuleIdAndOrder(
+        ruleId,
+        executionOrder,
+      )) as RuleActionType);
+    const subCondition = action.subCondition;
+    // check sub condition, bypass remain action if not satisfy
+    if (subCondition) {
+      if (subCondition.type === SubConditionTypeEnum.THRESHOLD) {
+        let canContinue = false;
+        if (subCondition.scope === TelemetryScopeEnum.TELEMETRY) {
+          canContinue = await this.telemetryService.checkThreshold(
+            subCondition.deviceId,
+            subCondition.metricName,
+            subCondition.operator,
+            subCondition.value,
+          );
+        } else {
+          canContinue = await this.attributeService.checkThreshold(
+            subCondition.deviceId,
+            telemetryToAttributeScope(subCondition.scope),
+            subCondition.metricName,
+            subCondition.operator,
+            subCondition.value,
+          );
+        }
+        if (!canContinue) return;
+      } else if (subCondition.type === SubConditionTypeEnum.TIME_RANGE) {
+        if (
+          !this.checkSubConditionTimeRange(
+            subCondition.from,
+            subCondition.to,
+            subCondition.tzOffset,
+          )
+        ) {
+          return;
+        }
+      }
+    }
+
+    // check action
+    let delay: number | undefined = undefined;
+    if (action.actionType === RuleActionTypeEnum.DELAY) {
+      delay = action.actionConfig.delay_time;
+    }
+    const jobId = `ruleAction:${ruleId}`;
+    const payload: QueuedActionRule = {
+      ruleId: ruleId,
+      executingActionOrder: executionOrder,
+      totalActionNumber: totalActionNumber,
+    };
+    const jobOptions: JobsOptions = {
+      jobId,
+      delay,
+      removeOnComplete: true,
+      removeOnFail: true,
+    };
+    await this.ruleQueue.add(QUEUE_RULE_ACTION_KEY, payload, jobOptions);
+  }
+
+  async removeRule(ruleId: string, data: RuleType): Promise<void> {
     const jobId = `rule:${ruleId}`;
     await this.ruleQueue.remove(jobId);
     await this.ruleQueue.removeJobScheduler(jobId);

@@ -20,8 +20,9 @@ export const RuleActionNotifyExample1 = [
       type: SubConditionTypeEnum.TIME_RANGE,
       from: '10:00',
       to: '23:00',
+      tzOffset: 420,
     },
-    execution_order: 1,
+    executionOrder: 1,
   },
 ];
 
@@ -34,7 +35,7 @@ export const RuleActionNotifyExample2 = [
       content: 'temperature has reach limit',
     },
     subCondition: null,
-    execution_order: 1,
+    executionOrder: 1,
   },
 ];
 
@@ -45,7 +46,7 @@ export const RuleActionDelayExample = [
       delay_time: 60_000,
     },
     subCondition: null,
-    execution_order: 1,
+    executionOrder: 1,
   },
 ];
 
@@ -55,7 +56,8 @@ export const RuleActionSetDataExample = [
     actionConfig: {
       deviceId: '1',
       scope: TelemetryScopeEnum.CLIENT,
-      data: {
+      metricName: 'status',
+      value: {
         status: 'over',
       },
     },
@@ -67,7 +69,7 @@ export const RuleActionSetDataExample = [
       operator: CompareOperatorEnum.EQ,
       value: 'normal',
     },
-    execution_order: 1,
+    executionOrder: 1,
   },
 ];
 
@@ -83,7 +85,7 @@ export const RuleActionNoneExample = [
       operator: CompareOperatorEnum.GTE,
       value: 50,
     },
-    execution_order: 1,
+    executionOrder: 1,
   },
 ];
 
@@ -101,7 +103,7 @@ export const RuleActionMultipleExample = [
       operator: CompareOperatorEnum.GTE,
       value: 50,
     },
-    execution_order: 1,
+    executionOrder: 1,
   },
   {
     actionType: RuleActionTypeEnum.NOTIFICATION,
@@ -111,7 +113,7 @@ export const RuleActionMultipleExample = [
       content: 'temperature has reach limit',
     },
     subCondition: null,
-    execution_order: 2,
+    executionOrder: 2,
   },
   {
     actionType: RuleActionTypeEnum.SET_DATA,
@@ -119,10 +121,11 @@ export const RuleActionMultipleExample = [
     actionConfig: {
       deviceId: '1',
       scope: TelemetryScopeEnum.CLIENT,
-      data: {
+      metricName: 'status',
+      value: {
         status: 'over',
       },
     },
-    execution_order: 3,
+    executionOrder: 3,
   },
 ];

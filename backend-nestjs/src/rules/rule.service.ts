@@ -1,9 +1,15 @@
+import { AttributeScopeEnum } from '@/attributes/attribute.data';
 import { DeviceService } from '@/devices/device.service';
+import { RedisService } from '@/redis/redis.service';
+import { TelemetryScopeEnum } from '@/shared/data/common.enum';
+import { compareTelemetryData } from '@/shared/utils/compare.util';
 import { CurrentUserDto } from '@/users/user.dto';
 import { UserService } from '@/users/user.service';
 import {
+  BadRequestException,
   ForbiddenException,
   Injectable,
+  InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
@@ -11,7 +17,11 @@ import { Repository } from 'typeorm';
 import { DataSource } from 'typeorm/browser';
 import { RuleAction } from './entities/rule-action.entity';
 import { Rule } from './entities/rule.entity';
-import { RuleActionTypeEnum, RuleConditionTypeEnum } from './rule.data';
+import {
+  QueuedRuleThreshold,
+  RuleActionTypeEnum,
+  RuleConditionTypeEnum,
+} from './rule.data';
 import { CreateRuleDto, UpdateRuleDto } from './rule.dto';
 
 @Injectable()
@@ -25,6 +35,7 @@ export class RuleService {
     private dataSource: DataSource,
     private deviceService: DeviceService,
     private userService: UserService,
+    private redisService: RedisService,
   ) {}
 
   async createNewRule(
@@ -38,6 +49,20 @@ export class RuleService {
         await this.deviceService.validateDeviceOwnership(
           ruleCondition.deviceId,
           currentUser,
+        );
+      }
+      payload.ruleActions.sort((a, b) => a.executionOrder - b.executionOrder);
+      // start executionOrder must be 1
+      if (payload.ruleActions[0].executionOrder !== 1) {
+        throw new BadRequestException(
+          'ruleActions executionOrder must start from 1',
+        );
+      }
+      const actionCount = payload.ruleActions.length;
+      // executionOrder end = ruleActions total number
+      if (payload.ruleActions[actionCount - 1].executionOrder !== actionCount) {
+        throw new BadRequestException(
+          'The `executionOrder` values in the array must be in ascending order.',
         );
       }
       for (const action of payload.ruleActions) {
@@ -166,6 +191,95 @@ export class RuleService {
     });
     if (res.affected === 0) {
       throw new ForbiddenException('delete rule failed');
+    }
+  }
+
+  async getActionByRuleIdAndOrder(
+    ruleId: string,
+    executionOrder: number,
+  ): Promise<RuleAction> {
+    const action = await this.ruleActionRepository.findOne({
+      where: {
+        ruleId,
+        executionOrder,
+      },
+    });
+    if (!action) {
+      throw new InternalServerErrorException(
+        `rule action ${ruleId}:${executionOrder} not found`,
+      );
+    }
+    return action;
+  }
+
+  async getTotalActionNumber(ruleId: string): Promise<number> {
+    return await this.ruleActionRepository.count({
+      where: {
+        ruleId,
+      },
+    });
+  }
+
+  async checkDeleteThreshold(
+    deviceId: string,
+    scope: TelemetryScopeEnum | AttributeScopeEnum,
+    metricName: string,
+  ) {
+    const key = `threshold-${deviceId}-${scope}-${metricName}`;
+    const existKey = await this.redisService.hasKey(key);
+    if (existKey) {
+      // TODO add logic delete here
+    }
+  }
+
+  async checkHandleThreshold(
+    deviceId: string,
+    scope: TelemetryScopeEnum | AttributeScopeEnum,
+    metricName: string,
+    newValue: any,
+  ): Promise<void> {
+    const key = `threshold-${deviceId}-${scope}-${metricName}`;
+    const existKey = await this.redisService.hasKey(key);
+    if (existKey) {
+      const rawData = await this.redisService.get(key);
+      if (!rawData) {
+        throw new InternalServerErrorException(
+          'Redis: existing key but data is null',
+        );
+      }
+      const data = JSON.parse(rawData) as QueuedRuleThreshold;
+      const now = new Date();
+      // if has rust run then skip this time
+      if (
+        data.lastRun &&
+        now.getTime() - data.lastRun.getTime() < data.maxInterval
+      ) {
+        return;
+      }
+      if (!compareTelemetryData(newValue, data.value, data.operator)) {
+        // if not satisfy then bypass this update telemetry
+        return;
+      }
+      const firstAction = await this.ruleActionRepository.findOne({
+        where: {
+          ruleId: data.ruleId,
+          executionOrder: 1,
+        },
+      });
+      const totatActionNumber = await this.getTotalActionNumber(data.ruleId);
+      if (!firstAction) {
+        throw new InternalServerErrorException('ruleAction not found');
+      }
+      // TODO: add logic emitter here
+      // await this.ruleQueueService.addRuleAction(
+      //   data.ruleId,
+      //   1,
+      //   totatActionNumber,
+      //   firstAction,
+      // );
+      data.lastRun = now;
+      // update last run
+      await this.redisService.set(key, JSON.stringify(data));
     }
   }
 

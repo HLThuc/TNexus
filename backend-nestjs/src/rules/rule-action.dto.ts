@@ -13,6 +13,7 @@ import {
   IsObject,
   IsOptional,
   IsString,
+  Matches,
   ValidateNested,
 } from 'class-validator';
 import {
@@ -21,17 +22,28 @@ import {
   SubConditionTypeEnum,
 } from './rule.data';
 
+const TIME_REGEX = /^([0-1][0-9]|2[0-3]):[0-5][0-9]$/;
+
 export class SubConditionTimeRangeDto {
   @Equals(SubConditionTypeEnum.TIME_RANGE)
   type!: SubConditionTypeEnum.TIME_RANGE;
 
   @IsString()
   @IsNotEmpty()
+  @Matches(TIME_REGEX, {
+    message: 'The "from" field must be in HH:mm format (e.g., 09:30).',
+  })
   from!: string; // eg '10:00'
 
   @IsString()
   @IsNotEmpty()
+  @Matches(TIME_REGEX, {
+    message: 'The "to" field must be in HH:mm format (e.g., 20:30).',
+  })
   to!: string; // eg '11:00'
+
+  @IsNumber()
+  tzOffset!: number; // the difference in minutes between Universal Coordinated Time (UTC) and the time on the local computer.
 }
 
 export class SubConditionThresholdDto {
@@ -82,8 +94,11 @@ export class RuleActionBaseDto {
   subCondition!: SubConditionTimeRangeDto | SubConditionThresholdDto | null;
 
   @IsNumber()
-  execution_order!: number;
+  executionOrder!: number;
 }
+
+export type SubConditionType =
+  SubConditionTimeRangeDto | SubConditionThresholdDto | null;
 
 export class RuleActionNoneDto extends RuleActionBaseDto {
   @Equals(RuleActionTypeEnum.NONE)
@@ -101,8 +116,12 @@ export class SetDataConfigDto {
   @IsEnum(TelemetryScopeEnum)
   scope!: TelemetryScopeEnum;
 
+  @IsString()
+  @IsNotEmpty()
+  metricName!: string;
+
   @IsObject()
-  data!: Record<string, any>;
+  value!: Record<string, any>;
 }
 
 export class RuleActionSetDataDto extends RuleActionBaseDto {

@@ -1,12 +1,17 @@
 import { DeviceService } from '@/devices/device.service';
 import { MetricDataType } from '@/shared/data/common.data';
+import { CompareOperatorEnum } from '@/shared/data/common.enum';
+import { compareTelemetryData } from '@/shared/utils/compare.util';
 import { CurrentUserDto } from '@/users/user.dto';
-import { UserService } from '@/users/user.service';
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { DataSource } from 'typeorm/browser';
-import { AttributeData, AttributeTypeEnum } from './attribute.data';
+import {
+  AttributeData,
+  AttributeScopeEnum,
+  AttributeTypeEnum,
+} from './attribute.data';
 import {
   DeleteAttributeDto,
   GetAttributeDto,
@@ -17,7 +22,6 @@ import { Attribute } from './entities/attribute.entity';
 @Injectable()
 export class AttributeService {
   constructor(
-    private userService: UserService,
     private deviceService: DeviceService,
     @InjectDataSource()
     private dataSource: DataSource,
@@ -42,24 +46,6 @@ export class AttributeService {
     }
     throw new InternalServerErrorException(
       `invalid attribute type: ${valueType}`,
-    );
-  }
-
-  private processAttributeRawData(
-    type: AttributeTypeEnum,
-    rawData: MetricDataType,
-  ): MetricDataType {
-    if (type === AttributeTypeEnum.INT) return Number(rawData);
-    else if (type === AttributeTypeEnum.DOUBLE) return rawData;
-    else if (type === AttributeTypeEnum.STRING) return rawData;
-    else if (type === AttributeTypeEnum.BOOLEAN) return rawData;
-    else if (type === AttributeTypeEnum.JSON) return rawData;
-    const valString =
-      typeof rawData === 'object' && rawData !== null
-        ? JSON.stringify(rawData)
-        : String(rawData);
-    throw new InternalServerErrorException(
-      `invalid attribute type: ${valString}`,
     );
   }
 
@@ -107,7 +93,7 @@ export class AttributeService {
     if (!result) return {};
     return result.reduce((acc, item) => {
       acc[item.key] = {
-        value: this.processAttributeRawData(item.valueType, item.value),
+        value: item.value,
         createdAt: item.createdAt,
         updatedAt: item.updatedAt,
       };
@@ -135,5 +121,43 @@ export class AttributeService {
       return true;
     }
     return false;
+  }
+
+  async checkThreshold(
+    deviceId: string,
+    scope: AttributeScopeEnum,
+    key: string,
+    operator: CompareOperatorEnum,
+    value: any,
+  ): Promise<boolean> {
+    const attributeData = await this.attributeRepository.findOne({
+      where: {
+        deviceId,
+        scope,
+        key,
+      },
+    });
+    if (!attributeData) {
+      throw new InternalServerErrorException(
+        `threshold attribute not found: ${deviceId}-${key}`,
+      );
+    }
+    return compareTelemetryData(attributeData.value, value, operator);
+  }
+
+  async saveSingleData(
+    deviceId: string,
+    scope: AttributeScopeEnum,
+    key: string,
+    value: MetricDataType,
+  ): Promise<void> {
+    const valueType = this.getValueType(value);
+    await this.attributeRepository.save({
+      deviceId,
+      scope,
+      key,
+      valueType,
+      value,
+    });
   }
 }

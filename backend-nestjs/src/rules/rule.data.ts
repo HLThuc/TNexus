@@ -1,4 +1,7 @@
-import { CompareOperatorEnum } from '@/shared/data/common.enum';
+import {
+  CompareOperatorEnum,
+  TelemetryScopeEnum,
+} from '@/shared/data/common.enum';
 import { CreateRuleDto } from './rule.dto';
 
 export enum RuleConditionTypeEnum {
@@ -34,16 +37,27 @@ export type WeekDay =
   | 'SATURDAY'
   | 'SUNDAY';
 
-export type RuleThresholdType = InstanceType<typeof CreateRuleDto>;
+export type RuleType = InstanceType<typeof CreateRuleDto>;
 
 export type QueuedRuleThreshold = {
+  deviceId: string;
+  scope: TelemetryScopeEnum;
+  metricName: string;
   operator: CompareOperatorEnum;
   value: string | number;
   ruleId: string;
+  maxInterval: number;
   lastRun: Date | null;
 };
 
 export type QueuedRule = {
   ruleId: string;
+  lastRun: Date | null;
+  totalActionNumber: number;
+};
+
+export type QueuedActionRule = {
+  ruleId: string;
   executingActionOrder: number;
+  totalActionNumber: number;
 };

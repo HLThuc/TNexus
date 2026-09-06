@@ -1,9 +1,25 @@
 // -------------------------------------------------------------
 
-import { CompareOperatorEnum, TelemetryScopeEnum } from "@/shared/data/common.enum";
-import { Type } from "class-transformer";
-import { Equals, IsEnum, IsNotEmpty, IsNumber, IsObject, IsOptional, IsString, ValidateNested } from "class-validator";
-import { ChannelNofityEnum, RuleActionTypeEnum, SubConditionTypeEnum } from "./rule.data";
+import {
+  CompareOperatorEnum,
+  TelemetryScopeEnum,
+} from '@/shared/data/common.enum';
+import { Type } from 'class-transformer';
+import {
+  Equals,
+  IsEnum,
+  IsNotEmpty,
+  IsNumber,
+  IsObject,
+  IsOptional,
+  IsString,
+  ValidateNested,
+} from 'class-validator';
+import {
+  ChannelNofityEnum,
+  RuleActionTypeEnum,
+  SubConditionTypeEnum,
+} from './rule.data';
 
 export class SubConditionTimeRangeDto {
   @Equals(SubConditionTypeEnum.TIME_RANGE)
@@ -40,7 +56,9 @@ export class SubConditionThresholdDto {
   value!: any;
 }
 
-export abstract class SubConditionBaseDto { type!: string; }
+export abstract class SubConditionBaseDto {
+  type!: string;
+}
 
 export class RuleActionBaseDto {
   @IsOptional()
@@ -50,8 +68,14 @@ export class RuleActionBaseDto {
     discriminator: {
       property: 'type',
       subTypes: [
-        { value: SubConditionTimeRangeDto, name: SubConditionTypeEnum.TIME_RANGE },
-        { value: SubConditionThresholdDto, name: SubConditionTypeEnum.THRESHOLD },
+        {
+          value: SubConditionTimeRangeDto,
+          name: SubConditionTypeEnum.TIME_RANGE,
+        },
+        {
+          value: SubConditionThresholdDto,
+          name: SubConditionTypeEnum.THRESHOLD,
+        },
       ],
     },
   })
@@ -129,10 +153,10 @@ export class RuleActionNotifyDto extends RuleActionBaseDto {
   actionConfig!: NotifyConfigDto;
 }
 
-export type RuleActionDto = 
-  | RuleActionNoneDto 
-  | RuleActionSetDataDto 
-  | RuleActionDelayDto 
+export type RuleActionDto =
+  | RuleActionNoneDto
+  | RuleActionSetDataDto
+  | RuleActionDelayDto
   | RuleActionNotifyDto;
 
 // ==================== EXAMPLES FOR API DOCUMENTATION ====================

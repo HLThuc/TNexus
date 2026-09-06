@@ -1,156 +1,192 @@
-import { 
-    IsString, 
-    IsEnum, 
-    IsNumber, 
-    IsDate, 
-    IsArray, 
-    ValidateNested, 
-    IsNotEmpty, 
-    IsIn, 
-    ArrayNotEmpty, 
-    Min, 
-    Max, 
-    Equals
-} from 'class-validator';
-import { Type } from 'class-transformer';
-import { CompareOperatorEnum, TelemetryScopeEnum } from "@/shared/data/common.enum";
-import { RuleActionTypeEnum, RuleConditionTypeEnum, WeekDay } from './rule.data';
-import { RuleActionBaseDto, RuleActionDelayDto, RuleActionDto, RuleActionNoneDto, RuleActionNotifyDto, RuleActionSetDataDto } from './rule-action.dto';
+import {
+  CompareOperatorEnum,
+  TelemetryScopeEnum,
+} from '@/shared/data/common.enum';
 import { IsFuture } from '@/shared/decorators/is-future.decorator';
-
+import { Type } from 'class-transformer';
+import {
+  ArrayNotEmpty,
+  Equals,
+  IsArray,
+  IsDate,
+  IsEnum,
+  IsIn,
+  IsNotEmpty,
+  IsNumber,
+  IsString,
+  Max,
+  Min,
+  ValidateNested,
+} from 'class-validator';
+import {
+  RuleActionBaseDto,
+  RuleActionDelayDto,
+  RuleActionDto,
+  RuleActionNoneDto,
+  RuleActionNotifyDto,
+  RuleActionSetDataDto,
+} from './rule-action.dto';
+import {
+  RuleActionTypeEnum,
+  RuleConditionTypeEnum,
+  WeekDay,
+} from './rule.data';
 
 // ==================== COMMON CONDITION DTOs ====================
 
 export class ThresholdConditionDto {
-    @Equals(RuleConditionTypeEnum.THRESHOLD)
-    type!: RuleConditionTypeEnum.THRESHOLD;
+  @Equals(RuleConditionTypeEnum.THRESHOLD)
+  type!: RuleConditionTypeEnum.THRESHOLD;
 
-    @IsString()
-    @IsNotEmpty()
-    deviceId!: string
+  @IsString()
+  @IsNotEmpty()
+  deviceId!: string;
 
-    @IsString()
-    @IsNotEmpty()
-    metricName!: string;
+  @IsString()
+  @IsNotEmpty()
+  metricName!: string;
 
-    @IsEnum(TelemetryScopeEnum)
-    scope!: TelemetryScopeEnum;
+  @IsEnum(TelemetryScopeEnum)
+  scope!: TelemetryScopeEnum;
 
-    @IsEnum(CompareOperatorEnum)
-    operator!: CompareOperatorEnum;
+  @IsEnum(CompareOperatorEnum)
+  operator!: CompareOperatorEnum;
 
-    @IsNumber()
-    value!: number;
+  @IsNumber()
+  value!: number;
 }
 
 // ==================== SCHEDULE CONDITION DTOs ====================
 
 class ScheduleOnceConditionDto {
-    @Equals(RuleConditionTypeEnum.ONCE)
-    type!: RuleConditionTypeEnum.ONCE;
+  @Equals(RuleConditionTypeEnum.ONCE)
+  type!: RuleConditionTypeEnum.ONCE;
 
-    @Type(() => Date)
-    @IsDate()
-    @IsFuture()
-    startTime!: Date;
+  @Type(() => Date)
+  @IsDate()
+  @IsFuture()
+  startTime!: Date;
 }
 
 class ScheduleDailyConditionDto {
-    @Equals(RuleConditionTypeEnum.SCHEDULE_DAILY)
-    type!: RuleConditionTypeEnum.SCHEDULE_DAILY;
+  @Equals(RuleConditionTypeEnum.SCHEDULE_DAILY)
+  type!: RuleConditionTypeEnum.SCHEDULE_DAILY;
 
-    @Type(() => Date)
-    @IsDate()
-    @IsFuture()
-    startTime!: Date;
+  @Type(() => Date)
+  @IsDate()
+  @IsFuture()
+  startTime!: Date;
 }
 
 class ScheduleWeeklyConditionDto {
-    @Equals(RuleConditionTypeEnum.SCHEDULE_WEEKLY)
-    type!: RuleConditionTypeEnum.SCHEDULE_WEEKLY;
+  @Equals(RuleConditionTypeEnum.SCHEDULE_WEEKLY)
+  type!: RuleConditionTypeEnum.SCHEDULE_WEEKLY;
 
-    @Type(() => Date)
-    @IsDate()
-    @IsFuture()
-    startTime!: Date;
+  @Type(() => Date)
+  @IsDate()
+  @IsFuture()
+  startTime!: Date;
 
-    @IsArray()
-    @ArrayNotEmpty()
-    @IsIn(['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'], { each: true })
-    days!: WeekDay[];
+  @IsArray()
+  @ArrayNotEmpty()
+  @IsIn(
+    [
+      'MONDAY',
+      'TUESDAY',
+      'WEDNESDAY',
+      'THURSDAY',
+      'FRIDAY',
+      'SATURDAY',
+      'SUNDAY',
+    ],
+    { each: true },
+  )
+  days!: WeekDay[];
 }
 
 class ScheduleMonthlyConditionDto {
-    @Equals(RuleConditionTypeEnum.SCHEDULE_MOONTHLY)
-    type!: RuleConditionTypeEnum.SCHEDULE_MOONTHLY;
+  @Equals(RuleConditionTypeEnum.SCHEDULE_MOONTHLY)
+  type!: RuleConditionTypeEnum.SCHEDULE_MOONTHLY;
 
-    @Type(() => Date)
-    @IsDate()
-    @IsFuture()
-    startTime!: Date;
+  @Type(() => Date)
+  @IsDate()
+  @IsFuture()
+  startTime!: Date;
 
-    @IsArray()
-    @ArrayNotEmpty()
-    @IsNumber({}, { each: true })
-    @Min(1, { each: true })
-    @Max(31, { each: true })
-    days!: number[];
+  @IsArray()
+  @ArrayNotEmpty()
+  @IsNumber({}, { each: true })
+  @Min(1, { each: true })
+  @Max(31, { each: true })
+  days!: number[];
 }
 
-export type RuleCondition = ThresholdConditionDto
-    | ScheduleOnceConditionDto
-    | ScheduleDailyConditionDto
-    | ScheduleWeeklyConditionDto
-    | ScheduleMonthlyConditionDto;
+export type RuleCondition =
+  | ThresholdConditionDto
+  | ScheduleOnceConditionDto
+  | ScheduleDailyConditionDto
+  | ScheduleWeeklyConditionDto
+  | ScheduleMonthlyConditionDto;
 
-export abstract class ScheduleConditionBaseDto { type!: RuleConditionTypeEnum; }
+export abstract class ScheduleConditionBaseDto {
+  type!: RuleConditionTypeEnum;
+}
 
 // ==================== UNION DTO FOR CONTROLLER / API ====================
 
 export class CreateRuleDto {
-    @IsString()
-    @IsNotEmpty()
-    userId!: string;
-    
-    @IsString()
-    @IsNotEmpty()
-    name!: string;
+  @IsString()
+  @IsNotEmpty()
+  userId!: string;
 
-    @IsNumber()
-    maxInterval!: number;
+  @IsString()
+  @IsNotEmpty()
+  name!: string;
 
-    @ValidateNested()
-    @Type(() => ScheduleConditionBaseDto, {
-        keepDiscriminatorProperty: true,
-        discriminator: {
-            property: 'type', // The field is used to differentiate subclasses.
-            subTypes: [
-                { value: ThresholdConditionDto, name: RuleConditionTypeEnum.THRESHOLD },
-                { value: ScheduleOnceConditionDto, name: RuleConditionTypeEnum.ONCE },
-                { value: ScheduleDailyConditionDto, name: RuleConditionTypeEnum.SCHEDULE_DAILY },
-                { value: ScheduleWeeklyConditionDto, name: RuleConditionTypeEnum.SCHEDULE_WEEKLY },
-                { value: ScheduleMonthlyConditionDto, name: RuleConditionTypeEnum.SCHEDULE_MOONTHLY },
-            ],
+  @IsNumber()
+  maxInterval!: number;
+
+  @ValidateNested()
+  @Type(() => ScheduleConditionBaseDto, {
+    keepDiscriminatorProperty: true,
+    discriminator: {
+      property: 'type', // The field is used to differentiate subclasses.
+      subTypes: [
+        { value: ThresholdConditionDto, name: RuleConditionTypeEnum.THRESHOLD },
+        { value: ScheduleOnceConditionDto, name: RuleConditionTypeEnum.ONCE },
+        {
+          value: ScheduleDailyConditionDto,
+          name: RuleConditionTypeEnum.SCHEDULE_DAILY,
         },
-    })
-    condition!: RuleCondition;
-
-    @IsArray()
-    @ArrayNotEmpty()
-    @ValidateNested({ each: true })
-    @Type(() => RuleActionBaseDto, {
-        keepDiscriminatorProperty: true,
-        discriminator: {
-            property: 'actionType', // The field is used to differentiate subclasses.
-            subTypes: [
-                { value: RuleActionNoneDto, name: RuleActionTypeEnum.NONE },
-                { value: RuleActionSetDataDto, name: RuleActionTypeEnum.SET_DATA },
-                { value: RuleActionDelayDto, name: RuleActionTypeEnum.DELAY },
-                { value: RuleActionNotifyDto, name: RuleActionTypeEnum.NOTIFICATION },
-            ],
+        {
+          value: ScheduleWeeklyConditionDto,
+          name: RuleConditionTypeEnum.SCHEDULE_WEEKLY,
         },
-    })
-    ruleActions!: RuleActionDto[];
+        {
+          value: ScheduleMonthlyConditionDto,
+          name: RuleConditionTypeEnum.SCHEDULE_MOONTHLY,
+        },
+      ],
+    },
+  })
+  condition!: RuleCondition;
+
+  @IsArray()
+  @ArrayNotEmpty()
+  @ValidateNested({ each: true })
+  @Type(() => RuleActionBaseDto, {
+    keepDiscriminatorProperty: true,
+    discriminator: {
+      property: 'actionType', // The field is used to differentiate subclasses.
+      subTypes: [
+        { value: RuleActionNoneDto, name: RuleActionTypeEnum.NONE },
+        { value: RuleActionSetDataDto, name: RuleActionTypeEnum.SET_DATA },
+        { value: RuleActionDelayDto, name: RuleActionTypeEnum.DELAY },
+        { value: RuleActionNotifyDto, name: RuleActionTypeEnum.NOTIFICATION },
+      ],
+    },
+  })
+  ruleActions!: RuleActionDto[];
 }
 
 export class UpdateRuleDto extends CreateRuleDto {}

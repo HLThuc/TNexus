@@ -1,6 +1,6 @@
-import { ConfigService } from "@nestjs/config";
-import { ConnectionOptions } from "bullmq";
-import { RedisOptions } from "ioredis";
+import { ConfigService } from '@nestjs/config';
+import { ConnectionOptions } from 'bullmq';
+import { RedisOptions } from 'ioredis';
 
 // Configuration for a native Redis client (ioredis)
 export const getRedisConfig = (configService: ConfigService): RedisOptions => ({
@@ -10,7 +10,10 @@ export const getRedisConfig = (configService: ConfigService): RedisOptions => ({
 });
 
 // Custom configuration for BullMQ (Queue / Worker)
-export const getBullMQConfig = (configService: ConfigService): ConnectionOptions => ({
-  ...getRedisConfig(configService),
-  maxRetriesPerRequest: null,
-} as ConnectionOptions);
+export const getBullMQConfig = (
+  configService: ConfigService,
+): ConnectionOptions =>
+  ({
+    ...getRedisConfig(configService),
+    maxRetriesPerRequest: null,
+  }) as ConnectionOptions;

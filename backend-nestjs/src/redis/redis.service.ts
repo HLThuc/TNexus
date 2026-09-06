@@ -1,6 +1,12 @@
 import { getRedisConfig } from '@/shared/configs/redis.config';
 import { TelemetryQueueData } from '@/telemetry/telemetry.data';
-import { HttpException, HttpStatus, Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import {
+  HttpException,
+  HttpStatus,
+  Injectable,
+  OnModuleDestroy,
+  OnModuleInit,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Redis from 'ioredis';
 
@@ -9,9 +15,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   private client!: Redis;
   private readonly TELEMETRY_REDIS_KEY = 'telemetry:queue';
 
-  constructor(
-    private configService: ConfigService
-  ) {}
+  constructor(private configService: ConfigService) {}
 
   onModuleInit() {
     this.client = new Redis(getRedisConfig(this.configService));
@@ -21,7 +25,11 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     this.client.quit();
   }
 
-  async setWithExpiry(key: string, value: string, seconds: number): Promise<void> {
+  async setWithExpiry(
+    key: string,
+    value: string,
+    seconds: number,
+  ): Promise<void> {
     await this.client.set(key, value, 'EX', seconds);
   }
 
@@ -42,16 +50,25 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     return await this.client.del(key);
   }
 
-  async pushTelemetry(data: Record<string, any>, deviceId: string): Promise<boolean> {
+  async pushTelemetry(
+    data: Record<string, any>,
+    deviceId: string,
+  ): Promise<boolean> {
     if (typeof data !== 'object') {
-      throw new HttpException('data input must be object type', HttpStatus.FORBIDDEN);
+      throw new HttpException(
+        'data input must be object type',
+        HttpStatus.FORBIDDEN,
+      );
     }
     const newData: TelemetryQueueData = {
       timestamp: new Date(),
       deviceId: deviceId,
       data: data,
-    }
-    const num = await this.client.rpush(this.TELEMETRY_REDIS_KEY, JSON.stringify(newData));
+    };
+    const num = await this.client.rpush(
+      this.TELEMETRY_REDIS_KEY,
+      JSON.stringify(newData),
+    );
     return num > 0;
   }
 
@@ -64,5 +81,4 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     const rawData = res[0][1] as string[];
     return rawData;
   }
-
 }

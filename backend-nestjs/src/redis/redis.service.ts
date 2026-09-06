@@ -21,8 +21,8 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     this.client = new Redis(getRedisConfig(this.configService));
   }
 
-  onModuleDestroy() {
-    this.client.quit();
+  async onModuleDestroy(): Promise<void> {
+    await this.client.quit();
   }
 
   async setWithExpiry(

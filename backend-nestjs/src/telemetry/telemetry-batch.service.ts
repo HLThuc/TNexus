@@ -22,14 +22,14 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
   private logger = new Logger(TelemetryBatchService.name);
   private timer?: NodeJS.Timeout;
   constructor(
-    private configService: ConfigService,
-    private redisService: RedisService,
+    private readonly configService: ConfigService,
+    private readonly redisService: RedisService,
     @InjectDataSource()
-    private dataSource: DataSource,
+    private readonly dataSource: DataSource,
     @InjectRepository(Telemetry)
-    private telemetryRepository: Repository<Telemetry>,
+    private readonly telemetryRepository: Repository<Telemetry>,
     @InjectRepository(DeviceLatestMetric)
-    private deviceLatestMetricRepository: Repository<DeviceLatestMetric>,
+    private readonly deviceLatestMetricRepository: Repository<DeviceLatestMetric>,
   ) {}
 
   onModuleInit() {

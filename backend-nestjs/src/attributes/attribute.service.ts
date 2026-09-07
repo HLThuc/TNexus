@@ -23,12 +23,12 @@ import { Attribute } from './entities/attribute.entity';
 @Injectable()
 export class AttributeService {
   constructor(
-    private deviceService: DeviceService,
+    private readonly deviceService: DeviceService,
     @InjectDataSource()
-    private dataSource: DataSource,
+    private readonly dataSource: DataSource,
     @InjectRepository(Attribute)
-    private attributeRepository: Repository<Attribute>,
-    private ruleService: RuleService,
+    private readonly attributeRepository: Repository<Attribute>,
+    private readonly ruleService: RuleService,
   ) {}
 
   /**

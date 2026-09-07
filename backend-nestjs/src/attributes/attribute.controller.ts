@@ -32,7 +32,7 @@ import {
 @ApiBearerAuth('JWT-auth')
 @UseGuards(AuthGuard('jwt'), RolesGuard)
 export class AttributeController {
-  constructor(private attributeService: AttributeService) {}
+  constructor(private readonly attributeService: AttributeService) {}
 
   @Post()
   @ApiOperation({

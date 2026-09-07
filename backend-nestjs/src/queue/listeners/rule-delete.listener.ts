@@ -6,7 +6,7 @@ import { RuleQueueService } from '../rule-queues/rule-queue.service';
 
 @Injectable()
 export class RuleDeleteListener {
-  constructor(private ruleQueueService: RuleQueueService) {}
+  constructor(private readonly ruleQueueService: RuleQueueService) {}
 
   @OnEvent(RuleDeletedEvent.EVENT)
   async RuleDeletedEvent(event: RuleDeletedEvent): Promise<void> {

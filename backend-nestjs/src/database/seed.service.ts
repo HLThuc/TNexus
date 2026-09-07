@@ -10,8 +10,9 @@ import { Repository } from 'typeorm';
 export class SeedService implements OnModuleInit {
   private logger = new Logger(SeedService.name);
   constructor(
-    private configService: ConfigService,
-    @InjectRepository(User) private userRepository: Repository<User>,
+    private readonly configService: ConfigService,
+    @InjectRepository(User)
+    private readonly userRepository: Repository<User>,
   ) {}
 
   async onModuleInit() {

@@ -35,7 +35,7 @@ import { TelemetryService } from './telemetry.service';
 @ApiBearerAuth('JWT-auth')
 @UseGuards(AuthGuard('jwt'), RolesGuard)
 export class TelemetryController {
-  constructor(private telemetryService: TelemetryService) {}
+  constructor(private readonly telemetryService: TelemetryService) {}
 
   @Post()
   @ApiOperation({

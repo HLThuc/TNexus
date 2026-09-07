@@ -33,15 +33,15 @@ import { RuleUpdatedEvent } from './events/rule-updated.event';
 export class RuleService {
   constructor(
     @InjectRepository(Rule)
-    private ruleRepository: Repository<Rule>,
+    private readonly ruleRepository: Repository<Rule>,
     @InjectRepository(RuleAction)
-    private ruleActionRepository: Repository<RuleAction>,
+    private readonly ruleActionRepository: Repository<RuleAction>,
     @InjectDataSource()
-    private dataSource: DataSource,
-    private deviceService: DeviceService,
-    private userService: UserService,
-    private redisService: RedisService,
-    private eventEmitter: EventEmitter2,
+    private readonly dataSource: DataSource,
+    private readonly deviceService: DeviceService,
+    private readonly userService: UserService,
+    private readonly redisService: RedisService,
+    private readonly eventEmitter: EventEmitter2,
   ) {}
 
   async createNewRule(

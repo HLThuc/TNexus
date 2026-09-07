@@ -38,15 +38,15 @@ export class TelemetryService {
   private logger = new Logger(TelemetryService.name);
   private telemetryBatchSize: number;
   constructor(
-    private configService: ConfigService,
-    private deviceService: DeviceService,
-    private redisService: RedisService,
-    private ruleService: RuleService,
-    private telemetryBatchService: TelemetryBatchService,
+    private readonly configService: ConfigService,
+    private readonly deviceService: DeviceService,
+    private readonly redisService: RedisService,
+    private readonly ruleService: RuleService,
+    private readonly telemetryBatchService: TelemetryBatchService,
     @InjectRepository(Telemetry)
-    private telemetryRepository: Repository<Telemetry>,
+    private readonly telemetryRepository: Repository<Telemetry>,
     @InjectRepository(DeviceLatestMetric)
-    private deviceLatestMetricRepository: Repository<DeviceLatestMetric>,
+    private readonly deviceLatestMetricRepository: Repository<DeviceLatestMetric>,
   ) {
     this.telemetryBatchSize = this.configService.get<number>(
       'TELEMETRY_BATCH_SIZE',

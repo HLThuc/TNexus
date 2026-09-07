@@ -27,7 +27,7 @@ import { RuleService } from './rule.service';
 @ApiBearerAuth('JWT-auth')
 @UseGuards(AuthGuard('jwt'), RolesGuard)
 export class RuleController {
-  constructor(private ruleService: RuleService) {}
+  constructor(private readonly ruleService: RuleService) {}
 
   @Post()
   @ApiBody({

@@ -6,7 +6,7 @@ import { RuleQueueService } from '../rule-queues/rule-queue.service';
 
 @Injectable()
 export class RuleCreateListener {
-  constructor(private ruleQueueService: RuleQueueService) {}
+  constructor(private readonly ruleQueueService: RuleQueueService) {}
 
   @OnEvent(RuleCreatedEvent.EVENT)
   async ruleCreatedEvent(event: RuleCreatedEvent): Promise<void> {

@@ -33,7 +33,7 @@ import { Device } from './entities/device.entity';
 export class DeviceController {
   private logger = new Logger(DeviceController.name);
 
-  constructor(private deviceService: DeviceService) {}
+  constructor(private readonly deviceService: DeviceService) {}
 
   @Post()
   @ApiOperation({

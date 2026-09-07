@@ -21,8 +21,8 @@ export class DeviceService {
   private logger = new Logger(DeviceService.name);
   constructor(
     @InjectRepository(Device)
-    private deviceRepository: Repository<Device>,
-    private userService: UserService,
+    private readonly deviceRepository: Repository<Device>,
+    private readonly userService: UserService,
   ) {}
 
   async createDevice(

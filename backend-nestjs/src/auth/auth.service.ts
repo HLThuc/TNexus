@@ -22,11 +22,12 @@ import { LoginResponse, registerUserDto, SafeUser } from './dto/auth.dto';
 @Injectable()
 export class AuthService {
   constructor(
-    private usersService: UserService,
-    private jwtService: JwtService,
-    private redisService: RedisService,
-    private emailService: EmailService,
-    @InjectRepository(User) private userRepository: Repository<User>,
+    private readonly usersService: UserService,
+    private readonly jwtService: JwtService,
+    private readonly redisService: RedisService,
+    private readonly emailService: EmailService,
+    @InjectRepository(User)
+    private readonly userRepository: Repository<User>,
   ) {}
 
   private generateOtp(): string {

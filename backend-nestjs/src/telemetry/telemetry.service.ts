@@ -15,7 +15,9 @@ import {
   HttpStatus,
   Injectable,
   InternalServerErrorException,
+  Logger,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Between, In, Repository } from 'typeorm';
 import {
@@ -29,18 +31,28 @@ import {
 } from './dto/telemetry.dto';
 import { DeviceLatestMetric } from './entities/device-latest-metric.entity';
 import { Telemetry } from './entities/telemetry.entity';
+import { TelemetryBatchService } from './telemetry-batch.service';
 
 @Injectable()
 export class TelemetryService {
+  private logger = new Logger(TelemetryService.name);
+  private telemetryBatchSize: number;
   constructor(
+    private configService: ConfigService,
     private deviceService: DeviceService,
     private redisService: RedisService,
     private ruleService: RuleService,
+    private telemetryBatchService: TelemetryBatchService,
     @InjectRepository(Telemetry)
     private telemetryRepository: Repository<Telemetry>,
     @InjectRepository(DeviceLatestMetric)
     private deviceLatestMetricRepository: Repository<DeviceLatestMetric>,
-  ) {}
+  ) {
+    this.telemetryBatchSize = this.configService.get<number>(
+      'TELEMETRY_BATCH_SIZE',
+      500,
+    );
+  }
 
   /**
    * get data from DeviceLatestMetric or Telemetry object
@@ -85,6 +97,10 @@ export class TelemetryService {
       throw new InternalServerErrorException(
         'System busy, failed to buffer data',
       );
+    } else if (len >= this.telemetryBatchSize) {
+      this.telemetryBatchService.flushTelemetryBatch().catch((err) => {
+        this.logger.error('Background batch flush failed', err);
+      });
     }
     for (const [key, value] of Object.entries(data)) {
       await this.ruleService.checkHandleThreshold(

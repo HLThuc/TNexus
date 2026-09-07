@@ -1,5 +1,11 @@
 import { RedisService } from '@/redis/redis.service';
-import { Injectable, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  OnModuleDestroy,
+  OnModuleInit,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -12,9 +18,11 @@ import { DeviceLatestMetric } from './entities/device-latest-metric.entity';
 import { Telemetry } from './entities/telemetry.entity';
 
 @Injectable()
-export class TelemetryBatchService {
+export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
   private logger = new Logger(TelemetryBatchService.name);
+  private timer?: NodeJS.Timeout;
   constructor(
+    private configService: ConfigService,
     private redisService: RedisService,
     @InjectDataSource()
     private dataSource: DataSource,
@@ -23,6 +31,23 @@ export class TelemetryBatchService {
     @InjectRepository(DeviceLatestMetric)
     private deviceLatestMetricRepository: Repository<DeviceLatestMetric>,
   ) {}
+
+  onModuleInit() {
+    const intervalSec = this.configService.get<number>(
+      'TELEMETRY_FLUSH_INTERVAL_SEC',
+      5,
+    );
+
+    this.timer = setInterval(() => {
+      this.flushTelemetryBatch().catch((err) => {
+        this.logger.error('Error occurred during telemetry batch flush', err);
+      });
+    }, intervalSec * 1000);
+  }
+
+  onModuleDestroy() {
+    if (this.timer) clearInterval(this.timer);
+  }
 
   private async saveProcessedBatchData(
     records: Partial<Telemetry>[],
@@ -82,8 +107,7 @@ export class TelemetryBatchService {
     });
   }
 
-  @Cron('*/1 * * * * *')
-  async processBatch() {
+  async flushTelemetryBatch(): Promise<void> {
     const rawData = await this.redisService.lget(TELEMETRY_REDIS_KEY);
     if (rawData.length === 0) return;
     const records: Partial<Telemetry>[] = [];
@@ -126,7 +150,7 @@ export class TelemetryBatchService {
   }
 
   @Cron(CronExpression.EVERY_DAY_AT_3AM)
-  async handlePurgeDeletedLatestMetrics() {
+  async handlePurgeDeletedLatestMetrics(): Promise<void> {
     const PURGE_THRESHOLD_DAYS = 7; // Soft-deleted 7 days ago.
     const thresholdDate = new Date();
     thresholdDate.setDate(thresholdDate.getDate() - PURGE_THRESHOLD_DAYS);

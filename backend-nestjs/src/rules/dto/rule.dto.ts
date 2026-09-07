@@ -8,6 +8,7 @@ import {
   ArrayNotEmpty,
   Equals,
   IsArray,
+  IsBoolean,
   IsDate,
   IsEnum,
   IsIn,
@@ -145,6 +146,9 @@ export class CreateRuleDto {
 
   @IsNumber()
   maxInterval!: number;
+
+  @IsBoolean()
+  isActive!: boolean;
 
   @ValidateNested()
   @Type(() => ScheduleConditionBaseDto, {

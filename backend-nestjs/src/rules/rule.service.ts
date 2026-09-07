@@ -24,8 +24,10 @@ import {
 import { CreateRuleDto, UpdateRuleDto } from './dto/rule.dto';
 import { RuleAction } from './entities/rule-action.entity';
 import { Rule } from './entities/rule.entity';
-import { RuleDeleteEvent } from './events/rule-delete.event';
+import { RuleCreatedEvent } from './events/rule-created.event';
+import { RuleDeletedEvent } from './events/rule-deleted.event';
 import { RuleThresholdEvent } from './events/rule-threshold.event';
+import { RuleUpdatedEvent } from './events/rule-updated.event';
 
 @Injectable()
 export class RuleService {
@@ -103,6 +105,10 @@ export class RuleService {
         );
       }
       newRuleSaved.ruleActions = ruleActionRecords;
+      this.eventEmitter.emit(
+        RuleCreatedEvent.EVENT,
+        new RuleCreatedEvent(newRuleSaved),
+      );
       return newRuleSaved;
     });
   }
@@ -184,6 +190,10 @@ export class RuleService {
         await manager.save(RuleAction, ruleActionRecords);
       }
       updatedRule.ruleActions = ruleActionRecords;
+      this.eventEmitter.emit(
+        RuleUpdatedEvent.EVENT,
+        new RuleUpdatedEvent(updatedRule),
+      );
       return updatedRule;
     });
   }
@@ -253,8 +263,8 @@ export class RuleService {
         rule.isActive = false;
         await this.ruleRepository.save(rule);
         this.eventEmitter.emit(
-          RuleDeleteEvent.EVENT,
-          new RuleDeleteEvent(rule),
+          RuleDeletedEvent.EVENT,
+          new RuleDeletedEvent(rule),
         );
       }
     }

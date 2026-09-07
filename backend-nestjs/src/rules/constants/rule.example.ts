@@ -19,6 +19,7 @@ export const CreateRuleExamples = {
       userId: '1',
       name: 'Temperature Alert Rule',
       maxInterval: 200_000,
+      isActive: true,
       condition: {
         type: RuleConditionTypeEnum.THRESHOLD,
         deviceId: '1',
@@ -37,6 +38,7 @@ export const CreateRuleExamples = {
       userId: '1',
       name: 'Daily Report Rule',
       maxInterval: 200_000,
+      isActive: true,
       condition: {
         type: RuleConditionTypeEnum.ONCE,
         startTime: new Date('2026-10-15T09:00:00Z'),
@@ -51,6 +53,7 @@ export const CreateRuleExamples = {
       userId: '1',
       name: 'Weekly Maintenance Rule',
       maxInterval: 200_000,
+      isActive: true,
       condition: {
         type: RuleConditionTypeEnum.ONCE,
         startTime: new Date('2026-10-15T09:00:00Z'),
@@ -65,6 +68,7 @@ export const CreateRuleExamples = {
       userId: '1',
       name: 'Weekly Report Rule',
       maxInterval: 200_000,
+      isActive: true,
       condition: {
         type: RuleConditionTypeEnum.SCHEDULE_WEEKLY,
         startTime: new Date('2026-10-15T09:00:00Z'),
@@ -80,6 +84,7 @@ export const CreateRuleExamples = {
       userId: '1',
       name: 'Monthly Data Backup Rule',
       maxInterval: 200_000,
+      isActive: true,
       condition: {
         type: RuleConditionTypeEnum.SCHEDULE_MOONTHLY,
         startTime: new Date('2026-10-15T09:00:00Z'),
@@ -95,6 +100,7 @@ export const CreateRuleExamples = {
       userId: '1',
       name: 'Multi-Step Alert Rule',
       maxInterval: 200_000,
+      isActive: true,
       condition: {
         type: RuleConditionTypeEnum.THRESHOLD,
         deviceId: '1',

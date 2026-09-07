@@ -1,7 +1,7 @@
 import { Rule } from '../entities/rule.entity';
 
-export class RuleDeleteEvent {
+export class RuleUpdatedEvent {
   constructor(public readonly rule: Rule) {}
 
-  public static readonly EVENT = 'rule.deleted';
+  public static readonly EVENT = 'rule.updated';
 }

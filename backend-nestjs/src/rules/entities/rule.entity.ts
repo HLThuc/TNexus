@@ -10,6 +10,7 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import type { RuleCondition } from '../dto/rule.dto';
 import { RuleAction } from './rule-action.entity';
 
 @Entity('rules')
@@ -27,7 +28,7 @@ export class Rule {
   isActive!: boolean;
 
   @Column({ type: 'jsonb' })
-  condition!: Record<string, any>;
+  condition!: RuleCondition;
 
   @Column({ name: 'max_interval', type: 'int' })
   maxInterval!: number;

@@ -3,3 +3,4 @@ export class TelemetryQueueData {
   deviceId!: string;
   data!: Record<string, any>;
 }
+export const TELEMETRY_REDIS_KEY = 'telemetry:queue';

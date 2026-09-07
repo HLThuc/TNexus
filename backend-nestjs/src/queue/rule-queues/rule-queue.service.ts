@@ -27,7 +27,7 @@ import { JobsOptions, Queue } from 'bullmq';
 import {
   QUEUE_RULE_ACTION_KEY,
   QUEUE_RULE_KEY,
-} from './constants/rule-queue.data';
+} from '../constants/rule-queue.data';
 
 @Injectable()
 export class RuleQueueService implements OnModuleInit, OnModuleDestroy {

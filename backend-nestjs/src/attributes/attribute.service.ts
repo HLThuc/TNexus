@@ -1,4 +1,5 @@
 import { DeviceService } from '@/devices/device.service';
+import { RuleService } from '@/rules/rule.service';
 import { MetricDataType } from '@/shared/data/common.data';
 import { CompareOperatorEnum } from '@/shared/data/common.enum';
 import { compareTelemetryData } from '@/shared/utils/compare.util';
@@ -27,8 +28,14 @@ export class AttributeService {
     private dataSource: DataSource,
     @InjectRepository(Attribute)
     private attributeRepository: Repository<Attribute>,
+    private ruleService: RuleService,
   ) {}
 
+  /**
+   * analize and return type of input attribute value
+   * @param value input value
+   * @returns AttributeTypeEnum enum
+   */
   private getValueType(value: any): AttributeTypeEnum {
     const valueType = typeof value;
     if (valueType === 'number') {
@@ -74,6 +81,14 @@ export class AttributeService {
     await this.dataSource.transaction(async (manager) => {
       await manager.save(Attribute, records);
     });
+    for (const [key, value] of Object.entries(rawData)) {
+      await this.ruleService.checkHandleThreshold(
+        payload.deviceId,
+        payload.scope,
+        key,
+        value,
+      );
+    }
   }
 
   async getAttribute(
@@ -113,16 +128,24 @@ export class AttributeService {
       scope: query.scope,
       ...(keys.length && { key: In(keys) }),
     });
-    if (
-      res.affected !== undefined &&
-      res.affected !== null &&
-      res.affected > 0
-    ) {
+    if (res.affected !== 0) {
+      await this.ruleService.checkDeleteThreshold(deviceId, query.scope, keys);
       return true;
     }
     return false;
   }
 
+  /**
+   * Checks whether the current value of an attribute meets a specified threshold condition.
+   *
+   * @param deviceId - The ID of the device to which the attribute belongs.
+   * @param scope - The scope of the attribute (e.g., 'CLIENT', 'SERVER').
+   * @param key - The unique identifier for the attribute within the given scope.
+   * @param operator - The comparison operator used to evaluate the threshold condition.
+   * @param value - The value against which the current attribute value is compared.
+   *
+   * @returns A boolean indicating whether the attribute's current value satisfies the specified threshold.
+   */
   async checkThreshold(
     deviceId: string,
     scope: AttributeScopeEnum,
@@ -138,9 +161,7 @@ export class AttributeService {
       },
     });
     if (!attributeData) {
-      throw new InternalServerErrorException(
-        `threshold attribute not found: ${deviceId}-${key}`,
-      );
+      return false;
     }
     return compareTelemetryData(attributeData.value, value, operator);
   }

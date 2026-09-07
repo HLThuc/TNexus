@@ -12,6 +12,7 @@ import {
   InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { DataSource } from 'typeorm/browser';
@@ -23,6 +24,7 @@ import {
 import { CreateRuleDto, UpdateRuleDto } from './dto/rule.dto';
 import { RuleAction } from './entities/rule-action.entity';
 import { Rule } from './entities/rule.entity';
+import { RuleThresholdEvent } from './events/rule-threshold.event';
 
 @Injectable()
 export class RuleService {
@@ -36,6 +38,7 @@ export class RuleService {
     private deviceService: DeviceService,
     private userService: UserService,
     private redisService: RedisService,
+    private eventEmitter: EventEmitter2,
   ) {}
 
   async createNewRule(
@@ -223,12 +226,32 @@ export class RuleService {
   async checkDeleteThreshold(
     deviceId: string,
     scope: TelemetryScopeEnum | AttributeScopeEnum,
-    metricName: string,
+    metricNames: string[],
   ) {
-    const key = `threshold-${deviceId}-${scope}-${metricName}`;
-    const existKey = await this.redisService.hasKey(key);
-    if (existKey) {
-      // TODO add logic delete here
+    for (const metricName of metricNames) {
+      const key = `threshold-${deviceId}-${scope}-${metricName}`;
+      const existKey = await this.redisService.hasKey(key);
+      if (existKey) {
+        const rawData = await this.redisService.get(key);
+        if (!rawData) {
+          throw new InternalServerErrorException(
+            'Redis: existing key but data is null',
+          );
+        }
+        const data = JSON.parse(rawData) as QueuedRuleThreshold;
+        const rule = await this.ruleRepository.findOne({
+          where: {
+            id: data.ruleId,
+          },
+        });
+        if (!rule) {
+          throw new InternalServerErrorException(
+            'rule existing in redis but not found in DB',
+          );
+        }
+        rule.isActive = false;
+        await this.ruleRepository.save(rule);
+      }
     }
   }
 
@@ -270,16 +293,13 @@ export class RuleService {
       if (!firstAction) {
         throw new InternalServerErrorException('ruleAction not found');
       }
-      // TODO: add logic emitter here
-      // await this.ruleQueueService.addRuleAction(
-      //   data.ruleId,
-      //   1,
-      //   totatActionNumber,
-      //   firstAction,
-      // );
       data.lastRun = now;
       // update last run
       await this.redisService.set(key, JSON.stringify(data));
+      this.eventEmitter.emit(
+        RuleThresholdEvent.EVENT,
+        new RuleThresholdEvent(data.ruleId, totatActionNumber, firstAction),
+      );
     }
   }
 

@@ -4,7 +4,10 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { DataSource } from 'typeorm/browser';
-import { TelemetryQueueData } from './constants/telemetry.data';
+import {
+  TELEMETRY_REDIS_KEY,
+  TelemetryQueueData,
+} from './constants/telemetry.data';
 import { DeviceLatestMetric } from './entities/device-latest-metric.entity';
 import { Telemetry } from './entities/telemetry.entity';
 
@@ -81,7 +84,7 @@ export class TelemetryBatchService {
 
   @Cron('*/1 * * * * *')
   async processBatch() {
-    const rawData = await this.redisService.popTelemetryBatch();
+    const rawData = await this.redisService.lget(TELEMETRY_REDIS_KEY);
     if (rawData.length === 0) return;
     const records: Partial<Telemetry>[] = [];
     try {

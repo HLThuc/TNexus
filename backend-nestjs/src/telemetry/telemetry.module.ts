@@ -1,5 +1,6 @@
 import { DeviceModule } from '@/devices/device.module';
 import { RedisModule } from '@/redis/redis.module';
+import { RulesModule } from '@/rules/rule.module';
 import { UserModule } from '@/users/user.module';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -15,6 +16,7 @@ import { TelemetryService } from './telemetry.service';
     DeviceModule,
     RedisModule,
     UserModule,
+    RulesModule,
   ],
   exports: [Telemetry, TelemetryService],
   controllers: [TelemetryController],

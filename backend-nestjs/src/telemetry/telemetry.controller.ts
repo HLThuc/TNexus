@@ -175,12 +175,12 @@ export class TelemetryController {
     @CurrentUser() currentUser: CurrentUserDto,
     @Query() query: DeleteTelemetryDto,
     @Param('deviceId') deviceId: string,
-  ): Promise<{ success: true }> {
-    await this.telemetryService.deleteTelemetryData(
+  ): Promise<{ success: boolean }> {
+    const res = await this.telemetryService.deleteTelemetryData(
       currentUser,
       deviceId,
       query.key,
     );
-    return { success: true };
+    return { success: res };
   }
 }

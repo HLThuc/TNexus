@@ -1,10 +1,14 @@
 import { DeviceService } from '@/devices/device.service';
 import { RedisService } from '@/redis/redis.service';
+import { RuleService } from '@/rules/rule.service';
 import { MetricDataType } from '@/shared/data/common.data';
-import { CompareOperatorEnum, OrderByEnum } from '@/shared/data/common.enum';
+import {
+  CompareOperatorEnum,
+  OrderByEnum,
+  TelemetryScopeEnum,
+} from '@/shared/data/common.enum';
 import { compareTelemetryData } from '@/shared/utils/compare.util';
 import { CurrentUserDto } from '@/users/dto/user.dto';
-import { UserService } from '@/users/user.service';
 import {
   ForbiddenException,
   HttpException,
@@ -14,6 +18,10 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Between, In, Repository } from 'typeorm';
+import {
+  TELEMETRY_REDIS_KEY,
+  TelemetryQueueData,
+} from './constants/telemetry.data';
 import {
   GetTelemetryHistoryDto,
   saveTelemetryDto,
@@ -27,13 +35,16 @@ export class TelemetryService {
   constructor(
     private deviceService: DeviceService,
     private redisService: RedisService,
-    private userService: UserService,
+    private ruleService: RuleService,
     @InjectRepository(Telemetry)
     private telemetryRepository: Repository<Telemetry>,
     @InjectRepository(DeviceLatestMetric)
     private deviceLatestMetricRepository: Repository<DeviceLatestMetric>,
   ) {}
 
+  /**
+   * get data from DeviceLatestMetric or Telemetry object
+   */
   private processTelemetryRawData(
     rawData: DeviceLatestMetric | Telemetry,
   ): number | string | boolean | Record<string, unknown> {
@@ -58,13 +69,29 @@ export class TelemetryService {
       payload.deviceId,
       currentUser,
     );
-    const success = await this.redisService.pushTelemetry(
-      payload.data,
-      payload.deviceId,
-    );
-    if (!success) {
+    if (typeof payload.data !== 'object') {
+      throw new HttpException(
+        'data input must be object type',
+        HttpStatus.FORBIDDEN,
+      );
+    }
+    const data: TelemetryQueueData = {
+      timestamp: new Date(),
+      deviceId: payload.deviceId,
+      data: payload.data,
+    };
+    const len = await this.redisService.rpush(TELEMETRY_REDIS_KEY, data);
+    if (!len) {
       throw new InternalServerErrorException(
         'System busy, failed to buffer data',
+      );
+    }
+    for (const [key, value] of Object.entries(data)) {
+      await this.ruleService.checkHandleThreshold(
+        payload.deviceId,
+        TelemetryScopeEnum.TELEMETRY,
+        key,
+        value,
       );
     }
   }
@@ -74,6 +101,7 @@ export class TelemetryService {
     deviceId: string,
     metricName: string[],
   ): Promise<TelemetryHistoryData> {
+    // TODO implement cached data (cached and fix data in batch insert delay)
     await this.deviceService.validateDeviceOwnership(deviceId, currentUser);
     const rawData: DeviceLatestMetric[] =
       await this.deviceLatestMetricRepository.find({
@@ -155,18 +183,21 @@ export class TelemetryService {
     currentUser: CurrentUserDto,
     deviceId: string,
     metricName: string[],
-  ): Promise<void> {
+  ): Promise<boolean> {
     await this.deviceService.validateDeviceOwnership(deviceId, currentUser);
     const res = await this.deviceLatestMetricRepository.delete({
       deviceId: deviceId,
       metricName: In(metricName),
     });
-    if (res.affected === 0) {
-      throw new HttpException(
-        'Delete Telemetry Failed',
-        HttpStatus.BAD_REQUEST,
+    if (res.affected !== 0) {
+      await this.ruleService.checkDeleteThreshold(
+        deviceId,
+        TelemetryScopeEnum.TELEMETRY,
+        metricName,
       );
+      return true;
     }
+    return false;
   }
 
   async checkThreshold(
@@ -182,10 +213,9 @@ export class TelemetryService {
       },
     });
     if (!latestTelmetry) {
-      throw new InternalServerErrorException(
-        `threshold telemetry not found: ${deviceId}-${metricName}`,
-      );
+      return false;
     }
+    // get data from object
     const checkingData = this.processTelemetryRawData(latestTelmetry);
     return compareTelemetryData(checkingData, value, operator);
   }

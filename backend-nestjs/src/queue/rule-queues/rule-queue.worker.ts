@@ -23,7 +23,7 @@ import { Job, Worker } from 'bullmq';
 import {
   QUEUE_RULE_ACTION_KEY,
   QUEUE_RULE_KEY,
-} from './constants/rule-queue.data';
+} from '../constants/rule-queue.data';
 import { RuleQueueService } from './rule-queue.service';
 
 @Injectable()

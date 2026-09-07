@@ -1,6 +1,6 @@
 import { AttributeService } from '@/attributes/attribute.service';
 import { RedisService } from '@/redis/redis.service';
-import { RuleActionType } from '@/rules/rule-action.data';
+import { RuleActionType } from '@/rules/constants/rule-action.data';
 import {
   QueuedActionRule,
   QueuedRule,
@@ -9,7 +9,7 @@ import {
   RuleConditionTypeEnum,
   RuleType,
   SubConditionTypeEnum,
-} from '@/rules/rule.data';
+} from '@/rules/constants/rule.data';
 import { RuleService } from '@/rules/rule.service';
 import { getBullMQConfig } from '@/shared/configs/redis.config';
 import { WEEKDAY_MAP } from '@/shared/data/common.constant';
@@ -24,7 +24,10 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JobsOptions, Queue } from 'bullmq';
-import { QUEUE_RULE_ACTION_KEY, QUEUE_RULE_KEY } from './rule-queue.data';
+import {
+  QUEUE_RULE_ACTION_KEY,
+  QUEUE_RULE_KEY,
+} from './constants/rule-queue.data';
 
 @Injectable()
 export class RuleQueueService implements OnModuleInit, OnModuleDestroy {

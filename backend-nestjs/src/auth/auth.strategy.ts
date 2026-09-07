@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
-import { JwtPayload } from './auth.data';
+import { JwtPayload } from './constants/auth.data';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {

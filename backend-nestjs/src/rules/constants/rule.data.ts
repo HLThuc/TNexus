@@ -2,7 +2,7 @@ import {
   CompareOperatorEnum,
   TelemetryScopeEnum,
 } from '@/shared/data/common.enum';
-import { CreateRuleDto } from './rule.dto';
+import { CreateRuleDto } from '../dto/rule.dto';
 
 export enum RuleConditionTypeEnum {
   THRESHOLD = 'THRESHOLD',

@@ -1,12 +1,12 @@
 import { AttributeService } from '@/attributes/attribute.service';
 import { EmailService } from '@/email/email.service';
-import { RuleActionType } from '@/rules/rule-action.data';
+import { RuleActionType } from '@/rules/constants/rule-action.data';
 import {
   ChannelNofityEnum,
   QueuedActionRule,
   QueuedRule,
   RuleActionTypeEnum,
-} from '@/rules/rule.data';
+} from '@/rules/constants/rule.data';
 import { RuleService } from '@/rules/rule.service';
 import { getBullMQConfig } from '@/shared/configs/redis.config';
 import { TelemetryScopeEnum } from '@/shared/data/common.enum';
@@ -20,7 +20,10 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Job, Worker } from 'bullmq';
-import { QUEUE_RULE_ACTION_KEY, QUEUE_RULE_KEY } from './rule-queue.data';
+import {
+  QUEUE_RULE_ACTION_KEY,
+  QUEUE_RULE_KEY,
+} from './constants/rule-queue.data';
 import { RuleQueueService } from './rule-queue.service';
 
 @Injectable()

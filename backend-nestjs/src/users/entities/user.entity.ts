@@ -11,7 +11,7 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
-import { UserRoleEnum, UserStatusEnum } from '../user.data';
+import { UserRoleEnum, UserStatusEnum } from '../constants/user.data';
 
 @Entity('users')
 export class User {

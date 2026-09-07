@@ -1,9 +1,9 @@
-import { AttributeScopeEnum } from '@/attributes/attribute.data';
+import { AttributeScopeEnum } from '@/attributes/constants/attribute.data';
 import { DeviceService } from '@/devices/device.service';
 import { RedisService } from '@/redis/redis.service';
 import { TelemetryScopeEnum } from '@/shared/data/common.enum';
 import { compareTelemetryData } from '@/shared/utils/compare.util';
-import { CurrentUserDto } from '@/users/user.dto';
+import { CurrentUserDto } from '@/users/dto/user.dto';
 import { UserService } from '@/users/user.service';
 import {
   BadRequestException,
@@ -15,14 +15,14 @@ import {
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { DataSource } from 'typeorm/browser';
-import { RuleAction } from './entities/rule-action.entity';
-import { Rule } from './entities/rule.entity';
 import {
   QueuedRuleThreshold,
   RuleActionTypeEnum,
   RuleConditionTypeEnum,
-} from './rule.data';
-import { CreateRuleDto, UpdateRuleDto } from './rule.dto';
+} from './constants/rule.data';
+import { CreateRuleDto, UpdateRuleDto } from './dto/rule.dto';
+import { RuleAction } from './entities/rule-action.entity';
+import { Rule } from './entities/rule.entity';
 
 @Injectable()
 export class RuleService {

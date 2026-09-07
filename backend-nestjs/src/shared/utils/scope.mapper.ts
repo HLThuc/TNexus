@@ -1,4 +1,4 @@
-import { AttributeScopeEnum } from '@/attributes/attribute.data';
+import { AttributeScopeEnum } from '@/attributes/constants/attribute.data';
 import { InternalServerErrorException } from '@nestjs/common';
 import { TelemetryScopeEnum } from '../data/common.enum';
 

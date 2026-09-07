@@ -14,8 +14,8 @@ import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
 import { randomBytes } from 'crypto';
 import { Repository } from 'typeorm';
-import { JwtPayload } from './auth.data';
-import { LoginResponse, registerUserDto, SafeUser } from './auth.dto';
+import { JwtPayload } from './constants/auth.data';
+import { LoginResponse, registerUserDto, SafeUser } from './dto/auth.dto';
 
 @Injectable()
 export class AuthService {

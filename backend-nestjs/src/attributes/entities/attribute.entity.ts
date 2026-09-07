@@ -8,7 +8,10 @@ import {
   PrimaryColumn,
   UpdateDateColumn,
 } from 'typeorm';
-import { AttributeScopeEnum, AttributeTypeEnum } from '../attribute.data';
+import {
+  AttributeScopeEnum,
+  AttributeTypeEnum,
+} from '../constants/attribute.data';
 
 @Entity('attributes')
 export class Attribute {

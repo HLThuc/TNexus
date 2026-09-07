@@ -1,7 +1,7 @@
 import { CurrentUser } from '@/auth/decorators/current-user.decorator';
 import { RolesGuard } from '@/auth/guards/roles.guard';
 import { OrderByEnum } from '@/shared/data/common.enum';
-import { CurrentUserDto } from '@/users/user.dto';
+import { CurrentUserDto } from '@/users/dto/user.dto';
 import {
   Body,
   Controller,
@@ -27,7 +27,7 @@ import {
   saveTelemetryDto,
   TelemetryHistoryData,
   TelemetryHistorySingleData,
-} from './telemetry.dto';
+} from './dto/telemetry.dto';
 import { TelemetryService } from './telemetry.service';
 
 @ApiTags('4. telemetry')

@@ -1,5 +1,5 @@
 import { getRedisConfig } from '@/shared/configs/redis.config';
-import { TelemetryQueueData } from '@/telemetry/telemetry.data';
+import { TelemetryQueueData } from '@/telemetry/constants/telemetry.data';
 import {
   HttpException,
   HttpStatus,

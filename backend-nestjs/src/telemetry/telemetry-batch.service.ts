@@ -4,9 +4,9 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { DataSource } from 'typeorm/browser';
+import { TelemetryQueueData } from './constants/telemetry.data';
 import { DeviceLatestMetric } from './entities/device-latest-metric.entity';
 import { Telemetry } from './entities/telemetry.entity';
-import { TelemetryQueueData } from './telemetry.data';
 
 @Injectable()
 export class TelemetryBatchService {

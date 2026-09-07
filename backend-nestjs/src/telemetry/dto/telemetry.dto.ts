@@ -16,7 +16,7 @@ export class saveTelemetryDto {
   @IsString()
   @IsNotEmpty()
   @ApiProperty({
-    example: 1,
+    example: '1',
   })
   deviceId!: string;
 

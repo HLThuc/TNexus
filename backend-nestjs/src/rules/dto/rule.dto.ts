@@ -19,6 +19,11 @@ import {
   ValidateNested,
 } from 'class-validator';
 import {
+  RuleActionTypeEnum,
+  RuleConditionTypeEnum,
+  WeekDay,
+} from '../constants/rule.data';
+import {
   RuleActionBaseDto,
   RuleActionDelayDto,
   RuleActionDto,
@@ -26,11 +31,6 @@ import {
   RuleActionNotifyDto,
   RuleActionSetDataDto,
 } from './rule-action.dto';
-import {
-  RuleActionTypeEnum,
-  RuleConditionTypeEnum,
-  WeekDay,
-} from './rule.data';
 
 // ==================== COMMON CONDITION DTOs ====================
 

@@ -1,18 +1,19 @@
 import { Module } from '@nestjs/common';
-import { TypeOrmModule } from '@nestjs/typeorm';
-import { AppDataSource } from './data-source';
 import { ConfigModule } from '@nestjs/config';
-import { UserModule } from './users/user.module';
-import { AuthModule } from './auth/auth.module';
-import { SeedModule } from './database/seed.module';
-import { EmailModule } from './email/email.module';
-import { RedisModule } from './redis/redis.module';
-import { DeviceModule } from './devices/device.module';
-import { TelemetryModule } from './telemetry/telemetry.module';
+import { EventEmitterModule } from '@nestjs/event-emitter';
 import { ScheduleModule } from '@nestjs/schedule';
+import { TypeOrmModule } from '@nestjs/typeorm';
 import { AttributesModule } from './attributes/attribute.module';
-import { RulesModule } from './rules/rule.module';
+import { AuthModule } from './auth/auth.module';
+import { AppDataSource } from './database/data-source';
+import { SeedModule } from './database/seed.module';
+import { DeviceModule } from './devices/device.module';
+import { EmailModule } from './email/email.module';
 import { QueueModule } from './queue/queue.module';
+import { RedisModule } from './redis/redis.module';
+import { RulesModule } from './rules/rule.module';
+import { TelemetryModule } from './telemetry/telemetry.module';
+import { UserModule } from './users/user.module';
 
 @Module({
   imports: [
@@ -25,6 +26,7 @@ import { QueueModule } from './queue/queue.module';
     ConfigModule.forRoot({ isGlobal: true }),
     AuthModule,
     EmailModule,
+    EventEmitterModule.forRoot(),
     RedisModule,
     DeviceModule,
     TelemetryModule,
@@ -37,4 +39,3 @@ import { QueueModule } from './queue/queue.module';
   providers: [],
 })
 export class AppModule {}
-

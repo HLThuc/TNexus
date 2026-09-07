@@ -1,6 +1,6 @@
 import { PaginationResponse } from '@/shared/dtos/pagination-response.dto';
-import { UserRoleEnum } from '@/users/user.data';
-import { CurrentUserDto } from '@/users/user.dto';
+import { UserRoleEnum } from '@/users/constants/user.data';
+import { CurrentUserDto } from '@/users/dto/user.dto';
 import { UserService } from '@/users/user.service';
 import {
   ForbiddenException,
@@ -13,7 +13,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'crypto';
 import { Repository } from 'typeorm';
-import { CreateDeviceDto, UpdateDeviceDto } from './device.dto';
+import { CreateDeviceDto, UpdateDeviceDto } from './dto/device.dto';
 import { Device } from './entities/device.entity';
 
 @Injectable()

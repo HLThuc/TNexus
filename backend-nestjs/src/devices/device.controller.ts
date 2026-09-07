@@ -1,7 +1,7 @@
 import { CurrentUser } from '@/auth/decorators/current-user.decorator';
 import { RolesGuard } from '@/auth/guards/roles.guard';
 import { PaginationResponse } from '@/shared/dtos/pagination-response.dto';
-import { CurrentUserDto } from '@/users/user.dto';
+import { CurrentUserDto } from '@/users/dto/user.dto';
 import {
   Body,
   Controller,
@@ -22,8 +22,8 @@ import {
   ApiQuery,
   ApiTags,
 } from '@nestjs/swagger';
-import { CreateDeviceDto, UpdateDeviceDto } from './device.dto';
 import { DeviceService } from './device.service';
+import { CreateDeviceDto, UpdateDeviceDto } from './dto/device.dto';
 import { Device } from './entities/device.entity';
 
 @ApiTags('3. devices')

@@ -12,7 +12,7 @@ export class CreateDeviceDto {
   @IsString()
   @IsOptional()
   @ApiProperty({
-    example: 1,
+    example: '1',
   })
   userId!: string;
 }

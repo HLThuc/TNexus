@@ -6,7 +6,7 @@ import {
   IsString,
   IsStrongPassword,
 } from 'class-validator';
-import { UserRoleEnum, UserStatusEnum } from './user.data';
+import { UserRoleEnum, UserStatusEnum } from '../constants/user.data';
 
 export class CreateUserDto {
   @IsNotEmpty()

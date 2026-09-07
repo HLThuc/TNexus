@@ -5,7 +5,7 @@ import {
   ManyToOne,
   PrimaryGeneratedColumn,
 } from 'typeorm';
-import { RuleActionTypeEnum } from '../rule.data';
+import { RuleActionTypeEnum } from '../constants/rule.data';
 import { Rule } from './rule.entity';
 
 @Entity('rule_actions')

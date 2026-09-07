@@ -1,4 +1,4 @@
-import { WeekDay } from '@/rules/rule.data';
+import { WeekDay } from '@/rules/constants/rule.data';
 
 export const WEEKDAY_MAP: Record<WeekDay, number> = {
   MONDAY: 1,

@@ -1,6 +1,6 @@
-import { SafeUser } from '@/auth/auth.dto';
 import { CurrentUser } from '@/auth/decorators/current-user.decorator';
 import { Roles } from '@/auth/decorators/roles.decorator';
+import { SafeUser } from '@/auth/dto/auth.dto';
 import { RolesGuard } from '@/auth/guards/roles.guard';
 import { PaginationResponse } from '@/shared/dtos/pagination-response.dto';
 import {
@@ -23,14 +23,14 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
-import { User } from './entities/user.entity';
-import { UserRoleEnum } from './user.data';
+import { UserRoleEnum } from './constants/user.data';
 import {
   ChangePasswordDto,
   CreateUserDto,
   CurrentUserDto,
   RenameDto,
-} from './user.dto';
+} from './dto/user.dto';
+import { User } from './entities/user.entity';
 import { UserService } from './user.service';
 
 @ApiTags('2. users')

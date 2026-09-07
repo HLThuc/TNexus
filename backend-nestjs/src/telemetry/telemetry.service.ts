@@ -3,7 +3,7 @@ import { RedisService } from '@/redis/redis.service';
 import { MetricDataType } from '@/shared/data/common.data';
 import { CompareOperatorEnum, OrderByEnum } from '@/shared/data/common.enum';
 import { compareTelemetryData } from '@/shared/utils/compare.util';
-import { CurrentUserDto } from '@/users/user.dto';
+import { CurrentUserDto } from '@/users/dto/user.dto';
 import { UserService } from '@/users/user.service';
 import {
   ForbiddenException,
@@ -14,13 +14,13 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Between, In, Repository } from 'typeorm';
-import { DeviceLatestMetric } from './entities/device-latest-metric.entity';
-import { Telemetry } from './entities/telemetry.entity';
 import {
   GetTelemetryHistoryDto,
   saveTelemetryDto,
   TelemetryHistoryData,
-} from './telemetry.dto';
+} from './dto/telemetry.dto';
+import { DeviceLatestMetric } from './entities/device-latest-metric.entity';
+import { Telemetry } from './entities/telemetry.entity';
 
 @Injectable()
 export class TelemetryService {

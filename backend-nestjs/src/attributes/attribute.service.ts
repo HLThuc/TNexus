@@ -2,7 +2,7 @@ import { DeviceService } from '@/devices/device.service';
 import { MetricDataType } from '@/shared/data/common.data';
 import { CompareOperatorEnum } from '@/shared/data/common.enum';
 import { compareTelemetryData } from '@/shared/utils/compare.util';
-import { CurrentUserDto } from '@/users/user.dto';
+import { CurrentUserDto } from '@/users/dto/user.dto';
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
@@ -11,12 +11,12 @@ import {
   AttributeData,
   AttributeScopeEnum,
   AttributeTypeEnum,
-} from './attribute.data';
+} from './constants/attribute.data';
 import {
   DeleteAttributeDto,
   GetAttributeDto,
   SaveAttributeDto,
-} from './attribute.dto';
+} from './dto/attribute.dto';
 import { Attribute } from './entities/attribute.entity';
 
 @Injectable()

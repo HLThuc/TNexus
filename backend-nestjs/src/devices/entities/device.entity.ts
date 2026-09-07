@@ -11,7 +11,7 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
-import { DeviceStatusEnum } from '../device.data';
+import { DeviceStatusEnum } from '../constants/device.data';
 
 @Entity('devices')
 export class Device {

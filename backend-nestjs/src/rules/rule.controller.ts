@@ -1,6 +1,6 @@
 import { CurrentUser } from '@/auth/decorators/current-user.decorator';
 import { RolesGuard } from '@/auth/guards/roles.guard';
-import { CurrentUserDto } from '@/users/user.dto';
+import { CurrentUserDto } from '@/users/dto/user.dto';
 import {
   Body,
   Controller,
@@ -14,9 +14,12 @@ import {
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { ApiBearerAuth, ApiBody, ApiQuery, ApiTags } from '@nestjs/swagger';
+import {
+  CreateRuleExamples,
+  UpdateRuleExamples,
+} from './constants/rule.example';
+import { CreateRuleDto, UpdateRuleDto } from './dto/rule.dto';
 import { Rule } from './entities/rule.entity';
-import { CreateRuleDto, UpdateRuleDto } from './rule.dto';
-import { CreateRuleExamples, UpdateRuleExamples } from './rule.example';
 import { RuleService } from './rule.service';
 
 @ApiTags('6. rules')

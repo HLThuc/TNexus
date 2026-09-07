@@ -1,4 +1,4 @@
-import { SafeUser } from '@/auth/auth.dto';
+import { SafeUser } from '@/auth/dto/auth.dto';
 import { PaginationResponse } from '@/shared/dtos/pagination-response.dto';
 import {
   ForbiddenException,
@@ -9,9 +9,9 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
 import { Repository } from 'typeorm';
+import { UserRoleEnum, UserRoleMap } from './constants/user.data';
+import { CreateUserDto, CurrentUserDto } from './dto/user.dto';
 import { User } from './entities/user.entity';
-import { UserRoleEnum, UserRoleMap } from './user.data';
-import { CreateUserDto, CurrentUserDto } from './user.dto';
 
 @Injectable()
 export class UserService {

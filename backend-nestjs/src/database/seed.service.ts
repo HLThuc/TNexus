@@ -1,5 +1,5 @@
+import { UserRoleEnum, UserStatusEnum } from '@/users/constants/user.data';
 import { User } from '@/users/entities/user.entity';
-import { UserRoleEnum, UserStatusEnum } from '@/users/user.data';
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';

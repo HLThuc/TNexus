@@ -1,6 +1,6 @@
+import { UserRoleEnum } from '@/users/constants/user.data';
+import { CreateUserDto } from '@/users/dto/user.dto';
 import { User } from '@/users/entities/user.entity';
-import { UserRoleEnum } from '@/users/user.data';
-import { CreateUserDto } from '@/users/user.dto';
 import { ApiProperty } from '@nestjs/swagger';
 import {
   IsEmail,

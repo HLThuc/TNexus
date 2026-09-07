@@ -1,6 +1,6 @@
 import { CurrentUser } from '@/auth/decorators/current-user.decorator';
 import { RolesGuard } from '@/auth/guards/roles.guard';
-import { CurrentUserDto } from '@/users/user.dto';
+import { CurrentUserDto } from '@/users/dto/user.dto';
 import {
   Body,
   Controller,
@@ -19,13 +19,13 @@ import {
   ApiQuery,
   ApiTags,
 } from '@nestjs/swagger';
-import { AttributeData, AttributeScopeEnum } from './attribute.data';
+import { AttributeService } from './attribute.service';
+import { AttributeData, AttributeScopeEnum } from './constants/attribute.data';
 import {
   DeleteAttributeDto,
   GetAttributeDto,
   SaveAttributeDto,
-} from './attribute.dto';
-import { AttributeService } from './attribute.service';
+} from './dto/attribute.dto';
 
 @ApiTags('5. attributes')
 @Controller('attributes')

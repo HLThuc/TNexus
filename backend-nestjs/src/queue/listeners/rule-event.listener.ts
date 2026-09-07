@@ -9,7 +9,7 @@ export class RuleEventListener {
   constructor(private ruleQueueServcie: RuleQueueService) {}
 
   @OnEvent(RuleThresholdEvent.EVENT)
-  async onRuleThreshold(event: RuleThresholdEvent) {
+  async onRuleThreshold(event: RuleThresholdEvent): Promise<void> {
     const { ruleId, totatActionNumber, firstAction } = event;
     await this.ruleQueueServcie.addRuleAction(
       ruleId,

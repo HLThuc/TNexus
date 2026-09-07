@@ -1,5 +1,6 @@
 import { AttributeService } from '@/attributes/attribute.service';
 import { EmailService } from '@/email/email.service';
+import { THRESHOLD_WARNING_EMAIL_TEMPLATE } from '@/email/templates/threshold-warning.template';
 import { RuleActionType } from '@/rules/constants/rule-action.data';
 import {
   ChannelNofityEnum,
@@ -108,7 +109,26 @@ export class RuleQueueWorker implements OnModuleInit, OnModuleDestroy {
       // TODO: notify to devices if needed
     } else if (action.actionType === RuleActionTypeEnum.NOTIFICATION) {
       if (action.actionConfig.channel === ChannelNofityEnum.EMAIL) {
-        await this.emailService.sendEmail(action.actionConfig.target, '', '');
+        const rule = await this.ruleService.getRuleById(ruleId);
+        if (!rule) {
+          // maybe parent rule has been delete or disabled
+          return;
+        }
+        const context = {
+          ruleName: rule.name,
+          content: action.actionConfig.content,
+          timestamp: new Date(),
+        };
+        const html = this.emailService.renderTemplate(
+          THRESHOLD_WARNING_EMAIL_TEMPLATE,
+          context,
+        );
+        const subject = `[Notification] Rule "${rule.name}" Triggered`;
+        await this.emailService.sendEmail(
+          action.actionConfig.target,
+          subject,
+          html,
+        );
       }
     }
     // case delay: has been delay at step add to queue => bypass

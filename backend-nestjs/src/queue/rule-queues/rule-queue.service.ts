@@ -10,6 +10,7 @@ import {
   RuleType,
   SubConditionTypeEnum,
 } from '@/rules/constants/rule.data';
+import { Rule } from '@/rules/entities/rule.entity';
 import { RuleService } from '@/rules/rule.service';
 import { getBullMQConfig } from '@/shared/configs/redis.config';
 import { WEEKDAY_MAP } from '@/shared/data/common.constant';
@@ -216,11 +217,16 @@ export class RuleQueueService implements OnModuleInit, OnModuleDestroy {
       delay,
       removeOnComplete: true,
       removeOnFail: true,
+      parent: {
+        id: `rule:${ruleId}`,
+        queue: QUEUE_RULE_KEY,
+      },
+      removeDependencyOnFailure: true,
     };
     await this.ruleQueue.add(QUEUE_RULE_ACTION_KEY, payload, jobOptions);
   }
 
-  async removeRule(ruleId: string, data: RuleType): Promise<void> {
+  async removeRule(ruleId: string, data: Rule): Promise<void> {
     const jobId = `rule:${ruleId}`;
     await this.ruleQueue.remove(jobId);
     await this.ruleQueue.removeJobScheduler(jobId);

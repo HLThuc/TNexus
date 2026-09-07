@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Resend } from 'resend';
 
@@ -9,6 +9,18 @@ export class EmailService {
   constructor(private configService: ConfigService) {
     this.resend = new Resend(configService.get<string>('RESEND_API_KEY'));
     this.emailFrom = configService.get<string>('EMAIL_FROM_TEXT') || '';
+  }
+
+  renderTemplate(templateStr: string, context: Record<string, any>): string {
+    if (!templateStr) return '';
+    return templateStr.replace(/\{\{(\w+)\}\}/g, (_, key) => {
+      if (typeof key !== 'string') {
+        throw new InternalServerErrorException(
+          'type of key in email template must be string',
+        );
+      }
+      return context[key] !== undefined ? String(context[key]) : `{{${key}}}`;
+    });
   }
 
   async sendEmail(to: string, subject: string, html: string): Promise<boolean> {

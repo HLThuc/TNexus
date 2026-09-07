@@ -24,6 +24,7 @@ import {
 import { CreateRuleDto, UpdateRuleDto } from './dto/rule.dto';
 import { RuleAction } from './entities/rule-action.entity';
 import { Rule } from './entities/rule.entity';
+import { RuleDeleteEvent } from './events/rule-delete.event';
 import { RuleThresholdEvent } from './events/rule-threshold.event';
 
 @Injectable()
@@ -251,6 +252,10 @@ export class RuleService {
         }
         rule.isActive = false;
         await this.ruleRepository.save(rule);
+        this.eventEmitter.emit(
+          RuleDeleteEvent.EVENT,
+          new RuleDeleteEvent(rule),
+        );
       }
     }
   }

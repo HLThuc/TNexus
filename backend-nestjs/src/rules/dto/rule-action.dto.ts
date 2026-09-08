@@ -1,9 +1,9 @@
-// -------------------------------------------------------------
-
+import type { MetricDataType } from '@/shared/data/common.data';
 import {
   CompareOperatorEnum,
   TelemetryScopeEnum,
 } from '@/shared/data/common.enum';
+import { IsSafeObject } from '@/shared/decorators/is-safe-object.decorator';
 import { Type } from 'class-transformer';
 import {
   Equals,
@@ -65,7 +65,8 @@ export class SubConditionThresholdDto {
   operator!: CompareOperatorEnum;
 
   @IsNotEmpty()
-  value!: any;
+  @IsSafeObject()
+  value!: MetricDataType;
 }
 
 export abstract class SubConditionBaseDto {

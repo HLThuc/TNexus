@@ -1,4 +1,5 @@
 import { Device } from '@/devices/entities/device.entity';
+import type { MetricDataType } from '@/shared/data/common.data';
 import {
   Column,
   CreateDateColumn,
@@ -28,7 +29,7 @@ export class Attribute {
   valueType!: AttributeTypeEnum;
 
   @Column({ type: 'jsonb' })
-  value!: Record<string, unknown> | number | boolean | string;
+  value!: MetricDataType;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;

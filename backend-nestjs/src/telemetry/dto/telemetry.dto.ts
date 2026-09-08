@@ -1,4 +1,6 @@
+import type { MetricDataType } from '@/shared/data/common.data';
 import { OrderByEnum } from '@/shared/data/common.enum';
+import { IsSafeObject } from '@/shared/decorators/is-safe-object.decorator';
 import { ApiProperty } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
@@ -31,7 +33,8 @@ export class saveTelemetryDto {
     example: { temperature: 27 },
     description: 'saving data',
   })
-  data!: Record<string, any>;
+  @IsSafeObject()
+  data!: MetricDataType;
 }
 
 export class GetTelemetryDto {

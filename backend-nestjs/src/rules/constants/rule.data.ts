@@ -47,12 +47,11 @@ export type QueuedRuleThreshold = {
   value: string | number;
   ruleId: string;
   maxInterval: number;
-  lastRun: Date | null;
+  lastRun: number | null;
 };
 
 export type QueuedRule = {
   ruleId: string;
-  lastRun: Date | null;
   totalActionNumber: number;
 };
 

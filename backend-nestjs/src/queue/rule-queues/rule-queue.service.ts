@@ -77,7 +77,6 @@ export class RuleQueueService implements OnModuleInit, OnModuleDestroy {
     const delay = delayRaw < 0 ? 0 : delayRaw;
     const payload: QueuedRule = {
       ruleId: ruleId,
-      lastRun: null,
       totalActionNumber: totalActionNUmber,
     };
     const jobOptions: JobsOptions = {

@@ -3,7 +3,7 @@ import {
   TelemetryScopeEnum,
 } from '@/shared/data/common.enum';
 import { IsFuture } from '@/shared/decorators/is-future.decorator';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayNotEmpty,
   Equals,
@@ -145,6 +145,8 @@ export class CreateRuleDto {
   name!: string;
 
   @IsNumber()
+  @Min(1)
+  @Transform(({ value }) => value * 60_000)
   maxInterval!: number;
 
   @IsBoolean()

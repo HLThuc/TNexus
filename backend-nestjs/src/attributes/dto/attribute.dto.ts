@@ -1,3 +1,5 @@
+import type { MetricDataType } from '@/shared/data/common.data';
+import { IsSafeObject } from '@/shared/decorators/is-safe-object.decorator';
 import { GetTelemetryDto } from '@/telemetry/dto/telemetry.dto';
 import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
@@ -36,7 +38,8 @@ export class SaveAttributeDto {
   @ApiProperty({
     example: { status: 'ok' },
   })
-  data!: Record<string, unknown>;
+  @IsSafeObject()
+  data!: MetricDataType;
 }
 
 export class GetAttributeDto extends GetTelemetryDto {

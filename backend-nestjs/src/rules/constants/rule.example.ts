@@ -18,7 +18,7 @@ export const CreateRuleExamples = {
     value: {
       userId: '1',
       name: 'Temperature Alert Rule',
-      maxInterval: 200_000,
+      maxInterval: 5,
       isActive: true,
       condition: {
         type: RuleConditionTypeEnum.THRESHOLD,
@@ -37,7 +37,7 @@ export const CreateRuleExamples = {
     value: {
       userId: '1',
       name: 'Daily Report Rule',
-      maxInterval: 200_000,
+      maxInterval: 5,
       isActive: true,
       condition: {
         type: RuleConditionTypeEnum.ONCE,
@@ -52,7 +52,7 @@ export const CreateRuleExamples = {
     value: {
       userId: '1',
       name: 'Weekly Maintenance Rule',
-      maxInterval: 200_000,
+      maxInterval: 5,
       isActive: true,
       condition: {
         type: RuleConditionTypeEnum.ONCE,
@@ -67,7 +67,7 @@ export const CreateRuleExamples = {
     value: {
       userId: '1',
       name: 'Weekly Report Rule',
-      maxInterval: 200_000,
+      maxInterval: 5,
       isActive: true,
       condition: {
         type: RuleConditionTypeEnum.SCHEDULE_WEEKLY,
@@ -83,7 +83,7 @@ export const CreateRuleExamples = {
     value: {
       userId: '1',
       name: 'Monthly Data Backup Rule',
-      maxInterval: 200_000,
+      maxInterval: 5,
       isActive: true,
       condition: {
         type: RuleConditionTypeEnum.SCHEDULE_MOONTHLY,
@@ -99,7 +99,7 @@ export const CreateRuleExamples = {
     value: {
       userId: '1',
       name: 'Multi-Step Alert Rule',
-      maxInterval: 200_000,
+      maxInterval: 5,
       isActive: true,
       condition: {
         type: RuleConditionTypeEnum.THRESHOLD,

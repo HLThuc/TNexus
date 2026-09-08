@@ -1,5 +1,10 @@
 import { getRedisConfig } from '@/shared/configs/redis.config';
-import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import {
+  Injectable,
+  InternalServerErrorException,
+  OnModuleDestroy,
+  OnModuleInit,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Redis from 'ioredis';
 
@@ -17,6 +22,14 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     await this.client.quit();
   }
 
+  private transfromData(data: any): string | number {
+    if (typeof data === 'string' || typeof data === 'number') return data;
+    if (typeof data === 'object' && data !== null) return JSON.stringify(data);
+    throw new InternalServerErrorException(
+      `invalid input data type: ${typeof data}`,
+    );
+  }
+
   async setWithExpiry(
     key: string,
     value: string,
@@ -26,7 +39,8 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   }
 
   async set(key: string, value: any): Promise<void> {
-    await this.client.set(key, value);
+    const payload = this.transfromData(value);
+    await this.client.set(key, payload);
   }
 
   async hasKey(key: string): Promise<boolean> {
@@ -50,7 +64,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
    * @returns A promise that resolves to the length of the list after the push operation
    */
   async rpush(key: string, data: unknown): Promise<number> {
-    const payload = typeof data === 'string' ? data : JSON.stringify(data);
+    const payload = this.transfromData(data);
     return await this.client.rpush(key, payload);
   }
 

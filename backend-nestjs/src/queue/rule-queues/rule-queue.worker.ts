@@ -76,11 +76,11 @@ export class RuleQueueWorker implements OnModuleInit, OnModuleDestroy {
   }
 
   async handeRuleExecution(job: Job<QueuedRule>): Promise<void> {
-    const now = new Date();
-    await job.updateData({
-      ...job.data,
-      lastRun: now,
-    });
+    await this.ruleQueueService.addRuleAction(
+      job.data.ruleId,
+      1,
+      job.data.totalActionNumber,
+    );
   }
 
   async handeRuleActionExecution(job: Job<QueuedActionRule>): Promise<void> {

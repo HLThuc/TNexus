@@ -59,7 +59,7 @@ export class TelemetryService {
    */
   private processTelemetryRawData(
     rawData: DeviceLatestMetric | Telemetry,
-  ): number | string | boolean | Record<string, unknown> {
+  ): MetricDataType {
     if (rawData.valInt !== null && rawData.valInt !== undefined)
       return Number(rawData.valInt);
     else if (rawData.valDouble !== null && rawData.valDouble !== undefined)

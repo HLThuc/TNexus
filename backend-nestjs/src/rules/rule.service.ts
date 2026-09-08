@@ -58,18 +58,12 @@ export class RuleService {
         );
       }
       payload.ruleActions.sort((a, b) => a.executionOrder - b.executionOrder);
-      // start executionOrder must be 1
-      if (payload.ruleActions[0].executionOrder !== 1) {
-        throw new BadRequestException(
-          'ruleActions executionOrder must start from 1',
-        );
-      }
-      const actionCount = payload.ruleActions.length;
-      // executionOrder end = ruleActions total number
-      if (payload.ruleActions[actionCount - 1].executionOrder !== actionCount) {
-        throw new BadRequestException(
-          'The `executionOrder` values in the array must be in ascending order.',
-        );
+      for (const [index, action] of payload.ruleActions.entries()) {
+        if (action.executionOrder !== index + 1) {
+          throw new BadRequestException(
+            'executionOrder must start at 1 and increment.',
+          );
+        }
       }
       for (const action of payload.ruleActions) {
         if (action.actionType === RuleActionTypeEnum.SET_DATA) {
@@ -288,10 +282,7 @@ export class RuleService {
       const data = JSON.parse(rawData) as QueuedRuleThreshold;
       const now = new Date();
       // if has rust run then skip this time
-      if (
-        data.lastRun &&
-        now.getTime() - data.lastRun.getTime() < data.maxInterval
-      ) {
+      if (data.lastRun && now.getTime() - data.lastRun < data.maxInterval) {
         return;
       }
       if (!compareTelemetryData(newValue, data.value, data.operator)) {
@@ -308,9 +299,9 @@ export class RuleService {
       if (!firstAction) {
         throw new InternalServerErrorException('ruleAction not found');
       }
-      data.lastRun = now;
+      data.lastRun = now.getTime();
       // update last run
-      await this.redisService.set(key, JSON.stringify(data));
+      await this.redisService.set(key, data);
       this.eventEmitter.emit(
         RuleThresholdEvent.EVENT,
         new RuleThresholdEvent(data.ruleId, totatActionNumber, firstAction),

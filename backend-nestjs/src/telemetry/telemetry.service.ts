@@ -1,5 +1,4 @@
 import { DeviceService } from '@/devices/device.service';
-import { RedisService } from '@/redis/redis.service';
 import { RuleService } from '@/rules/rule.service';
 import { MetricDataType } from '@/shared/data/common.data';
 import {
@@ -8,22 +7,22 @@ import {
   TelemetryScopeEnum,
 } from '@/shared/data/common.enum';
 import { compareTelemetryData } from '@/shared/utils/compare.util';
+import { processTelemetryRawData } from '@/shared/utils/process-telemetry-data.util';
 import { CurrentUserDto } from '@/users/dto/user.dto';
 import {
   ForbiddenException,
   HttpException,
   HttpStatus,
   Injectable,
-  InternalServerErrorException,
   Logger,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Between, In, Repository } from 'typeorm';
 import {
-  TELEMETRY_REDIS_KEY,
+  TelemetryCacheData,
   TelemetryQueueData,
 } from './constants/telemetry.data';
+import { DeviceLatestMetricCacheService } from './device-latest-metric-cache.service';
 import {
   GetTelemetryHistoryDto,
   saveTelemetryDto,
@@ -36,42 +35,16 @@ import { TelemetryBatchService } from './telemetry-batch.service';
 @Injectable()
 export class TelemetryService {
   private logger = new Logger(TelemetryService.name);
-  private telemetryBatchSize: number;
   constructor(
-    private readonly configService: ConfigService,
     private readonly deviceService: DeviceService,
-    private readonly redisService: RedisService,
     private readonly ruleService: RuleService,
     private readonly telemetryBatchService: TelemetryBatchService,
+    private readonly deviceLatestMetricCacheService: DeviceLatestMetricCacheService,
     @InjectRepository(Telemetry)
     private readonly telemetryRepository: Repository<Telemetry>,
     @InjectRepository(DeviceLatestMetric)
     private readonly deviceLatestMetricRepository: Repository<DeviceLatestMetric>,
-  ) {
-    this.telemetryBatchSize = this.configService.get<number>(
-      'TELEMETRY_BATCH_SIZE',
-      500,
-    );
-  }
-
-  /**
-   * get data from DeviceLatestMetric or Telemetry object
-   */
-  private processTelemetryRawData(
-    rawData: DeviceLatestMetric | Telemetry,
-  ): MetricDataType {
-    if (rawData.valInt !== null && rawData.valInt !== undefined)
-      return Number(rawData.valInt);
-    else if (rawData.valDouble !== null && rawData.valDouble !== undefined)
-      return rawData.valDouble;
-    else if (rawData.valString !== null && rawData.valString !== undefined)
-      return rawData.valString;
-    else if (rawData.valBoolean !== null && rawData.valBoolean !== undefined)
-      return rawData.valBoolean;
-    else if (rawData.valJson !== null && rawData.valJson !== undefined)
-      return rawData.valJson as Record<string, unknown>;
-    throw new InternalServerErrorException('invalid data type input');
-  }
+  ) {}
 
   async saveData(
     payload: saveTelemetryDto,
@@ -87,21 +60,14 @@ export class TelemetryService {
         HttpStatus.FORBIDDEN,
       );
     }
+    const now = new Date();
     const data: TelemetryQueueData = {
-      timestamp: new Date(),
+      timestamp: now,
       deviceId: payload.deviceId,
       data: payload.data,
     };
-    const len = await this.redisService.rpush(TELEMETRY_REDIS_KEY, data);
-    if (!len) {
-      throw new InternalServerErrorException(
-        'System busy, failed to buffer data',
-      );
-    } else if (len >= this.telemetryBatchSize) {
-      this.telemetryBatchService.flushTelemetryBatch().catch((err) => {
-        this.logger.error('Background batch flush failed', err);
-      });
-    }
+    const cacheData: TelemetryCacheData = {};
+    await this.telemetryBatchService.saveData(data);
     for (const [key, value] of Object.entries(data)) {
       await this.ruleService.checkHandleThreshold(
         payload.deviceId,
@@ -109,38 +75,53 @@ export class TelemetryService {
         key,
         value,
       );
+      cacheData[key] = {
+        timestamp: now,
+        value: value,
+      };
     }
+    await this.deviceLatestMetricCacheService.saveMulti(
+      currentUser.id,
+      cacheData,
+    );
   }
 
   async getLatestTelemetryData(
     currentUser: CurrentUserDto,
     deviceId: string,
-    metricName: string[],
+    metricNames: string[],
   ): Promise<TelemetryHistoryData> {
-    // TODO implement cached data (cached and fix data in batch insert delay)
+    const cachedData = await this.deviceLatestMetricCacheService.getMulti(
+      deviceId,
+      metricNames,
+    );
+    const restKeys = cachedData.restKeys;
+    // return cached data if cached full metricNames
+    if (metricNames.length && restKeys.length === 0) {
+      return cachedData.data;
+    }
     await this.deviceService.validateDeviceOwnership(deviceId, currentUser);
     const rawData: DeviceLatestMetric[] =
       await this.deviceLatestMetricRepository.find({
         where: {
           deviceId: deviceId,
-          ...(metricName.length && { metricName: In(metricName) }),
+          ...(restKeys.length && { metricName: In(restKeys) }),
         },
       });
-    return rawData.reduce(
-      (acc, item) => {
-        const key = item.metricName;
-        if (!acc[key]) {
-          acc[key] = [];
-        }
-        const val = this.processTelemetryRawData(item);
-        acc[key].push({
-          timestamp: item.timestamp,
-          value: val,
-        });
-        return acc;
-      },
-      {} as Record<string, { timestamp: Date; value: any }[]>,
-    );
+    await this.deviceLatestMetricCacheService.saveMultiEntity(rawData);
+    const res = rawData.reduce((acc, item) => {
+      const key = item.metricName;
+      if (!acc[key]) {
+        acc[key] = [];
+      }
+      const val = processTelemetryRawData(item);
+      acc[key].push({
+        timestamp: item.timestamp,
+        value: val,
+      });
+      return acc;
+    }, {} as TelemetryHistoryData);
+    return { ...res, ...cachedData.data };
   }
 
   async getTelemetryHistory(
@@ -148,6 +129,7 @@ export class TelemetryService {
     queryData: GetTelemetryHistoryDto,
     deviceId: string,
   ): Promise<TelemetryHistoryData> {
+    // TODO implement cached data (cached and fix data in batch insert delay)
     if (queryData.startTs >= queryData.endTs) {
       throw new ForbiddenException('endTs must greater than startTs');
     }
@@ -184,7 +166,7 @@ export class TelemetryService {
         if (!acc[key]) {
           acc[key] = [];
         }
-        const val = this.processTelemetryRawData(item);
+        const val = processTelemetryRawData(item);
         acc[key].push({
           timestamp: item.timestamp,
           value: val,
@@ -232,7 +214,7 @@ export class TelemetryService {
       return false;
     }
     // get data from object
-    const checkingData = this.processTelemetryRawData(latestTelmetry);
+    const checkingData = processTelemetryRawData(latestTelmetry);
     return compareTelemetryData(checkingData, value, operator);
   }
 

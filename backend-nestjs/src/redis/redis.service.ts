@@ -22,7 +22,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     await this.client.quit();
   }
 
-  private transfromData(data: any): string | number {
+  private transfromData(data: unknown): string | number {
     if (typeof data === 'string' || typeof data === 'number') return data;
     if (typeof data === 'object' && data !== null) return JSON.stringify(data);
     throw new InternalServerErrorException(
@@ -30,17 +30,31 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     );
   }
 
-  async setWithExpiry(
-    key: string,
-    value: string,
-    seconds: number,
-  ): Promise<void> {
-    await this.client.set(key, value, 'EX', seconds);
+  async set(key: string, value: unknown, seconds?: number): Promise<void> {
+    const payload = this.transfromData(value);
+    if (seconds) {
+      await this.client.set(key, payload, 'EX', seconds);
+    }
+    await this.client.set(key, payload);
   }
 
-  async set(key: string, value: any): Promise<void> {
-    const payload = this.transfromData(value);
-    await this.client.set(key, payload);
+  async msetObj(
+    data: Record<string, unknown>,
+    seconds?: number,
+  ): Promise<void> {
+    const pipeline = this.client.pipeline();
+    if (seconds) {
+      for (const [key, val] of Object.entries(data)) {
+        const processedVal = this.transfromData(val);
+        pipeline.set(key, processedVal, 'EX', seconds);
+      }
+    } else {
+      for (const [key, val] of Object.entries(data)) {
+        const processedVal = this.transfromData(val);
+        pipeline.set(key, processedVal);
+      }
+    }
+    await pipeline.exec();
   }
 
   async hasKey(key: string): Promise<boolean> {

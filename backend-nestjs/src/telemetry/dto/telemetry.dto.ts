@@ -93,9 +93,9 @@ export class DeleteTelemetryDto extends GetTelemetryDto {
   declare key: string[];
 }
 
-export class TelemetryHistorySingleData {
-  timestamp!: Date;
-  value!: any;
-}
+export type TelemetryHistorySingleData = {
+  timestamp: Date;
+  value: any;
+};
 
 export type TelemetryHistoryData = Record<string, TelemetryHistorySingleData[]>;

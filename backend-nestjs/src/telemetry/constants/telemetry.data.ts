@@ -1,6 +1,10 @@
-export class TelemetryQueueData {
-  timestamp!: Date;
-  deviceId!: string;
-  data!: Record<string, any>;
-}
-export const TELEMETRY_REDIS_KEY = 'telemetry:queue';
+import { MetricDataType } from '@/shared/data/common.data';
+import { TelemetryHistorySingleData } from '../dto/telemetry.dto';
+
+export type TelemetryQueueData = {
+  timestamp: Date;
+  deviceId: string;
+  data: MetricDataType;
+};
+
+export type TelemetryCacheData = Record<string, TelemetryHistorySingleData>;

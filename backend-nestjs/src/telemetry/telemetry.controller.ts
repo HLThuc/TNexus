@@ -20,13 +20,13 @@ import {
   ApiQuery,
   ApiTags,
 } from '@nestjs/swagger';
+import type { TelemetryHistorySingleData } from './dto/telemetry.dto';
 import {
   DeleteTelemetryDto,
   GetTelemetryDto,
   GetTelemetryHistoryDto,
   saveTelemetryDto,
   TelemetryHistoryData,
-  TelemetryHistorySingleData,
 } from './dto/telemetry.dto';
 import { TelemetryService } from './telemetry.service';
 

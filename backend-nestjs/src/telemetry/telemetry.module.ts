@@ -4,6 +4,7 @@ import { RulesModule } from '@/rules/rule.module';
 import { UserModule } from '@/users/user.module';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { DeviceLatestMetricCacheService } from './device-latest-metric-cache.service';
 import { DeviceLatestMetric } from './entities/device-latest-metric.entity';
 import { Telemetry } from './entities/telemetry.entity';
 import { TelemetryBatchService } from './telemetry-batch.service';
@@ -20,6 +21,11 @@ import { TelemetryService } from './telemetry.service';
   ],
   exports: [Telemetry, TelemetryService],
   controllers: [TelemetryController],
-  providers: [Telemetry, TelemetryService, TelemetryBatchService],
+  providers: [
+    Telemetry,
+    TelemetryService,
+    TelemetryBatchService,
+    DeviceLatestMetricCacheService,
+  ],
 })
 export class TelemetryModule {}

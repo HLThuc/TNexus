@@ -74,7 +74,7 @@ export class AuthService {
     const redisKey = `otp:${email}`;
     const TTL_SECONDS = 300; // 5 minute
     // Save OTP to Redis with TTL 300s
-    await this.redisService.setWithExpiry(redisKey, otp, TTL_SECONDS);
+    await this.redisService.set(redisKey, otp, TTL_SECONDS);
     // Send Otp use Email via Resend
     const subject = 'Your Verification Code';
     const context = { otp };
@@ -106,7 +106,7 @@ export class AuthService {
     const token = randomBytes(32).toString('hex');
     const redisKey = `token:${email}`;
     const TTL_SECONDS = 300; // 5 minutes
-    await this.redisService.setWithExpiry(redisKey, token, TTL_SECONDS);
+    await this.redisService.set(redisKey, token, TTL_SECONDS);
 
     const resetUrl = `${process.env.FRONTEND_URL}/reset-password?token=${token}&email=${email}`;
 

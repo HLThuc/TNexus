@@ -1,4 +1,4 @@
-import type { MetricDataType } from '@/shared/data/common.data';
+import { MetricDataType } from '@/shared/data/common.data';
 import { OrderByEnum } from '@/shared/data/common.enum';
 import { IsSafeObject } from '@/shared/decorators/is-safe-object.decorator';
 import { ApiProperty } from '@nestjs/swagger';
@@ -12,7 +12,9 @@ import {
   IsObject,
   IsOptional,
   IsString,
+  Max,
 } from 'class-validator';
+import type { TelemetryBodyData } from '../constants/telemetry.data';
 
 export class saveTelemetryDto {
   @IsString()
@@ -34,7 +36,7 @@ export class saveTelemetryDto {
     description: 'saving data',
   })
   @IsSafeObject()
-  data!: MetricDataType;
+  data!: TelemetryBodyData;
 }
 
 export class GetTelemetryDto {
@@ -78,6 +80,7 @@ export class GetTelemetryHistoryDto extends GetTelemetryDto {
   @IsOptional()
   @IsNumber()
   @Type(() => Number)
+  @Max(200)
   limit?: number;
 
   @IsOptional()
@@ -95,7 +98,13 @@ export class DeleteTelemetryDto extends GetTelemetryDto {
 
 export type TelemetryHistorySingleData = {
   timestamp: Date;
-  value: any;
+  value: MetricDataType;
+};
+
+export type TelemetryCachedSinglelData = TelemetryHistorySingleData & {
+  key: string;
 };
 
 export type TelemetryHistoryData = Record<string, TelemetryHistorySingleData[]>;
+
+export type TelemetryCachedData = Record<string, TelemetryCachedSinglelData>;

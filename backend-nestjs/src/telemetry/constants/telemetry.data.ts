@@ -1,10 +1,10 @@
 import { MetricDataType } from '@/shared/data/common.data';
-import { TelemetryHistorySingleData } from '../dto/telemetry.dto';
 
 export type TelemetryQueueData = {
   timestamp: Date;
   deviceId: string;
-  data: MetricDataType;
+  metricName: string;
+  value: MetricDataType;
 };
 
-export type TelemetryCacheData = Record<string, TelemetryHistorySingleData>;
+export type TelemetryBodyData = Record<string, MetricDataType>;

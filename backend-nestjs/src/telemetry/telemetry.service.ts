@@ -1,32 +1,19 @@
 import { DeviceService } from '@/devices/device.service';
 import { RuleService } from '@/rules/rule.service';
 import { MetricDataType } from '@/shared/data/common.data';
-import {
-  CompareOperatorEnum,
-  OrderByEnum,
-  TelemetryScopeEnum,
-} from '@/shared/data/common.enum';
+import { CompareOperatorEnum, OrderByEnum, TelemetryScopeEnum } from '@/shared/data/common.enum';
 import { compareTelemetryData } from '@/shared/utils/compare.util';
 import { processTelemetryRawData } from '@/shared/utils/process-telemetry-data.util';
 import { CurrentUserDto } from '@/users/dto/user.dto';
-import {
-  ForbiddenException,
-  HttpException,
-  HttpStatus,
-  Injectable,
-  Logger,
-} from '@nestjs/common';
+import { ForbiddenException, HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Between, In, Repository } from 'typeorm';
-import {
-  TelemetryCacheData,
-  TelemetryQueueData,
-} from './constants/telemetry.data';
 import { DeviceLatestMetricCacheService } from './device-latest-metric-cache.service';
 import {
   GetTelemetryHistoryDto,
   saveTelemetryDto,
+  TelemetryCachedSinglelData,
   TelemetryHistoryData,
 } from './dto/telemetry.dto';
 import { DeviceLatestMetric } from './entities/device-latest-metric.entity';
@@ -47,44 +34,24 @@ export class TelemetryService {
     private readonly deviceLatestMetricRepository: Repository<DeviceLatestMetric>,
   ) {}
 
-  async saveData(
-    payload: saveTelemetryDto,
-    currentUser: CurrentUserDto,
-  ): Promise<void> {
-    await this.deviceService.validateDeviceOwnership(
-      payload.deviceId,
-      currentUser,
-    );
+  async saveData(payload: saveTelemetryDto, currentUser: CurrentUserDto): Promise<void> {
+    await this.deviceService.validateDeviceOwnership(payload.deviceId, currentUser);
+    const { deviceId, data } = payload;
     if (typeof payload.data !== 'object') {
-      throw new HttpException(
-        'data input must be object type',
-        HttpStatus.FORBIDDEN,
-      );
+      throw new HttpException('data input must be object type', HttpStatus.FORBIDDEN);
     }
     const now = new Date();
-    const data: TelemetryQueueData = {
-      timestamp: now,
-      deviceId: payload.deviceId,
-      data: payload.data,
-    };
-    const cacheData: TelemetryCacheData = {};
-    await this.telemetryBatchService.saveData(data);
+    const cacheData: TelemetryCachedSinglelData[] = [];
+    await this.telemetryBatchService.saveData(deviceId, data);
     for (const [key, value] of Object.entries(data)) {
-      await this.ruleService.checkHandleThreshold(
-        payload.deviceId,
-        TelemetryScopeEnum.TELEMETRY,
-        key,
-        value,
-      );
-      cacheData[key] = {
+      await this.ruleService.checkHandleThreshold(payload.deviceId, TelemetryScopeEnum.TELEMETRY, key, value);
+      cacheData.push({
         timestamp: now,
         value: value,
-      };
+        key: key,
+      });
     }
-    await this.deviceLatestMetricCacheService.saveMulti(
-      currentUser.id,
-      cacheData,
-    );
+    await this.deviceLatestMetricCacheService.saveMulti(currentUser.id, cacheData);
   }
 
   async getLatestTelemetryData(
@@ -92,23 +59,19 @@ export class TelemetryService {
     deviceId: string,
     metricNames: string[],
   ): Promise<TelemetryHistoryData> {
-    const cachedData = await this.deviceLatestMetricCacheService.getMulti(
-      deviceId,
-      metricNames,
-    );
+    const cachedData = await this.deviceLatestMetricCacheService.getMulti(deviceId, metricNames);
     const restKeys = cachedData.restKeys;
     // return cached data if cached full metricNames
     if (metricNames.length && restKeys.length === 0) {
       return cachedData.data;
     }
     await this.deviceService.validateDeviceOwnership(deviceId, currentUser);
-    const rawData: DeviceLatestMetric[] =
-      await this.deviceLatestMetricRepository.find({
-        where: {
-          deviceId: deviceId,
-          ...(restKeys.length && { metricName: In(restKeys) }),
-        },
-      });
+    const rawData: DeviceLatestMetric[] = await this.deviceLatestMetricRepository.find({
+      where: {
+        deviceId: deviceId,
+        ...(restKeys.length && { metricName: In(restKeys) }),
+      },
+    });
     await this.deviceLatestMetricCacheService.saveMultiEntity(rawData);
     const res = rawData.reduce((acc, item) => {
       const key = item.metricName;
@@ -130,6 +93,7 @@ export class TelemetryService {
     queryData: GetTelemetryHistoryDto,
     deviceId: string,
   ): Promise<TelemetryHistoryData> {
+    const orderType = queryData.orderBy || OrderByEnum.ASC;
     // TODO implement cached data (cached and fix data in batch insert delay)
     if (queryData.startTs >= queryData.endTs) {
       throw new ForbiddenException('endTs must greater than startTs');
@@ -156,42 +120,51 @@ export class TelemetryService {
       where: {
         deviceId: deviceId,
         metricName: In(metricNames),
-        timestamp: Between(
-          new Date(queryData.startTs),
-          new Date(queryData.endTs),
-        ),
+        timestamp: Between(new Date(queryData.startTs), new Date(queryData.endTs)),
       },
       take: queryData.limit || 500,
       order: {
-        timestamp: queryData.orderBy || OrderByEnum.ASC,
+        timestamp: orderType,
       },
     });
-    return rawData.reduce(
-      (acc, item) => {
-        const key = item.metricName;
-        if (key in dataDeletedAt && dataDeletedAt[key] > item.timestamp) {
-          // if deleted then bypass
-          return acc;
-        }
-        const val = processTelemetryRawData(item);
-        if (!acc[key]) {
-          acc[key] = [];
-        }
-        acc[key].push({
-          timestamp: item.timestamp,
-          value: val,
-        });
-        return acc;
-      },
-      {} as Record<string, { timestamp: Date; value: any }[]>,
+    const notSavedData = await this.telemetryBatchService.getDataInQueue(
+      deviceId,
+      metricNames,
+      queryData.startTs,
+      queryData.endTs,
+      orderType,
     );
+    const dbData = rawData.reduce((acc, item) => {
+      const key = item.metricName;
+      if (key in dataDeletedAt && dataDeletedAt[key] > item.timestamp) {
+        // if deleted then bypass
+        return acc;
+      }
+      const val = processTelemetryRawData(item);
+      if (!acc[key]) {
+        acc[key] = [];
+      }
+      acc[key].push({
+        timestamp: item.timestamp,
+        value: val,
+      });
+      return acc;
+    }, {} as TelemetryHistoryData);
+    if (!notSavedData) return dbData;
+    for (const [key, val] of Object.entries(notSavedData)) {
+      if (key in dbData) {
+        if (orderType === OrderByEnum.ASC) {
+          notSavedData[key] = [...val, ...dbData[key]];
+        } else {
+          notSavedData[key] = [...dbData[key], ...val];
+        }
+        delete dbData[key];
+      }
+    }
+    return { ...dbData, ...notSavedData };
   }
 
-  async deleteTelemetryData(
-    currentUser: CurrentUserDto,
-    deviceId: string,
-    metricName: string[],
-  ): Promise<boolean> {
+  async deleteTelemetryData(currentUser: CurrentUserDto, deviceId: string, metricName: string[]): Promise<boolean> {
     await this.deviceService.validateDeviceOwnership(deviceId, currentUser);
     const now = new Date();
     const res = await this.deviceLatestMetricRepository.update(
@@ -205,11 +178,7 @@ export class TelemetryService {
       },
     );
     if (res.affected !== 0) {
-      await this.ruleService.checkDeleteThreshold(
-        deviceId,
-        TelemetryScopeEnum.TELEMETRY,
-        metricName,
-      );
+      await this.ruleService.checkDeleteThreshold(deviceId, TelemetryScopeEnum.TELEMETRY, metricName);
       return true;
     }
     return false;
@@ -235,11 +204,7 @@ export class TelemetryService {
     return compareTelemetryData(checkingData, value, operator);
   }
 
-  async saveSingleData(
-    deviceId: string,
-    key: string,
-    value: MetricDataType,
-  ): Promise<void> {
+  async saveSingleData(deviceId: string, key: string, value: MetricDataType): Promise<void> {
     const record = this.deviceLatestMetricRepository.create({
       deviceId: deviceId,
       metricName: key,
@@ -281,9 +246,7 @@ export class TelemetryService {
       .execute();
 
     if (result.affected) {
-      this.logger.log(
-        `Purged ${result.affected} soft-deleted metrics from device_latest_metrics.`,
-      );
+      this.logger.log(`Purged ${result.affected} soft-deleted metrics from device_latest_metrics.`);
     }
   }
 }

@@ -1,33 +1,35 @@
 import { getRedisConfig } from '@/shared/configs/redis.config';
-import {
-  Injectable,
-  InternalServerErrorException,
-  OnModuleDestroy,
-  OnModuleInit,
-} from '@nestjs/common';
+import { Injectable, InternalServerErrorException, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import Redis from 'ioredis';
+import Redis, { ChainableCommander } from 'ioredis';
 
 @Injectable()
 export class RedisService implements OnModuleInit, OnModuleDestroy {
+  private logger = new Logger(RedisService.name);
   private client!: Redis;
 
   constructor(private readonly configService: ConfigService) {}
 
-  onModuleInit() {
+  async onModuleInit() {
     this.client = new Redis(getRedisConfig(this.configService));
+    try {
+      // FLUSHDB: delete all key of current database
+      // FLUSHALL: delete all key in all database of Redis server
+      await this.client.flushall();
+      this.logger.log('flushed Redis successfully');
+    } catch (error) {
+      this.logger.error('flush Redis ERROR:', error);
+    }
   }
 
   async onModuleDestroy(): Promise<void> {
     await this.client.quit();
   }
 
-  private transfromData(data: unknown): string | number {
+  transfromData(data: unknown): string | number {
     if (typeof data === 'string' || typeof data === 'number') return data;
     if (typeof data === 'object' && data !== null) return JSON.stringify(data);
-    throw new InternalServerErrorException(
-      `invalid input data type: ${typeof data}`,
-    );
+    throw new InternalServerErrorException(`invalid input data type: ${typeof data}`);
   }
 
   async set(key: string, value: unknown, seconds?: number): Promise<void> {
@@ -38,10 +40,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     await this.client.set(key, payload);
   }
 
-  async msetObj(
-    data: Record<string, unknown>,
-    seconds?: number,
-  ): Promise<void> {
+  async msetObj(data: Record<string, unknown>, seconds?: number): Promise<void> {
     const pipeline = this.client.pipeline();
     if (seconds) {
       for (const [key, val] of Object.entries(data)) {
@@ -82,6 +81,14 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     return await this.client.rpush(key, payload);
   }
 
+  getPipeline(): ChainableCommander<'resp2'> {
+    return this.client.pipeline();
+  }
+
+  async getLen(key: string): Promise<number> {
+    return this.client.llen(key);
+  }
+
   /**
    * Retrieves a range of elements from a Redis list and optionally trims the list.
    *
@@ -90,11 +97,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
    * @param pop - If true, removes the retrieved elements from the list (default: true)
    * @returns A promise that resolves to an array of string values representing the list elements
    */
-  async lget(
-    key: string,
-    size: number = 500,
-    pop: boolean = true,
-  ): Promise<string[]> {
+  async lget(key: string, size: number = 500, pop: boolean = true): Promise<string[]> {
     const pipeline = this.client.pipeline();
     pipeline.lrange(key, 0, size - 1);
     if (pop) {

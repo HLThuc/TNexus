@@ -1,16 +1,11 @@
 import { RedisService } from '@/redis/redis.service';
-import {
-  Injectable,
-  InternalServerErrorException,
-  Logger,
-  OnModuleDestroy,
-  OnModuleInit,
-} from '@nestjs/common';
+import { OrderByEnum } from '@/shared/data/common.enum';
+import { Injectable, InternalServerErrorException, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm/browser';
-import { TelemetryQueueData } from './constants/telemetry.data';
+import { TelemetryBodyData, TelemetryQueueData } from './constants/telemetry.data';
+import { TelemetryHistoryData } from './dto/telemetry.dto';
 import { DeviceLatestMetric } from './entities/device-latest-metric.entity';
 import { Telemetry } from './entities/telemetry.entity';
 
@@ -20,52 +15,37 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
   private logger = new Logger(TelemetryBatchService.name);
   private timer?: NodeJS.Timeout;
   private maxBatchSize: number = 500;
+  private flushIntervalSecond: number = 5;
+  private isFlushing: boolean = false;
   constructor(
     private readonly configService: ConfigService,
     private readonly redisService: RedisService,
     @InjectDataSource()
     private readonly dataSource: DataSource,
-    @InjectRepository(Telemetry)
-    private readonly telemetryRepository: Repository<Telemetry>,
-    @InjectRepository(DeviceLatestMetric)
-    private readonly deviceLatestMetricRepository: Repository<DeviceLatestMetric>,
   ) {}
 
   onModuleInit() {
-    this.maxBatchSize = this.configService.get<number>(
-      'TELEMETRY_BATCH_SIZE',
-      500,
-    );
-    const intervalSec = this.configService.get<number>(
-      'TELEMETRY_FLUSH_INTERVAL_SEC',
-      5,
-    );
+    this.maxBatchSize = this.configService.get<number>('TELEMETRY_BATCH_SIZE', 500);
+    this.flushIntervalSecond = this.configService.get<number>('TELEMETRY_FLUSH_INTERVAL_SEC', 5);
 
     this.timer = setInterval(() => {
       this.flushTelemetryBatch().catch((err) => {
         this.logger.error('Error occurred during telemetry batch flush', err);
       });
-    }, intervalSec * 1000);
+    }, this.flushIntervalSecond * 1000);
   }
 
   onModuleDestroy() {
     if (this.timer) clearInterval(this.timer);
   }
 
-  private async saveProcessedBatchData(
-    records: Partial<Telemetry>[],
-  ): Promise<void> {
+  private async saveProcessedBatchData(records: Partial<Telemetry>[]): Promise<void> {
     if (!records.length) return;
     const latestRecordsOnly = Object.values(
       records.reduce(
         (acc, item) => {
           const key = `${item.deviceId}_${item.metricName}`;
-          if (
-            !(key in acc) ||
-            (key in acc &&
-              acc[key]?.timestamp &&
-              acc[key].timestamp < item.timestamp!)
-          ) {
+          if (!(key in acc) || (key in acc && acc[key]?.timestamp && acc[key].timestamp < item.timestamp!)) {
             acc[key] = item; // Override to get latest data
           }
           return acc;
@@ -83,15 +63,7 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
         .into(DeviceLatestMetric)
         .values(latestRecordsOnly)
         .orUpdate(
-          [
-            'timestamp',
-            'val_int',
-            'val_double',
-            'val_string',
-            'val_boolean',
-            'val_json',
-            'deleted_at',
-          ],
+          ['timestamp', 'val_int', 'val_double', 'val_string', 'val_boolean', 'val_json', 'deleted_at'],
           ['device_id', 'metric_name'],
           {
             overwriteCondition: {
@@ -110,45 +82,21 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-  async getData(
-    deviceId: string,
-    startTs: Date,
-    endTs: Date,
-    limit: number,
-  ): Promise<void> {}
-
-  /**
-   * @description save telemetry data to redis queue
-   * @param data record of saving data
-   * @returns number
-   */
-  async saveData(data: TelemetryQueueData): Promise<void> {
-    const len = await this.redisService.rpush(this.TELEMETRY_REDIS_KEY, data);
-    if (!len) {
-      throw new InternalServerErrorException(
-        'System busy, failed to buffer data',
-      );
-    } else if (len >= this.maxBatchSize) {
-      // not using await to improve response time
-      this.flushTelemetryBatch().catch((err) => {
-        this.logger.error('Background batch flush failed', err);
-      });
+  private getEntityFromPipelineRes(results: [error: Error | null, result: unknown][] | null): Partial<Telemetry>[] {
+    if (!results || results.length === 0) {
+      throw new InternalServerErrorException('flush telemetry failed at step get data from pipeline');
     }
-  }
-
-  async flushTelemetryBatch(): Promise<void> {
-    const rawData = await this.redisService.lget(this.TELEMETRY_REDIS_KEY);
-    if (rawData.length === 0) return;
     const records: Partial<Telemetry>[] = [];
     try {
-      rawData.forEach((data) => {
-        const parsedData = JSON.parse(data) as TelemetryQueueData;
-        for (const [key, value] of Object.entries(parsedData.data)) {
-          if (value === null || value === undefined) continue;
+      results.forEach((res) => {
+        const [err, data] = res;
+        if (err === null || data !== null) {
+          const parsedData = JSON.parse(data as string) as TelemetryQueueData;
+          const { deviceId, metricName, timestamp, value } = parsedData;
           const record: Partial<Telemetry> = {
-            timestamp: parsedData.timestamp,
-            deviceId: parsedData.deviceId,
-            metricName: key,
+            timestamp,
+            deviceId,
+            metricName,
           };
           const valueType = typeof value;
           if (valueType === 'number') {
@@ -165,16 +113,141 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
             record.valJson = value as Record<string, any>;
           }
           records.push(record);
+        } else {
+          this.logger.error(`get telemetry from redis failed with error1:${err}`);
         }
       });
-      if (records.length > 0) {
-        await this.saveProcessedBatchData(records);
-        this.logger.log(
-          ` Successfully processed batch of ${records.length} telemetry.`,
-        );
+      return records;
+    } catch (error) {
+      this.logger.error('Error processing telemetry batch from Redis', error);
+      return [];
+    }
+  }
+
+  async getDataInQueue(
+    deviceId: string,
+    keys: string[],
+    startTs: number,
+    endTs: number,
+    orderBy: OrderByEnum,
+  ): Promise<TelemetryHistoryData> {
+    const redisTlKeys = await this.redisService.lget(this.TELEMETRY_REDIS_KEY, this.maxBatchSize, false);
+    const validKeys: string[] = [];
+    const existKeyObj: Record<string, boolean> = {};
+    keys.forEach((k) => (existKeyObj[k] = true));
+    redisTlKeys.forEach((redisKey) => {
+      const [_header, dvId, key, tsStr] = redisKey.split(':');
+      const ts = Number(tsStr);
+      if (dvId === deviceId && startTs < ts && ts < endTs) {
+        if (keys.length) {
+          if (key in existKeyObj) {
+            validKeys.push(redisKey);
+          }
+        } else {
+          validKeys.push(redisKey);
+        }
       }
+    });
+    const redisPipeline = this.redisService.getPipeline();
+    validKeys.forEach((key) => {
+      redisPipeline.get(key);
+    });
+    const results = await redisPipeline.exec();
+    if (!results || results.length === 0) {
+      return {};
+    }
+    const records: TelemetryHistoryData = {};
+    try {
+      results.forEach((res) => {
+        const [err, data] = res;
+        if (err === null || data !== null) {
+          const parsedData = JSON.parse(data as string) as TelemetryQueueData;
+          if (!records[parsedData.metricName]) {
+            records[parsedData.metricName] = [];
+          }
+          records[parsedData.metricName].push({
+            timestamp: parsedData.timestamp,
+            value: parsedData.value,
+          });
+        } else {
+          this.logger.error(`get telemetry from redis failed with error2:${err}`);
+        }
+      });
+      for (const [_key, val] of Object.entries(records)) {
+        if (orderBy === OrderByEnum.ASC) {
+          val.sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
+        } else {
+          val.sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime());
+        }
+      }
+      return records;
     } catch (error) {
       this.logger.error('Error processing telemetry batch from Redis', error);
     }
+    return {};
+  }
+
+  /**
+   * @description save telemetry data to redis queue
+   * @param data record of saving data
+   * @returns number
+   */
+  async saveData(deviceId: string, data: TelemetryBodyData): Promise<void> {
+    const now = new Date();
+    const redisPipeline = this.redisService.getPipeline();
+    const redisTimeout = this.flushIntervalSecond * 1.5 * 1000;
+    for (const [key, val] of Object.entries(data)) {
+      const itemData: TelemetryQueueData = {
+        deviceId: deviceId,
+        timestamp: now,
+        metricName: key,
+        value: val,
+      };
+      const itemDataStr = this.redisService.transfromData(itemData);
+      const redisKey = `tlqueue:${deviceId}:${key}:${now.getTime()}`;
+      redisPipeline.set(redisKey, itemDataStr, 'EX', redisTimeout);
+      redisPipeline.rpush(this.TELEMETRY_REDIS_KEY, redisKey);
+    }
+    const res = await redisPipeline.exec();
+    let len = 0;
+    if (!res || res.length === 0) {
+      len = 0;
+    } else {
+      const [err, length] = res[res.length - 1];
+      if (err) {
+        throw err;
+      }
+      len = length as number;
+    }
+    if (!len) {
+      throw new InternalServerErrorException('System busy, failed to buffer data');
+    } else if (len >= this.maxBatchSize) {
+      // not using await to improve response time
+      this.flushTelemetryBatch().catch((err) => {
+        this.logger.error('Background batch flush failed', err);
+      });
+    }
+  }
+
+  async flushTelemetryBatch(): Promise<void> {
+    // set isFlushing to prevent race condition redis resource
+    if (this.isFlushing) return;
+    this.isFlushing = true;
+    const tlKeys = await this.redisService.lget(this.TELEMETRY_REDIS_KEY, this.maxBatchSize);
+    if (tlKeys.length === 0) {
+      this.isFlushing = false;
+      return;
+    }
+    const redisPipeline = this.redisService.getPipeline();
+    tlKeys.forEach((tlKey) => {
+      redisPipeline.getdel(tlKey);
+    });
+    const results = await redisPipeline.exec();
+    const records = this.getEntityFromPipelineRes(results);
+    if (records.length > 0) {
+      await this.saveProcessedBatchData(records);
+      this.logger.log(` Successfully processed batch of ${records.length} telemetry.`);
+    }
+    this.isFlushing = false;
   }
 }

@@ -35,7 +35,10 @@ export class DeviceLatestMetric {
   valJson!: Record<string, any> | null;
 
   @DeleteDateColumn({ name: 'deleted_at', type: 'timestamptz' })
-  deletedAt!: Date;
+  deletedAt!: Date | null;
+
+  @Column({ name: 'last_deleted_at', type: 'timestamptz', nullable: true })
+  lastDeletedAt!: Date | null;
 
   @ManyToOne(() => Device, (device) => device.device_latest_metrics, {
     onDelete: 'CASCADE',

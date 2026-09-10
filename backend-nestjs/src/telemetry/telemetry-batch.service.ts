@@ -7,7 +7,6 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { DataSource } from 'typeorm/browser';
@@ -20,7 +19,7 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
   private readonly TELEMETRY_REDIS_KEY = 'telemetry:queue';
   private logger = new Logger(TelemetryBatchService.name);
   private timer?: NodeJS.Timeout;
-  private telemetryBatchSize: number = 500;
+  private maxBatchSize: number = 500;
   constructor(
     private readonly configService: ConfigService,
     private readonly redisService: RedisService,
@@ -33,7 +32,7 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit() {
-    this.telemetryBatchSize = this.configService.get<number>(
+    this.maxBatchSize = this.configService.get<number>(
       'TELEMETRY_BATCH_SIZE',
       500,
     );
@@ -111,6 +110,13 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
+  async getData(
+    deviceId: string,
+    startTs: Date,
+    endTs: Date,
+    limit: number,
+  ): Promise<void> {}
+
   /**
    * @description save telemetry data to redis queue
    * @param data record of saving data
@@ -122,7 +128,7 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
       throw new InternalServerErrorException(
         'System busy, failed to buffer data',
       );
-    } else if (len >= this.telemetryBatchSize) {
+    } else if (len >= this.maxBatchSize) {
       // not using await to improve response time
       this.flushTelemetryBatch().catch((err) => {
         this.logger.error('Background batch flush failed', err);
@@ -169,31 +175,6 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
       }
     } catch (error) {
       this.logger.error('Error processing telemetry batch from Redis', error);
-    }
-  }
-
-  /**
-   * delete deleted data in device_latest_metric tables every day at 3 am
-   */
-  @Cron(CronExpression.EVERY_DAY_AT_3AM)
-  async handlePurgeDeletedLatestMetrics(): Promise<void> {
-    const PURGE_THRESHOLD_DAYS = 7; // Soft-deleted 7 days ago.
-    const thresholdDate = new Date();
-    thresholdDate.setDate(thresholdDate.getDate() - PURGE_THRESHOLD_DAYS);
-
-    // Hard delete from DB
-    const result = await this.deviceLatestMetricRepository
-      .createQueryBuilder()
-      .delete()
-      .from(DeviceLatestMetric)
-      .where('deleted_at IS NOT NULL')
-      .andWhere('deleted_at <= :thresholdDate', { thresholdDate })
-      .execute();
-
-    if (result.affected) {
-      this.logger.log(
-        `Purged ${result.affected} soft-deleted metrics from device_latest_metrics.`,
-      );
     }
   }
 }

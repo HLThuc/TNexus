@@ -16,6 +16,7 @@ import {
   Injectable,
   Logger,
 } from '@nestjs/common';
+import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Between, In, Repository } from 'typeorm';
 import {
@@ -134,22 +135,27 @@ export class TelemetryService {
       throw new ForbiddenException('endTs must greater than startTs');
     }
     await this.deviceService.validateDeviceOwnership(deviceId, currentUser);
-    let metricNames = queryData.key || [];
+    let metricNames = queryData.metricName || [];
+    // filter to remove deleted metric name in this device
+    const query = this.deviceLatestMetricRepository
+      .createQueryBuilder()
+      .where('device_id = :deviceId', { deviceId: deviceId })
+      .andWhere('deleted_at IS NULL');
     if (metricNames.length) {
-      // filter to remove deleted metric name in this device
-      const res = await this.deviceLatestMetricRepository
-        .createQueryBuilder()
-        .select('metric_name')
-        .where('device_id = :deviceId', { deviceId: deviceId })
-        .andWhere('metric_name IN (:...metricNames)', { metricNames })
-        .andWhere('deleted_at IS NULL')
-        .getMany();
-      metricNames = res.map((item) => item.metricName);
+      query.andWhere('metric_name IN (:...metricNames)', { metricNames });
     }
+    const res = await query.getMany();
+    const dataDeletedAt: Record<string, Date> = {};
+    metricNames = res.map((item) => {
+      if (item.lastDeletedAt) {
+        dataDeletedAt[item.metricName] = item.lastDeletedAt;
+      }
+      return item.metricName;
+    });
     const rawData = await this.telemetryRepository.find({
       where: {
         deviceId: deviceId,
-        ...(metricNames.length && { metricName: In(metricNames) }),
+        metricName: In(metricNames),
         timestamp: Between(
           new Date(queryData.startTs),
           new Date(queryData.endTs),
@@ -163,10 +169,14 @@ export class TelemetryService {
     return rawData.reduce(
       (acc, item) => {
         const key = item.metricName;
+        if (key in dataDeletedAt && dataDeletedAt[key] > item.timestamp) {
+          // if deleted then bypass
+          return acc;
+        }
+        const val = processTelemetryRawData(item);
         if (!acc[key]) {
           acc[key] = [];
         }
-        const val = processTelemetryRawData(item);
         acc[key].push({
           timestamp: item.timestamp,
           value: val,
@@ -183,10 +193,17 @@ export class TelemetryService {
     metricName: string[],
   ): Promise<boolean> {
     await this.deviceService.validateDeviceOwnership(deviceId, currentUser);
-    const res = await this.deviceLatestMetricRepository.delete({
-      deviceId: deviceId,
-      metricName: In(metricName),
-    });
+    const now = new Date();
+    const res = await this.deviceLatestMetricRepository.update(
+      {
+        deviceId: deviceId,
+        metricName: In(metricName),
+      },
+      {
+        deletedAt: now,
+        lastDeletedAt: now,
+      },
+    );
     if (res.affected !== 0) {
       await this.ruleService.checkDeleteThreshold(
         deviceId,
@@ -243,5 +260,30 @@ export class TelemetryService {
       record.valJson = value as Record<string, unknown>;
     }
     await this.deviceLatestMetricRepository.save(record);
+  }
+
+  /**
+   * delete deleted data in device_latest_metric tables every day at 3 am
+   */
+  @Cron(CronExpression.EVERY_DAY_AT_3AM)
+  async handlePurgeDeletedLatestMetrics(): Promise<void> {
+    const PURGE_THRESHOLD_DAYS = 30; // Soft-deleted 30 days ago.
+    const thresholdDate = new Date();
+    thresholdDate.setDate(thresholdDate.getDate() - PURGE_THRESHOLD_DAYS);
+
+    // Hard delete from DB
+    const result = await this.deviceLatestMetricRepository
+      .createQueryBuilder()
+      .delete()
+      .from(DeviceLatestMetric)
+      .where('deleted_at IS NOT NULL')
+      .andWhere('deleted_at < :thresholdDate', { thresholdDate })
+      .execute();
+
+    if (result.affected) {
+      this.logger.log(
+        `Purged ${result.affected} soft-deleted metrics from device_latest_metrics.`,
+      );
+    }
   }
 }

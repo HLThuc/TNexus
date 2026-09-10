@@ -97,7 +97,7 @@ export class AttributeService {
     deviceId: string,
   ): Promise<AttributeData> {
     await this.deviceService.validateDeviceOwnership(deviceId, currentUser);
-    const keys = query.key || [];
+    const keys = query.metricName || [];
     const result = await this.attributeRepository.find({
       where: {
         deviceId: deviceId,
@@ -122,7 +122,7 @@ export class AttributeService {
     deviceId: string,
   ): Promise<boolean> {
     await this.deviceService.validateDeviceOwnership(deviceId, currentUser);
-    const keys = query.key || [];
+    const keys = query.metricName || [];
     const res = await this.attributeRepository.delete({
       deviceId: deviceId,
       scope: query.scope,

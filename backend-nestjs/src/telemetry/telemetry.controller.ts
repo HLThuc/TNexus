@@ -64,11 +64,11 @@ export class TelemetryController {
     description: 'Device Id (e.g. 1, 2...).',
   })
   @ApiQuery({
-    name: 'key',
+    name: 'metricName',
     required: false,
     type: [String],
     description:
-      "Telemetry Key(s) (e.g., 'temperature', or multiple values like 'temp,humidity'). Supports comma-separated keys in a single query parameter.",
+      "Telemetry metricName(s) (e.g., 'temperature', or multiple values like 'temp,humidity'). Supports comma-separated metricNames in a single query parameter.",
     example: ['temperature', 'humidity'],
   })
   @ApiQuery({
@@ -128,11 +128,11 @@ export class TelemetryController {
     description: 'Device Id (e.g. 1, 2...).',
   })
   @ApiQuery({
-    name: 'key',
+    name: 'metricName',
     required: false,
     type: [String],
     description:
-      "Telemetry Key(s) (e.g., 'temperature', or multiple values like 'temp,humidity'). Supports comma-separated keys in a single query parameter.",
+      "Telemetry metricName(s) (e.g., 'temperature', or multiple values like 'temp,humidity'). Supports comma-separated metricNames in a single query parameter.",
     example: ['temperature', 'humidity'],
   })
   async getlatestData(
@@ -143,7 +143,7 @@ export class TelemetryController {
     const res = await this.telemetryService.getLatestTelemetryData(
       currentUser,
       deviceId,
-      query.key || [],
+      query.metricName || [],
     );
     return {
       success: true,
@@ -164,11 +164,11 @@ export class TelemetryController {
     description: 'Device Id (e.g. 1, 2...).',
   })
   @ApiQuery({
-    name: 'key',
+    name: 'metricName',
     required: true,
     type: [String],
     description:
-      "Telemetry Key(s) to delete (e.g., 'temperature', or multiple values like 'temp,humidity'). Supports comma-separated keys in a single query parameter.",
+      "Telemetry metricName(s) to delete (e.g., 'temperature', or multiple values like 'temp,humidity'). Supports comma-separated metricNames in a single query parameter.",
     example: ['temperature'],
   })
   async deleteTelemetryData(
@@ -179,7 +179,7 @@ export class TelemetryController {
     const res = await this.telemetryService.deleteTelemetryData(
       currentUser,
       deviceId,
-      query.key,
+      query.metricName,
     );
     return { success: res };
   }

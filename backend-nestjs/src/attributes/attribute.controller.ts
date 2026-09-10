@@ -70,12 +70,12 @@ export class AttributeController {
     description: 'Attribute scope.',
   })
   @ApiQuery({
-    name: 'key',
+    name: 'metricName',
     required: false,
     type: [String],
     description:
-      "Attribute Key(s) (e.g., 'status', or multiple values like 'status,name'). \
-        Supports comma-separated keys in a single query parameter.",
+      "Attribute metricName(s) (e.g., 'status', or multiple values like 'status,name'). \
+        Supports comma-separated metricNames in a single query parameter.",
     example: ['status', 'name'],
   })
   async getAttribute(
@@ -115,12 +115,12 @@ export class AttributeController {
     description: 'Attribute scope.',
   })
   @ApiQuery({
-    name: 'key',
+    name: 'metricName',
     required: false,
     type: [String],
     description:
-      "Attribute Key(s) (e.g., 'status', or multiple values like 'status,name'). \
-        Supports comma-separated keys in a single query parameter.",
+      "Attribute metricName(s) (e.g., 'status', or multiple values like 'status,name'). \
+        Supports comma-separated metricNames in a single query parameter.",
     example: ['status', 'name'],
   })
   async deleteAttribute(

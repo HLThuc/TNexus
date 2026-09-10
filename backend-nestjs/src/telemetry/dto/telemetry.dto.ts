@@ -61,7 +61,7 @@ export class GetTelemetryDto {
 
     return value;
   })
-  key?: string[];
+  metricName?: string[];
 }
 
 export class GetTelemetryHistoryDto extends GetTelemetryDto {
@@ -90,7 +90,7 @@ export class GetTelemetryHistoryDto extends GetTelemetryDto {
 
 export class DeleteTelemetryDto extends GetTelemetryDto {
   @IsNotEmpty()
-  declare key: string[];
+  declare metricName: string[];
 }
 
 export type TelemetryHistorySingleData = {

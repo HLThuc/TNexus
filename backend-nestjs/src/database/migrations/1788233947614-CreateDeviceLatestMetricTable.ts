@@ -13,6 +13,7 @@ export class CreateDeviceLatestMetricTable1788233947614 implements MigrationInte
                 "val_boolean" boolean,
                 "val_json" jsonb,
                 "deleted_at" TIMESTAMP WITH TIME ZONE,
+                "last_deleted_at" TIMESTAMP WITH TIME ZONE,
                 CONSTRAINT "PK_dv_latest_metric_dv_mn" PRIMARY KEY ("device_id", "metric_name")
             )
         `);

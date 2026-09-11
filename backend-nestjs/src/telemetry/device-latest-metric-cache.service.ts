@@ -8,14 +8,14 @@ import { DeviceLatestMetric } from './entities/device-latest-metric.entity';
 @Injectable()
 export class DeviceLatestMetricCacheService implements OnModuleInit {
   private logger = new Logger(DeviceLatestMetricCacheService.name);
-  private TelemetryCacheTimeout: number = 300_000;
+  private DvLatestMetricCacheTimeout: number = 300_000;
   constructor(
     private readonly redisService: RedisService,
     private readonly configService: ConfigService,
   ) {}
 
   onModuleInit() {
-    this.TelemetryCacheTimeout = this.configService.get<number>('TELEMETRY_FLUSH_INTERVAL_SEC', 5) * 20;
+    this.DvLatestMetricCacheTimeout = this.configService.get<number>('DV_LATEST_METRIC_CACHE_TIMEOUT', 300);
   }
 
   /**
@@ -27,10 +27,10 @@ export class DeviceLatestMetricCacheService implements OnModuleInit {
   async saveMulti(deviceId: string, data: TelemetryCachedSinglelData[]): Promise<void> {
     const cacheData: TelemetryCachedData = {};
     data.forEach((item) => {
-      const redisKey = `tlcached-${deviceId}-${item.key}`;
+      const redisKey = `tlcached-${deviceId}-${item.metricName}`;
       cacheData[redisKey] = item;
     });
-    await this.redisService.msetObj(cacheData, this.TelemetryCacheTimeout);
+    await this.redisService.msetObj(cacheData, this.DvLatestMetricCacheTimeout);
   }
 
   async saveMultiEntity(data: DeviceLatestMetric[]): Promise<void> {
@@ -39,19 +39,19 @@ export class DeviceLatestMetricCacheService implements OnModuleInit {
       const itemData: TelemetryCachedSinglelData = {
         timestamp: item.timestamp,
         value: processTelemetryRawData(item),
-        key: item.metricName,
+        metricName: item.metricName,
       };
       const key = `tlcached-${item.deviceId}-${item.metricName}`;
       cacheData[key] = itemData;
     }
-    await this.redisService.msetObj(cacheData, this.TelemetryCacheTimeout);
+    await this.redisService.msetObj(cacheData, this.DvLatestMetricCacheTimeout);
   }
 
-  async getMulti(deviceId: string, keys: string[]): Promise<{ data: TelemetryHistoryData; restKeys: string[] }> {
+  async getMulti(deviceId: string, metricNames: string[]): Promise<{ data: TelemetryHistoryData; rest: string[] }> {
     const finalData: TelemetryHistoryData = {};
     const redisPipeline = this.redisService.getPipeline();
-    for (const key of keys) {
-      const redisKey = `tlcached-${deviceId}-${key}`;
+    for (const metricName of metricNames) {
+      const redisKey = `tlcached-${deviceId}-${metricName}`;
       redisPipeline.get(redisKey);
     }
     const results = await redisPipeline.exec();
@@ -60,7 +60,7 @@ export class DeviceLatestMetricCacheService implements OnModuleInit {
         const [err, dataStr] = res;
         if (err === null && dataStr !== null) {
           const data = JSON.parse(dataStr as string) as TelemetryCachedSinglelData;
-          finalData[data.key] = [
+          finalData[data.metricName] = [
             {
               timestamp: data.timestamp,
               value: data.value,
@@ -69,7 +69,20 @@ export class DeviceLatestMetricCacheService implements OnModuleInit {
         }
       });
     }
-    const restKeys = keys.filter((key) => finalData[key]);
-    return { data: finalData, restKeys: restKeys };
+    const restKeys = metricNames.filter((key) => finalData[key]);
+    return { data: finalData, rest: restKeys };
+  }
+
+  async deleteMulti(deviceId: string, keys: string[]): Promise<void> {
+    const redisPipeline = this.redisService.getPipeline();
+    for (const key of keys) {
+      const redisKey = `tlcached-${deviceId}-${key}`;
+      redisPipeline.del(redisKey);
+    }
+    const results = await redisPipeline.exec();
+    if (!results || results.length === 0) return;
+    results.forEach((res) => {
+      if (res[0]) this.logger.error(`delete device latest metric cache failed: ${res[0]}`);
+    });
   }
 }

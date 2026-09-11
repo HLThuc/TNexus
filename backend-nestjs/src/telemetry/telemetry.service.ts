@@ -40,6 +40,13 @@ export class TelemetryService {
     if (typeof payload.data !== 'object') {
       throw new HttpException('data input must be object type', HttpStatus.FORBIDDEN);
     }
+    const canSave = await this.telemetryBatchService.checkQueueNumber(Object.keys(payload.data).length);
+    if (!canSave) {
+      throw new HttpException(
+        'System is currently experiencing high load. Please retry later.',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
     const now = new Date();
     const cacheData: TelemetryCachedSinglelData[] = [];
     await this.telemetryBatchService.saveData(deviceId, data);
@@ -48,7 +55,7 @@ export class TelemetryService {
       cacheData.push({
         timestamp: now,
         value: value,
-        key: key,
+        metricName: key,
       });
     }
     await this.deviceLatestMetricCacheService.saveMulti(currentUser.id, cacheData);
@@ -60,16 +67,16 @@ export class TelemetryService {
     metricNames: string[],
   ): Promise<TelemetryHistoryData> {
     const cachedData = await this.deviceLatestMetricCacheService.getMulti(deviceId, metricNames);
-    const restKeys = cachedData.restKeys;
+    const restMeticNames = cachedData.rest;
     // return cached data if cached full metricNames
-    if (metricNames.length && restKeys.length === 0) {
+    if (metricNames.length && restMeticNames.length === 0) {
       return cachedData.data;
     }
     await this.deviceService.validateDeviceOwnership(deviceId, currentUser);
     const rawData: DeviceLatestMetric[] = await this.deviceLatestMetricRepository.find({
       where: {
         deviceId: deviceId,
-        ...(restKeys.length && { metricName: In(restKeys) }),
+        ...(restMeticNames.length && { metricName: In(restMeticNames) }),
       },
     });
     await this.deviceLatestMetricCacheService.saveMultiEntity(rawData);
@@ -94,21 +101,20 @@ export class TelemetryService {
     deviceId: string,
   ): Promise<TelemetryHistoryData> {
     const orderType = queryData.orderBy || OrderByEnum.ASC;
-    // TODO implement cached data (cached and fix data in batch insert delay)
     if (queryData.startTs >= queryData.endTs) {
       throw new ForbiddenException('endTs must greater than startTs');
     }
     await this.deviceService.validateDeviceOwnership(deviceId, currentUser);
     let metricNames = queryData.metricName || [];
-    // filter to remove deleted metric name in this device
+    // filter to remove the hard deleted metricName in this device, only get data since lastDeletedAt time
     const query = this.deviceLatestMetricRepository
       .createQueryBuilder()
-      .where('device_id = :deviceId', { deviceId: deviceId })
-      .andWhere('deleted_at IS NULL');
+      .where('device_id = :deviceId', { deviceId: deviceId });
     if (metricNames.length) {
       query.andWhere('metric_name IN (:...metricNames)', { metricNames });
     }
     const res = await query.getMany();
+    // object {[deviceId]: lastDeletedAt} used to remove the data older than lastDeletedAt time
     const dataDeletedAt: Record<string, Date> = {};
     metricNames = res.map((item) => {
       if (item.lastDeletedAt) {
@@ -127,6 +133,7 @@ export class TelemetryService {
         timestamp: orderType,
       },
     });
+    // data in redis queue batch, has not yet flush to DB
     const notSavedData = await this.telemetryBatchService.getDataInQueue(
       deviceId,
       metricNames,
@@ -136,8 +143,8 @@ export class TelemetryService {
     );
     const dbData = rawData.reduce((acc, item) => {
       const key = item.metricName;
+      //remove the data older than lastDeletedAt time
       if (key in dataDeletedAt && dataDeletedAt[key] > item.timestamp) {
-        // if deleted then bypass
         return acc;
       }
       const val = processTelemetryRawData(item);
@@ -154,6 +161,7 @@ export class TelemetryService {
     for (const [key, val] of Object.entries(notSavedData)) {
       if (key in dbData) {
         if (orderType === OrderByEnum.ASC) {
+          // if OrderBy ASC, data in redis queue will be first because this data is newest
           notSavedData[key] = [...val, ...dbData[key]];
         } else {
           notSavedData[key] = [...dbData[key], ...val];
@@ -164,13 +172,13 @@ export class TelemetryService {
     return { ...dbData, ...notSavedData };
   }
 
-  async deleteTelemetryData(currentUser: CurrentUserDto, deviceId: string, metricName: string[]): Promise<boolean> {
+  async deleteTelemetryData(currentUser: CurrentUserDto, deviceId: string, metricNames: string[]): Promise<boolean> {
     await this.deviceService.validateDeviceOwnership(deviceId, currentUser);
     const now = new Date();
     const res = await this.deviceLatestMetricRepository.update(
       {
         deviceId: deviceId,
-        metricName: In(metricName),
+        metricName: In(metricNames),
       },
       {
         deletedAt: now,
@@ -178,7 +186,8 @@ export class TelemetryService {
       },
     );
     if (res.affected !== 0) {
-      await this.ruleService.checkDeleteThreshold(deviceId, TelemetryScopeEnum.TELEMETRY, metricName);
+      await this.ruleService.checkDeleteThreshold(deviceId, TelemetryScopeEnum.TELEMETRY, metricNames);
+      await this.deviceLatestMetricCacheService.deleteMulti(deviceId, metricNames);
       return true;
     }
     return false;

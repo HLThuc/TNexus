@@ -8,3 +8,26 @@ export type TelemetryQueueData = {
 };
 
 export type TelemetryBodyData = Record<string, MetricDataType>;
+
+/**
+ * {[metricName]: deletedAt}
+ */
+export type TelemetryDateType = Record<string, Date>;
+
+/**
+ * [DeviceId]: {[metricName]: deletedAt}
+ */
+export type TelemetryMetricObjType = Record<string, TelemetryDateType>;
+
+export type DeviceLatestMetricRawType = {
+  timestamp: Date;
+  device_id: string;
+  metric_name: string;
+  val_int: number | null;
+  val_double: number | null;
+  val_string: string | null;
+  val_boolean: boolean | null;
+  val_json: Record<string, any> | null;
+  deleted_at: Date | null;
+  last_deleted_at: Date | null;
+};

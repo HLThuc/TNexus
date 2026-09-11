@@ -102,7 +102,7 @@ export type TelemetryHistorySingleData = {
 };
 
 export type TelemetryCachedSinglelData = TelemetryHistorySingleData & {
-  key: string;
+  metricName: string;
 };
 
 export type TelemetryHistoryData = Record<string, TelemetryHistorySingleData[]>;

@@ -46,7 +46,7 @@ export class RuleQueueWorker implements OnModuleInit, OnModuleDestroy {
     this.ruleActionWorker = new Worker(
       QUEUE_RULE_ACTION_KEY,
       async (job: Job<QueuedActionRule>) => {
-        this.logger.log(`Triggering Rule Job: ${job.name}`);
+        this.logger.log(`Triggering Rule Action Job: ${job.name}`);
         await this.handeRuleActionExecution(job);
       },
       {
@@ -63,7 +63,7 @@ export class RuleQueueWorker implements OnModuleInit, OnModuleDestroy {
   }
 
   async handeRuleExecution(job: Job<QueuedRule>): Promise<void> {
-    await this.ruleQueueService.addRuleAction(job.data.ruleId, 1, job.data.totalActionNumber);
+    await this.ruleQueueService.addRuleAction(job.data.ruleId, 0, job.data.totalActionNumber);
   }
 
   async handeRuleActionExecution(job: Job<QueuedActionRule>): Promise<void> {
@@ -103,7 +103,7 @@ export class RuleQueueWorker implements OnModuleInit, OnModuleDestroy {
     // case delay: has been delay at step add to queue => bypass
     // case none: bypass
     if (executingActionOrder >= job.data.totalActionNumber) return;
-    await this.ruleQueueService.addRuleAction(ruleId, executingActionOrder + 1, job.data.totalActionNumber);
+    await this.ruleQueueService.addRuleAction(ruleId, executingActionOrder, job.data.totalActionNumber);
   }
 
   async onModuleDestroy() {

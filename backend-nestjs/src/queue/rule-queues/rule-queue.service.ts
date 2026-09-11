@@ -71,14 +71,14 @@ export class RuleQueueService implements OnModuleInit, OnModuleDestroy {
       totalActionNumber: totalActionNUmber,
     };
     const jobOptions: JobsOptions = {
-      jobId: `rule:${ruleId}`,
+      jobId: `rule-${ruleId}`,
       delay,
       removeOnComplete: true,
     };
 
     // 2. ONCE RULE: Delayed Job
     if (condition.type === RuleConditionTypeEnum.ONCE) {
-      await this.ruleQueue.add(`rule:${ruleId}`, payload, jobOptions);
+      await this.ruleQueue.add(`rule-${ruleId}`, payload, jobOptions);
       return;
     }
     const date = condition.startTime;
@@ -97,14 +97,14 @@ export class RuleQueueService implements OnModuleInit, OnModuleDestroy {
       cronPattern = `${minutes} ${hours} ${cronDays} * *`;
     }
     await this.ruleQueue.upsertJobScheduler(
-      `rule:${ruleId}`,
+      `rule-${ruleId}`,
       {
         pattern: cronPattern,
         tz: 'UTC',
         startDate: date,
       },
       {
-        name: `rule:${ruleId}`,
+        name: `rule-${ruleId}`,
         data: payload,
         opts: { removeOnComplete: true, removeOnFail: true },
       },
@@ -181,7 +181,7 @@ export class RuleQueueService implements OnModuleInit, OnModuleDestroy {
     if (action.actionType === RuleActionTypeEnum.DELAY) {
       delay = action.actionConfig.delay_time;
     }
-    const jobId = `ruleAction:${ruleId}`;
+    const jobId = `ruleAction-${ruleId}`;
     const payload: QueuedActionRule = {
       ruleId: ruleId,
       executingActionOrder: executionOrder,
@@ -192,18 +192,16 @@ export class RuleQueueService implements OnModuleInit, OnModuleDestroy {
       delay,
       removeOnComplete: true,
       removeOnFail: true,
-      parent: {
-        id: `rule:${ruleId}`,
-        queue: QUEUE_RULE_KEY,
-      },
       removeDependencyOnFailure: true,
     };
-    await this.ruleQueue.add(QUEUE_RULE_ACTION_KEY, payload, jobOptions);
+    await this.ruleActionQueue.add(QUEUE_RULE_ACTION_KEY, payload, jobOptions);
   }
 
   async removeRule(ruleId: string, data: RuleType): Promise<void> {
-    const jobId = `rule:${ruleId}`;
+    const jobId = `rule-${ruleId}`;
+    const actionJobId = `ruleAction-${ruleId}`;
     await this.ruleQueue.remove(jobId);
+    await this.ruleQueue.remove(actionJobId);
     await this.ruleQueue.removeJobScheduler(jobId);
     if (data.condition.type === RuleConditionTypeEnum.THRESHOLD) {
       const condition = data.condition;

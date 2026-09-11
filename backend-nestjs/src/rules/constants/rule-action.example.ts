@@ -15,7 +15,7 @@ export const RuleActionNotifyExample1 = [
       to: '23:00',
       tzOffset: 420,
     },
-    executionOrder: 1,
+    executionOrder: 0,
   },
 ];
 
@@ -28,7 +28,7 @@ export const RuleActionNotifyExample2 = [
       content: 'temperature has reach limit',
     },
     subCondition: null,
-    executionOrder: 1,
+    executionOrder: 0,
   },
 ];
 
@@ -39,7 +39,7 @@ export const RuleActionDelayExample = [
       delay_time: 60_000,
     },
     subCondition: null,
-    executionOrder: 1,
+    executionOrder: 0,
   },
 ];
 
@@ -62,7 +62,7 @@ export const RuleActionSetDataExample = [
       operator: CompareOperatorEnum.EQ,
       value: 'normal',
     },
-    executionOrder: 1,
+    executionOrder: 0,
   },
 ];
 
@@ -78,7 +78,7 @@ export const RuleActionNoneExample = [
       operator: CompareOperatorEnum.GTE,
       value: 50,
     },
-    executionOrder: 1,
+    executionOrder: 0,
   },
 ];
 
@@ -96,7 +96,7 @@ export const RuleActionMultipleExample = [
       operator: CompareOperatorEnum.GTE,
       value: 50,
     },
-    executionOrder: 1,
+    executionOrder: 0,
   },
   {
     actionType: RuleActionTypeEnum.NOTIFICATION,
@@ -106,7 +106,7 @@ export const RuleActionMultipleExample = [
       content: 'temperature has reach limit',
     },
     subCondition: null,
-    executionOrder: 2,
+    executionOrder: 1,
   },
   {
     actionType: RuleActionTypeEnum.SET_DATA,
@@ -119,6 +119,6 @@ export const RuleActionMultipleExample = [
         status: 'over',
       },
     },
-    executionOrder: 3,
+    executionOrder: 2,
   },
 ];

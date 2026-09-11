@@ -10,7 +10,9 @@ import {
   ForbiddenException,
   Injectable,
   InternalServerErrorException,
+  Logger,
   NotFoundException,
+  OnApplicationBootstrap,
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
@@ -26,7 +28,8 @@ import { RuleThresholdEvent } from './events/rule-threshold.event';
 import { RuleUpdatedEvent } from './events/rule-updated.event';
 
 @Injectable()
-export class RuleService {
+export class RuleService implements OnApplicationBootstrap {
+  private logger = new Logger(RuleService.name);
   constructor(
     @InjectRepository(Rule)
     private readonly ruleRepository: Repository<Rule>,
@@ -40,6 +43,30 @@ export class RuleService {
     private readonly eventEmitter: EventEmitter2,
   ) {}
 
+  async onApplicationBootstrap() {
+    this.logger.log('Server started! Reloading active rules sequentially...');
+
+    const activeRules = await this.ruleRepository.find({
+      where: { isActive: true },
+    });
+
+    let successCount = 0;
+    let failCount = 0;
+    for (const rule of activeRules) {
+      try {
+        await this.eventEmitter.emitAsync(RuleCreatedEvent.EVENT, new RuleCreatedEvent(rule));
+
+        successCount++;
+        this.logger.log(`[${successCount}/${activeRules.length}] Loaded rule: ${rule.id}`);
+      } catch (error) {
+        failCount++;
+        const errorMessage = error instanceof Error ? error.stack : String(error);
+        this.logger.error(`[X] Failed to load rule ${rule.id}:`, errorMessage);
+      }
+    }
+
+    this.logger.log(`Startup sync finished! Success: ${successCount}, Failed: ${failCount}`);
+  }
   async createNewRule(payload: CreateRuleDto, currentUser: CurrentUserDto): Promise<Rule> {
     await this.userService.validateUserManager(currentUser, payload.userId);
     return await this.dataSource.transaction(async (manager) => {
@@ -49,8 +76,8 @@ export class RuleService {
       }
       payload.ruleActions.sort((a, b) => a.executionOrder - b.executionOrder);
       for (const [index, action] of payload.ruleActions.entries()) {
-        if (action.executionOrder !== index + 1) {
-          throw new BadRequestException('executionOrder must start at 1 and increment.');
+        if (action.executionOrder !== index) {
+          throw new BadRequestException('executionOrder must start at 0 and increment.');
         }
       }
       for (const action of payload.ruleActions) {
@@ -64,6 +91,7 @@ export class RuleService {
         name: payload.name,
         condition: payload.condition,
         maxInterval: payload.maxInterval,
+        isActive: payload.isActive,
       });
       const ruleActionRecords = payload.ruleActions.map((ruleAction, index) => {
         return manager.create(RuleAction, {
@@ -240,7 +268,7 @@ export class RuleService {
       const firstAction = await this.ruleActionRepository.findOne({
         where: {
           ruleId: data.ruleId,
-          executionOrder: 1,
+          executionOrder: 0,
         },
       });
       const totatActionNumber = await this.getTotalActionNumber(data.ruleId);

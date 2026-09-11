@@ -5,12 +5,12 @@ import { OnEvent } from '@nestjs/event-emitter';
 import { RuleQueueService } from '../rule-queues/rule-queue.service';
 
 @Injectable()
-export class RuleEventListener {
+export class RuleThresholdListener {
   constructor(private readonly ruleQueueServcie: RuleQueueService) {}
 
   @OnEvent(RuleThresholdEvent.EVENT)
   async onRuleThreshold(event: RuleThresholdEvent): Promise<void> {
     const { ruleId, totatActionNumber, firstAction } = event;
-    await this.ruleQueueServcie.addRuleAction(ruleId, 1, totatActionNumber, firstAction as RuleActionType);
+    await this.ruleQueueServcie.addRuleAction(ruleId, 0, totatActionNumber, firstAction as RuleActionType);
   }
 }

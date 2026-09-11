@@ -1,7 +1,4 @@
-import {
-  CompareOperatorEnum,
-  TelemetryScopeEnum,
-} from '@/shared/data/common.enum';
+import { CompareOperatorEnum, TelemetryScopeEnum } from '@/shared/data/common.enum';
 import { CreateRuleDto } from '../dto/rule.dto';
 
 export enum RuleConditionTypeEnum {
@@ -28,14 +25,7 @@ export enum SubConditionTypeEnum {
   THRESHOLD = 'THRESHOLD',
 }
 
-export type WeekDay =
-  | 'MONDAY'
-  | 'TUESDAY'
-  | 'WEDNESDAY'
-  | 'THURSDAY'
-  | 'FRIDAY'
-  | 'SATURDAY'
-  | 'SUNDAY';
+export type WeekDay = 'MONDAY' | 'TUESDAY' | 'WEDNESDAY' | 'THURSDAY' | 'FRIDAY' | 'SATURDAY' | 'SUNDAY';
 
 export type RuleType = InstanceType<typeof CreateRuleDto>;
 

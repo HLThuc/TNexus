@@ -15,9 +15,7 @@ export class EmailService {
     if (!templateStr) return '';
     return templateStr.replace(/\{\{(\w+)\}\}/g, (_, key) => {
       if (typeof key !== 'string') {
-        throw new InternalServerErrorException(
-          'type of key in email template must be string',
-        );
+        throw new InternalServerErrorException('type of key in email template must be string');
       }
       return context[key] !== undefined ? String(context[key]) : `{{${key}}}`;
     });

@@ -10,9 +10,7 @@ export const getRedisConfig = (configService: ConfigService): RedisOptions => ({
 });
 
 // Custom configuration for BullMQ (Queue / Worker)
-export const getBullMQConfig = (
-  configService: ConfigService,
-): ConnectionOptions =>
+export const getBullMQConfig = (configService: ConfigService): ConnectionOptions =>
   ({
     ...getRedisConfig(configService),
     maxRetriesPerRequest: null,

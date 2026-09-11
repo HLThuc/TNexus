@@ -2,13 +2,7 @@ import { UserRoleEnum } from '@/users/constants/user.data';
 import { CreateUserDto } from '@/users/dto/user.dto';
 import { User } from '@/users/entities/user.entity';
 import { ApiProperty } from '@nestjs/swagger';
-import {
-  IsEmail,
-  IsIn,
-  IsNotEmpty,
-  IsString,
-  IsStrongPassword,
-} from 'class-validator';
+import { IsEmail, IsIn, IsNotEmpty, IsString, IsStrongPassword } from 'class-validator';
 
 export class LoginDto {
   @IsNotEmpty()

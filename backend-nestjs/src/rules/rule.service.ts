@@ -16,11 +16,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { DataSource } from 'typeorm/browser';
-import {
-  QueuedRuleThreshold,
-  RuleActionTypeEnum,
-  RuleConditionTypeEnum,
-} from './constants/rule.data';
+import { QueuedRuleThreshold, RuleActionTypeEnum, RuleConditionTypeEnum } from './constants/rule.data';
 import { CreateRuleDto, UpdateRuleDto } from './dto/rule.dto';
 import { RuleAction } from './entities/rule-action.entity';
 import { Rule } from './entities/rule.entity';
@@ -44,34 +40,23 @@ export class RuleService {
     private readonly eventEmitter: EventEmitter2,
   ) {}
 
-  async createNewRule(
-    payload: CreateRuleDto,
-    currentUser: CurrentUserDto,
-  ): Promise<Rule> {
+  async createNewRule(payload: CreateRuleDto, currentUser: CurrentUserDto): Promise<Rule> {
     await this.userService.validateUserManager(currentUser, payload.userId);
     return await this.dataSource.transaction(async (manager) => {
       if (payload.condition.type === RuleConditionTypeEnum.THRESHOLD) {
         const ruleCondition = payload.condition;
-        await this.deviceService.validateDeviceOwnership(
-          ruleCondition.deviceId,
-          currentUser,
-        );
+        await this.deviceService.validateDeviceOwnership(ruleCondition.deviceId, currentUser);
       }
       payload.ruleActions.sort((a, b) => a.executionOrder - b.executionOrder);
       for (const [index, action] of payload.ruleActions.entries()) {
         if (action.executionOrder !== index + 1) {
-          throw new BadRequestException(
-            'executionOrder must start at 1 and increment.',
-          );
+          throw new BadRequestException('executionOrder must start at 1 and increment.');
         }
       }
       for (const action of payload.ruleActions) {
         if (action.actionType === RuleActionTypeEnum.SET_DATA) {
           const actionConfig = action.actionConfig;
-          await this.deviceService.validateDeviceOwnership(
-            actionConfig.deviceId,
-            currentUser,
-          );
+          await this.deviceService.validateDeviceOwnership(actionConfig.deviceId, currentUser);
         }
       }
       const newRule = manager.create(Rule, {
@@ -99,10 +84,7 @@ export class RuleService {
         );
       }
       newRuleSaved.ruleActions = ruleActionRecords;
-      this.eventEmitter.emit(
-        RuleCreatedEvent.EVENT,
-        new RuleCreatedEvent(newRuleSaved),
-      );
+      this.eventEmitter.emit(RuleCreatedEvent.EVENT, new RuleCreatedEvent(newRuleSaved));
       return newRuleSaved;
     });
   }
@@ -122,10 +104,7 @@ export class RuleService {
     return rule;
   }
 
-  async getRulesByUserId(
-    userId: string | undefined,
-    currentUser: CurrentUserDto,
-  ): Promise<Rule[]> {
+  async getRulesByUserId(userId: string | undefined, currentUser: CurrentUserDto): Promise<Rule[]> {
     if (userId) {
       await this.userService.validateUserManager(currentUser, userId);
     }
@@ -136,28 +115,18 @@ export class RuleService {
       .getMany();
   }
 
-  async updateRule(
-    id: string,
-    payload: UpdateRuleDto,
-    currentUser: CurrentUserDto,
-  ): Promise<Rule> {
+  async updateRule(id: string, payload: UpdateRuleDto, currentUser: CurrentUserDto): Promise<Rule> {
     await this.userService.validateUserManager(currentUser, payload.userId);
     return await this.dataSource.transaction(async (manager) => {
       // if threshold type, validate device owner
       if (payload.condition.type === RuleConditionTypeEnum.THRESHOLD) {
         const ruleCondition = payload.condition;
-        await this.deviceService.validateDeviceOwnership(
-          ruleCondition.deviceId,
-          currentUser,
-        );
+        await this.deviceService.validateDeviceOwnership(ruleCondition.deviceId, currentUser);
       }
       for (const action of payload.ruleActions) {
         if (action.actionType === RuleActionTypeEnum.SET_DATA) {
           const actionConfig = action.actionConfig;
-          await this.deviceService.validateDeviceOwnership(
-            actionConfig.deviceId,
-            currentUser,
-          );
+          await this.deviceService.validateDeviceOwnership(actionConfig.deviceId, currentUser);
         }
       }
       // delete old rule actions
@@ -184,10 +153,7 @@ export class RuleService {
         await manager.save(RuleAction, ruleActionRecords);
       }
       updatedRule.ruleActions = ruleActionRecords;
-      this.eventEmitter.emit(
-        RuleUpdatedEvent.EVENT,
-        new RuleUpdatedEvent(updatedRule),
-      );
+      this.eventEmitter.emit(RuleUpdatedEvent.EVENT, new RuleUpdatedEvent(updatedRule));
       return updatedRule;
     });
   }
@@ -202,10 +168,7 @@ export class RuleService {
     }
   }
 
-  async getActionByRuleIdAndOrder(
-    ruleId: string,
-    executionOrder: number,
-  ): Promise<RuleAction> {
+  async getActionByRuleIdAndOrder(ruleId: string, executionOrder: number): Promise<RuleAction> {
     const action = await this.ruleActionRepository.findOne({
       where: {
         ruleId,
@@ -213,9 +176,7 @@ export class RuleService {
       },
     });
     if (!action) {
-      throw new InternalServerErrorException(
-        `rule action ${ruleId}:${executionOrder} not found`,
-      );
+      throw new InternalServerErrorException(`rule action ${ruleId}:${executionOrder} not found`);
     }
     return action;
   }
@@ -228,20 +189,14 @@ export class RuleService {
     });
   }
 
-  async checkDeleteThreshold(
-    deviceId: string,
-    scope: TelemetryScopeEnum | AttributeScopeEnum,
-    metricNames: string[],
-  ) {
+  async checkDeleteThreshold(deviceId: string, scope: TelemetryScopeEnum | AttributeScopeEnum, metricNames: string[]) {
     for (const metricName of metricNames) {
       const key = `threshold-${deviceId}-${scope}-${metricName}`;
       const existKey = await this.redisService.hasKey(key);
       if (existKey) {
         const rawData = await this.redisService.get(key);
         if (!rawData) {
-          throw new InternalServerErrorException(
-            'Redis: existing key but data is null',
-          );
+          throw new InternalServerErrorException('Redis: existing key but data is null');
         }
         const data = JSON.parse(rawData) as QueuedRuleThreshold;
         const rule = await this.ruleRepository.findOne({
@@ -250,16 +205,11 @@ export class RuleService {
           },
         });
         if (!rule) {
-          throw new InternalServerErrorException(
-            'rule existing in redis but not found in DB',
-          );
+          throw new InternalServerErrorException('rule existing in redis but not found in DB');
         }
         rule.isActive = false;
         await this.ruleRepository.save(rule);
-        this.eventEmitter.emit(
-          RuleDeletedEvent.EVENT,
-          new RuleDeletedEvent(rule),
-        );
+        this.eventEmitter.emit(RuleDeletedEvent.EVENT, new RuleDeletedEvent(rule));
       }
     }
   }
@@ -275,9 +225,7 @@ export class RuleService {
     if (existKey) {
       const rawData = await this.redisService.get(key);
       if (!rawData) {
-        throw new InternalServerErrorException(
-          'Redis: existing key but data is null',
-        );
+        throw new InternalServerErrorException('Redis: existing key but data is null');
       }
       const data = JSON.parse(rawData) as QueuedRuleThreshold;
       const now = new Date();
@@ -309,19 +257,14 @@ export class RuleService {
     }
   }
 
-  async validateRuleOwnership(
-    ruleId: string,
-    currentUser: CurrentUserDto,
-  ): Promise<Rule> {
+  async validateRuleOwnership(ruleId: string, currentUser: CurrentUserDto): Promise<Rule> {
     const rule = await this.ruleRepository.findOne({
       where: {
         id: ruleId,
       },
     });
     if (!rule) {
-      throw new ForbiddenException(
-        'You do not have the authority to perform this action for this userId.',
-      );
+      throw new ForbiddenException('You do not have the authority to perform this action for this userId.');
     }
     await this.userService.validateUserManager(currentUser, rule.userId);
     return rule;

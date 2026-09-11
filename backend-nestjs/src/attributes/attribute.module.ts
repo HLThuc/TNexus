@@ -8,12 +8,7 @@ import { AttributeService } from './attribute.service';
 import { Attribute } from './entities/attribute.entity';
 
 @Module({
-  imports: [
-    TypeOrmModule.forFeature([Attribute]),
-    UserModule,
-    DeviceModule,
-    RulesModule,
-  ],
+  imports: [TypeOrmModule.forFeature([Attribute]), UserModule, DeviceModule, RulesModule],
   exports: [AttributeService],
   controllers: [AttributeController],
   providers: [AttributeService],

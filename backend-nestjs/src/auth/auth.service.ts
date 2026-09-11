@@ -5,12 +5,7 @@ import { OTP_EMAIL_TEMPLATE } from '@/email/templates/otp.template';
 import { RedisService } from '@/redis/redis.service';
 import { User } from '@/users/entities/user.entity';
 import { UserService } from '@/users/user.service';
-import {
-  BadRequestException,
-  HttpException,
-  HttpStatus,
-  Injectable,
-} from '@nestjs/common';
+import { BadRequestException, HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
@@ -47,10 +42,7 @@ export class AuthService {
   async login(email: string, password: string): Promise<LoginResponse> {
     const user = await this.usersService.findByEmail(email);
     if (!user) {
-      throw new HttpException(
-        'wrong email or password',
-        HttpStatus.UNAUTHORIZED,
-      );
+      throw new HttpException('wrong email or password', HttpStatus.UNAUTHORIZED);
     }
     if (bcrypt.compareSync(password, user.passwordHash)) {
       const payload: JwtPayload = {
@@ -112,19 +104,12 @@ export class AuthService {
 
     const subject = 'Password Reset Request';
     const context = { resetUrl };
-    const html = this.emailService.renderTemplate(
-      FORGOT_PASSWORD_EMAIL_TEMPLATE,
-      context,
-    );
+    const html = this.emailService.renderTemplate(FORGOT_PASSWORD_EMAIL_TEMPLATE, context);
 
     return await this.emailService.sendEmail(email, subject, html);
   }
 
-  async resetPassword(
-    email: string,
-    newPassword: string,
-    token: string,
-  ): Promise<boolean> {
+  async resetPassword(email: string, newPassword: string, token: string): Promise<boolean> {
     const user = await this.usersService.findByEmail(email);
     if (!user) {
       throw new HttpException('email not found!', HttpStatus.NOT_FOUND);

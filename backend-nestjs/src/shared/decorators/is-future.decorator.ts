@@ -10,12 +10,7 @@ import {
 export class IsFutureConstraint implements ValidatorConstraintInterface {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   validate(value: unknown, args?: ValidationArguments): boolean {
-    if (
-      !value ||
-      (typeof value !== 'string' &&
-        typeof value !== 'number' &&
-        !(value instanceof Date))
-    ) {
+    if (!value || (typeof value !== 'string' && typeof value !== 'number' && !(value instanceof Date))) {
       return false;
     }
 

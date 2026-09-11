@@ -8,13 +8,7 @@ import { RuleQueueService } from './rule-queues/rule-queue.service';
 import { RuleQueueWorker } from './rule-queues/rule-queue.worker';
 
 @Module({
-  imports: [
-    RulesModule,
-    AttributesModule,
-    TelemetryModule,
-    RedisModule,
-    EmailModule,
-  ],
+  imports: [RulesModule, AttributesModule, TelemetryModule, RedisModule, EmailModule],
   exports: [RuleQueueService],
   providers: [RuleQueueService, RuleQueueWorker],
 })

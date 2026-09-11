@@ -2,14 +2,7 @@ import { PaginationResponse } from '@/shared/dtos/pagination-response.dto';
 import { UserRoleEnum } from '@/users/constants/user.data';
 import { CurrentUserDto } from '@/users/dto/user.dto';
 import { UserService } from '@/users/user.service';
-import {
-  ForbiddenException,
-  HttpException,
-  HttpStatus,
-  Injectable,
-  Logger,
-  NotFoundException,
-} from '@nestjs/common';
+import { ForbiddenException, HttpException, HttpStatus, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'crypto';
 import { Repository } from 'typeorm';
@@ -25,10 +18,7 @@ export class DeviceService {
     private readonly userService: UserService,
   ) {}
 
-  async createDevice(
-    payload: CreateDeviceDto,
-    currentUser: CurrentUserDto,
-  ): Promise<Device> {
+  async createDevice(payload: CreateDeviceDto, currentUser: CurrentUserDto): Promise<Device> {
     // if userId in query param and this userId different to current user id
     if (payload.userId && payload.userId !== currentUser.id) {
       await this.userService.validateUserManager(currentUser, payload.userId);
@@ -41,10 +31,7 @@ export class DeviceService {
     });
     const res = await this.deviceRepository.save(newDevice);
     if (!res) {
-      throw new HttpException(
-        'create new device failed',
-        HttpStatus.BAD_REQUEST,
-      );
+      throw new HttpException('create new device failed', HttpStatus.BAD_REQUEST);
     }
     return res;
   }
@@ -63,9 +50,7 @@ export class DeviceService {
     }
     userId = userId || currentUser.id;
     // if superadmin wanna retrieve their own devices then findAll
-    const findAll =
-      currentUser.role === UserRoleEnum.SUPER_ADMIN &&
-      userId === currentUser.id;
+    const findAll = currentUser.role === UserRoleEnum.SUPER_ADMIN && userId === currentUser.id;
     const total = findAll
       ? await this.deviceRepository.count()
       : await this.deviceRepository
@@ -90,10 +75,7 @@ export class DeviceService {
     const totalPage = Math.ceil(total / limit);
     const offset = (page - 1) * limit;
     if (offset >= total) {
-      throw new HttpException(
-        `Page ${page} is out of range. Total pages: ${totalPage}`,
-        HttpStatus.BAD_REQUEST,
-      );
+      throw new HttpException(`Page ${page} is out of range. Total pages: ${totalPage}`, HttpStatus.BAD_REQUEST);
     }
     const devices = findAll
       ? await this.deviceRepository.find({
@@ -121,18 +103,11 @@ export class DeviceService {
     };
   }
 
-  async getDeviceById(
-    id: string,
-    currentUser: CurrentUserDto,
-  ): Promise<Device> {
+  async getDeviceById(id: string, currentUser: CurrentUserDto): Promise<Device> {
     return await this.validateDeviceOwnership(id, currentUser);
   }
 
-  async updateDevice(
-    id: string,
-    payload: UpdateDeviceDto,
-    currentUser: CurrentUserDto,
-  ): Promise<Device> {
+  async updateDevice(id: string, payload: UpdateDeviceDto, currentUser: CurrentUserDto): Promise<Device> {
     const device = await this.validateDeviceOwnership(id, currentUser);
     device.name = payload.name;
     device.userId = payload.userId;
@@ -161,27 +136,16 @@ export class DeviceService {
     return device;
   }
 
-  async validateDeviceOwnership(
-    deviceId: string,
-    currentUser: CurrentUserDto,
-  ): Promise<Device> {
+  async validateDeviceOwnership(deviceId: string, currentUser: CurrentUserDto): Promise<Device> {
     const device = await this.validateAndGetDevice(deviceId);
-    if (
-      device.userId === currentUser.id ||
-      currentUser.role === UserRoleEnum.SUPER_ADMIN
-    )
-      return device;
+    if (device.userId === currentUser.id || currentUser.role === UserRoleEnum.SUPER_ADMIN) return device;
     if (currentUser.role === UserRoleEnum.USER) {
-      throw new ForbiddenException(
-        'The user role does not have permission to perform this action for other users.',
-      );
+      throw new ForbiddenException('The user role does not have permission to perform this action for other users.');
     }
     const targetUser = await this.userService.validateAndGetUser(device.userId);
     // Case current User is admin role, who are manager of device owner with user role
     if (targetUser.parentId !== currentUser.id) {
-      throw new ForbiddenException(
-        'You do not have the authority to perform this action for this userId.',
-      );
+      throw new ForbiddenException('You do not have the authority to perform this action for this userId.');
     }
     return device;
   }

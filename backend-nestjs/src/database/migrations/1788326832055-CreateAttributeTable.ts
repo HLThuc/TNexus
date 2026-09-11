@@ -4,9 +4,7 @@ export class CreateAttributeTable1788326832055 implements MigrationInterface {
   name = 'CreateAttributeTable1788326832055';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
-    await queryRunner.query(
-      `CREATE TYPE "public"."attribute_scope_enum" AS ENUM('CLIENT', 'SERVER', 'SHARED')`,
-    );
+    await queryRunner.query(`CREATE TYPE "public"."attribute_scope_enum" AS ENUM('CLIENT', 'SERVER', 'SHARED')`);
     await queryRunner.query(
       `CREATE TYPE "public"."attribute_value_type_enum" AS ENUM('INT', 'DOUBLE', 'STRING', 'BOOLEAN', 'JSON')`,
     );

@@ -1,12 +1,5 @@
-import {
-  CompareOperatorEnum,
-  TelemetryScopeEnum,
-} from '@/shared/data/common.enum';
-import {
-  ChannelNofityEnum,
-  RuleActionTypeEnum,
-  SubConditionTypeEnum,
-} from './rule.data';
+import { CompareOperatorEnum, TelemetryScopeEnum } from '@/shared/data/common.enum';
+import { ChannelNofityEnum, RuleActionTypeEnum, SubConditionTypeEnum } from './rule.data';
 
 export const RuleActionNotifyExample1 = [
   {

@@ -1,31 +1,12 @@
 import { CurrentUser } from '@/auth/decorators/current-user.decorator';
 import { RolesGuard } from '@/auth/guards/roles.guard';
 import { CurrentUserDto } from '@/users/dto/user.dto';
-import {
-  Body,
-  Controller,
-  Delete,
-  Get,
-  Param,
-  Post,
-  Query,
-  UseGuards,
-} from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
-import {
-  ApiBearerAuth,
-  ApiOperation,
-  ApiParam,
-  ApiQuery,
-  ApiTags,
-} from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiParam, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { AttributeService } from './attribute.service';
 import { AttributeData, AttributeScopeEnum } from './constants/attribute.data';
-import {
-  DeleteAttributeDto,
-  GetAttributeDto,
-  SaveAttributeDto,
-} from './dto/attribute.dto';
+import { DeleteAttributeDto, GetAttributeDto, SaveAttributeDto } from './dto/attribute.dto';
 
 @ApiTags('5. attributes')
 @Controller('attributes')
@@ -83,11 +64,7 @@ export class AttributeController {
     @Query() query: GetAttributeDto,
     @Param('deviceId') deviceId: string,
   ): Promise<{ success: boolean; data: AttributeData }> {
-    const data = await this.attributeService.getAttribute(
-      query,
-      currentUser,
-      deviceId,
-    );
+    const data = await this.attributeService.getAttribute(query, currentUser, deviceId);
     return {
       success: true,
       data: data,
@@ -128,11 +105,7 @@ export class AttributeController {
     @Query() query: DeleteAttributeDto,
     @Param('deviceId') deviceId: string,
   ): Promise<{ success: boolean }> {
-    const res = await this.attributeService.deleteAttribute(
-      query,
-      currentUser,
-      deviceId,
-    );
+    const res = await this.attributeService.deleteAttribute(query, currentUser, deviceId);
     return { success: res };
   }
 }

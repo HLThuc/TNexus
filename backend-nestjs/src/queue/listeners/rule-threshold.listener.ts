@@ -11,11 +11,6 @@ export class RuleEventListener {
   @OnEvent(RuleThresholdEvent.EVENT)
   async onRuleThreshold(event: RuleThresholdEvent): Promise<void> {
     const { ruleId, totatActionNumber, firstAction } = event;
-    await this.ruleQueueServcie.addRuleAction(
-      ruleId,
-      1,
-      totatActionNumber,
-      firstAction as RuleActionType,
-    );
+    await this.ruleQueueServcie.addRuleAction(ruleId, 1, totatActionNumber, firstAction as RuleActionType);
   }
 }

@@ -1,7 +1,4 @@
-import {
-  CompareOperatorEnum,
-  TelemetryScopeEnum,
-} from '@/shared/data/common.enum';
+import { CompareOperatorEnum, TelemetryScopeEnum } from '@/shared/data/common.enum';
 import {
   RuleActionDelayExample,
   RuleActionMultipleExample,

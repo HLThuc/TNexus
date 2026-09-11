@@ -1,7 +1,4 @@
-import {
-  CompareOperatorEnum,
-  TelemetryScopeEnum,
-} from '@/shared/data/common.enum';
+import { CompareOperatorEnum, TelemetryScopeEnum } from '@/shared/data/common.enum';
 import { IsFuture } from '@/shared/decorators/is-future.decorator';
 import { Transform, Type } from 'class-transformer';
 import {
@@ -19,11 +16,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import {
-  RuleActionTypeEnum,
-  RuleConditionTypeEnum,
-  WeekDay,
-} from '../constants/rule.data';
+import { RuleActionTypeEnum, RuleConditionTypeEnum, WeekDay } from '../constants/rule.data';
 import {
   RuleActionBaseDto,
   RuleActionDelayDto,
@@ -90,18 +83,7 @@ class ScheduleWeeklyConditionDto {
 
   @IsArray()
   @ArrayNotEmpty()
-  @IsIn(
-    [
-      'MONDAY',
-      'TUESDAY',
-      'WEDNESDAY',
-      'THURSDAY',
-      'FRIDAY',
-      'SATURDAY',
-      'SUNDAY',
-    ],
-    { each: true },
-  )
+  @IsIn(['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'], { each: true })
   days!: WeekDay[];
 }
 

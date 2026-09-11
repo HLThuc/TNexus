@@ -21,11 +21,6 @@ import { TelemetryService } from './telemetry.service';
   ],
   exports: [Telemetry, TelemetryService],
   controllers: [TelemetryController],
-  providers: [
-    Telemetry,
-    TelemetryService,
-    TelemetryBatchService,
-    DeviceLatestMetricCacheService,
-  ],
+  providers: [Telemetry, TelemetryService, TelemetryBatchService, DeviceLatestMetricCacheService],
 })
 export class TelemetryModule {}

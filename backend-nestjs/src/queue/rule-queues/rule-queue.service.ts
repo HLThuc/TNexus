@@ -16,18 +16,10 @@ import { WEEKDAY_MAP } from '@/shared/data/common.constant';
 import { TelemetryScopeEnum } from '@/shared/data/common.enum';
 import { telemetryToAttributeScope } from '@/shared/utils/scope.mapper';
 import { TelemetryService } from '@/telemetry/telemetry.service';
-import {
-  Injectable,
-  Logger,
-  OnModuleDestroy,
-  OnModuleInit,
-} from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JobsOptions, Queue } from 'bullmq';
-import {
-  QUEUE_RULE_ACTION_KEY,
-  QUEUE_RULE_KEY,
-} from '../constants/rule-queue.data';
+import { QUEUE_RULE_ACTION_KEY, QUEUE_RULE_KEY } from '../constants/rule-queue.data';
 
 @Injectable()
 export class RuleQueueService implements OnModuleInit, OnModuleDestroy {
@@ -71,8 +63,7 @@ export class RuleQueueService implements OnModuleInit, OnModuleDestroy {
       await this.redisService.set(key, queuedData);
       return;
     }
-    const totalActionNUmber =
-      await this.ruleService.getTotalActionNumber(ruleId);
+    const totalActionNUmber = await this.ruleService.getTotalActionNumber(ruleId);
     const delayRaw = condition.startTime.getTime() - Date.now();
     const delay = delayRaw < 0 ? 0 : delayRaw;
     const payload: QueuedRule = {
@@ -124,11 +115,7 @@ export class RuleQueueService implements OnModuleInit, OnModuleDestroy {
    * @description analize time range condition of the rule action
    * @returns return true if satisfy the condition, otherwise return false
    */
-  private checkSubConditionTimeRange(
-    from: string,
-    to: string,
-    tzOffset: number,
-  ): boolean {
+  private checkSubConditionTimeRange(from: string, to: string, tzOffset: number): boolean {
     const [hourFromStr, minuteFromStr] = from.split(':');
     const [hourToStr, minuteToStr] = to.split(':');
     const hourFrom = Number(hourFromStr);
@@ -159,11 +146,7 @@ export class RuleQueueService implements OnModuleInit, OnModuleDestroy {
     firstAction?: RuleActionType,
   ): Promise<void> {
     const action =
-      firstAction ||
-      ((await this.ruleService.getActionByRuleIdAndOrder(
-        ruleId,
-        executionOrder,
-      )) as RuleActionType);
+      firstAction || ((await this.ruleService.getActionByRuleIdAndOrder(ruleId, executionOrder)) as RuleActionType);
     const subCondition = action.subCondition;
     // check sub condition, bypass remain action if not satisfy
     if (subCondition) {
@@ -187,13 +170,7 @@ export class RuleQueueService implements OnModuleInit, OnModuleDestroy {
         }
         if (!canContinue) return;
       } else if (subCondition.type === SubConditionTypeEnum.TIME_RANGE) {
-        if (
-          !this.checkSubConditionTimeRange(
-            subCondition.from,
-            subCondition.to,
-            subCondition.tzOffset,
-          )
-        ) {
+        if (!this.checkSubConditionTimeRange(subCondition.from, subCondition.to, subCondition.tzOffset)) {
           return;
         }
       }

@@ -1,8 +1,5 @@
 import type { MetricDataType } from '@/shared/data/common.data';
-import {
-  CompareOperatorEnum,
-  TelemetryScopeEnum,
-} from '@/shared/data/common.enum';
+import { CompareOperatorEnum, TelemetryScopeEnum } from '@/shared/data/common.enum';
 import { IsSafeObject } from '@/shared/decorators/is-safe-object.decorator';
 import { Type } from 'class-transformer';
 import {
@@ -16,11 +13,7 @@ import {
   Matches,
   ValidateNested,
 } from 'class-validator';
-import {
-  ChannelNofityEnum,
-  RuleActionTypeEnum,
-  SubConditionTypeEnum,
-} from '../constants/rule.data';
+import { ChannelNofityEnum, RuleActionTypeEnum, SubConditionTypeEnum } from '../constants/rule.data';
 
 const TIME_REGEX = /^([0-1][0-9]|2[0-3]):[0-5][0-9]$/;
 
@@ -98,8 +91,7 @@ export class RuleActionBaseDto {
   executionOrder!: number;
 }
 
-export type SubConditionType =
-  SubConditionTimeRangeDto | SubConditionThresholdDto | null;
+export type SubConditionType = SubConditionTimeRangeDto | SubConditionThresholdDto | null;
 
 export class RuleActionNoneDto extends RuleActionBaseDto {
   @Equals(RuleActionTypeEnum.NONE)
@@ -173,10 +165,6 @@ export class RuleActionNotifyDto extends RuleActionBaseDto {
   actionConfig!: NotifyConfigDto;
 }
 
-export type RuleActionDto =
-  | RuleActionNoneDto
-  | RuleActionSetDataDto
-  | RuleActionDelayDto
-  | RuleActionNotifyDto;
+export type RuleActionDto = RuleActionNoneDto | RuleActionSetDataDto | RuleActionDelayDto | RuleActionNotifyDto;
 
 // ==================== EXAMPLES FOR API DOCUMENTATION ====================

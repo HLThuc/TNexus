@@ -9,12 +9,7 @@ import { RuleController } from './rule.controller';
 import { RuleService } from './rule.service';
 
 @Module({
-  imports: [
-    TypeOrmModule.forFeature([Rule, RuleAction]),
-    RedisModule,
-    DeviceModule,
-    UserModule,
-  ],
+  imports: [TypeOrmModule.forFeature([Rule, RuleAction]), RedisModule, DeviceModule, UserModule],
   controllers: [RuleController],
   exports: [RuleService],
   providers: [RuleService],

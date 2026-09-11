@@ -1,23 +1,10 @@
 import { CurrentUser } from '@/auth/decorators/current-user.decorator';
 import { RolesGuard } from '@/auth/guards/roles.guard';
 import { CurrentUserDto } from '@/users/dto/user.dto';
-import {
-  Body,
-  Controller,
-  Delete,
-  Get,
-  Param,
-  Post,
-  Put,
-  Query,
-  UseGuards,
-} from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { ApiBearerAuth, ApiBody, ApiQuery, ApiTags } from '@nestjs/swagger';
-import {
-  CreateRuleExamples,
-  UpdateRuleExamples,
-} from './constants/rule.example';
+import { CreateRuleExamples, UpdateRuleExamples } from './constants/rule.example';
 import { CreateRuleDto, UpdateRuleDto } from './dto/rule.dto';
 import { Rule } from './entities/rule.entity';
 import { RuleService } from './rule.service';
@@ -56,10 +43,7 @@ export class RuleController {
     @CurrentUser() currentUserdto: CurrentUserDto,
     @Query('userId') userId?: string,
   ): Promise<{ success: boolean; data: Rule[] }> {
-    const rules = await this.ruleService.getRulesByUserId(
-      userId,
-      currentUserdto,
-    );
+    const rules = await this.ruleService.getRulesByUserId(userId, currentUserdto);
     return {
       success: true,
       data: rules,
@@ -88,11 +72,7 @@ export class RuleController {
     @Body() body: UpdateRuleDto,
     @Param('id') id: string,
   ): Promise<{ success: boolean; data: Rule }> {
-    const updatedRule = await this.ruleService.updateRule(
-      id,
-      body,
-      currentUserdto,
-    );
+    const updatedRule = await this.ruleService.updateRule(id, body, currentUserdto);
     return {
       success: true,
       data: updatedRule,

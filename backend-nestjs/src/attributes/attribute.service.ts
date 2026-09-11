@@ -8,16 +8,8 @@ import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { DataSource } from 'typeorm/browser';
-import {
-  AttributeData,
-  AttributeScopeEnum,
-  AttributeTypeEnum,
-} from './constants/attribute.data';
-import {
-  DeleteAttributeDto,
-  GetAttributeDto,
-  SaveAttributeDto,
-} from './dto/attribute.dto';
+import { AttributeData, AttributeScopeEnum, AttributeTypeEnum } from './constants/attribute.data';
+import { DeleteAttributeDto, GetAttributeDto, SaveAttributeDto } from './dto/attribute.dto';
 import { Attribute } from './entities/attribute.entity';
 
 @Injectable()
@@ -51,19 +43,11 @@ export class AttributeService {
     } else if (valueType === 'object') {
       return AttributeTypeEnum.JSON;
     }
-    throw new InternalServerErrorException(
-      `invalid attribute type: ${valueType}`,
-    );
+    throw new InternalServerErrorException(`invalid attribute type: ${valueType}`);
   }
 
-  async saveAttribute(
-    payload: SaveAttributeDto,
-    currentUser: CurrentUserDto,
-  ): Promise<void> {
-    await this.deviceService.validateDeviceOwnership(
-      payload.deviceId,
-      currentUser,
-    );
+  async saveAttribute(payload: SaveAttributeDto, currentUser: CurrentUserDto): Promise<void> {
+    await this.deviceService.validateDeviceOwnership(payload.deviceId, currentUser);
     const rawData = payload.data;
     const records: Partial<Attribute>[] = [];
     for (const [key, value] of Object.entries(rawData)) {
@@ -82,20 +66,11 @@ export class AttributeService {
       await manager.save(Attribute, records);
     });
     for (const [key, value] of Object.entries(rawData)) {
-      await this.ruleService.checkHandleThreshold(
-        payload.deviceId,
-        payload.scope,
-        key,
-        value,
-      );
+      await this.ruleService.checkHandleThreshold(payload.deviceId, payload.scope, key, value);
     }
   }
 
-  async getAttribute(
-    query: GetAttributeDto,
-    currentUser: CurrentUserDto,
-    deviceId: string,
-  ): Promise<AttributeData> {
+  async getAttribute(query: GetAttributeDto, currentUser: CurrentUserDto, deviceId: string): Promise<AttributeData> {
     await this.deviceService.validateDeviceOwnership(deviceId, currentUser);
     const keys = query.metricName || [];
     const result = await this.attributeRepository.find({
@@ -116,11 +91,7 @@ export class AttributeService {
     }, {} as AttributeData);
   }
 
-  async deleteAttribute(
-    query: DeleteAttributeDto,
-    currentUser: CurrentUserDto,
-    deviceId: string,
-  ): Promise<boolean> {
+  async deleteAttribute(query: DeleteAttributeDto, currentUser: CurrentUserDto, deviceId: string): Promise<boolean> {
     await this.deviceService.validateDeviceOwnership(deviceId, currentUser);
     const keys = query.metricName || [];
     const res = await this.attributeRepository.delete({
@@ -166,12 +137,7 @@ export class AttributeService {
     return compareTelemetryData(attributeData.value, value, operator);
   }
 
-  async saveSingleData(
-    deviceId: string,
-    scope: AttributeScopeEnum,
-    key: string,
-    value: MetricDataType,
-  ): Promise<void> {
+  async saveSingleData(deviceId: string, scope: AttributeScopeEnum, key: string, value: MetricDataType): Promise<void> {
     const valueType = this.getValueType(value);
     await this.attributeRepository.save({
       deviceId,

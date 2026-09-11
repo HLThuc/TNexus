@@ -1,12 +1,5 @@
-import {
-  CompareOperatorEnum,
-  TelemetryScopeEnum,
-} from '@/shared/data/common.enum';
-import {
-  ChannelNofityEnum,
-  RuleActionTypeEnum,
-  SubConditionTypeEnum,
-} from './rule.data';
+import { CompareOperatorEnum, TelemetryScopeEnum } from '@/shared/data/common.enum';
+import { ChannelNofityEnum, RuleActionTypeEnum, SubConditionTypeEnum } from './rule.data';
 
 export type SubConditionTimeRangeType = {
   type: SubConditionTypeEnum.TIME_RANGE;
@@ -30,8 +23,7 @@ export type RuleActionBaseType = {
   executionOrder: number;
 };
 
-export type SubConditionType =
-  SubConditionTimeRangeType | SubConditionThresholdType | null;
+export type SubConditionType = SubConditionTimeRangeType | SubConditionThresholdType | null;
 
 export type RuleActionNoneType = RuleActionBaseType & {
   actionType: RuleActionTypeEnum.NONE;
@@ -70,8 +62,4 @@ export type RuleActionNotifyType = RuleActionBaseType & {
   actionConfig: NotifyConfigType;
 };
 
-export type RuleActionType =
-  | RuleActionNoneType
-  | RuleActionSetDataType
-  | RuleActionDelayType
-  | RuleActionNotifyType;
+export type RuleActionType = RuleActionNoneType | RuleActionSetDataType | RuleActionDelayType | RuleActionNotifyType;

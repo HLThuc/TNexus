@@ -44,10 +44,7 @@ export class Device {
   @JoinColumn({ name: 'user_id' })
   user!: User;
 
-  @OneToMany(
-    () => DeviceLatestMetric,
-    (deviceLatestMetric) => deviceLatestMetric.device,
-  )
+  @OneToMany(() => DeviceLatestMetric, (deviceLatestMetric) => deviceLatestMetric.device)
   device_latest_metrics!: DeviceLatestMetric[];
 
   @OneToMany(() => Attribute, (attribute) => attribute.device)

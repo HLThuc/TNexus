@@ -1,18 +1,7 @@
 import { Device } from '@/devices/entities/device.entity';
 import type { MetricDataType } from '@/shared/data/common.data';
-import {
-  Column,
-  CreateDateColumn,
-  Entity,
-  JoinColumn,
-  ManyToOne,
-  PrimaryColumn,
-  UpdateDateColumn,
-} from 'typeorm';
-import {
-  AttributeScopeEnum,
-  AttributeTypeEnum,
-} from '../constants/attribute.data';
+import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, PrimaryColumn, UpdateDateColumn } from 'typeorm';
+import { AttributeScopeEnum, AttributeTypeEnum } from '../constants/attribute.data';
 
 @Entity('attributes')
 export class Attribute {

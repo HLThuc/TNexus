@@ -1,14 +1,6 @@
-import {
-  registerDecorator,
-  ValidationArguments,
-  ValidationOptions,
-} from 'class-validator';
+import { registerDecorator, ValidationArguments, ValidationOptions } from 'class-validator';
 
-export function IsSafeObject(
-  maxDepth = 5,
-  maxKeys = 200,
-  validationOptions?: ValidationOptions,
-) {
+export function IsSafeObject(maxDepth = 5, maxKeys = 200, validationOptions?: ValidationOptions) {
   return function (object: object, propertyName: string) {
     registerDecorator({
       name: 'isSafeObject',
@@ -24,10 +16,7 @@ export function IsSafeObject(
           let totalKeys = 0;
           const seenObjects = new WeakSet<object>();
 
-          function check(
-            current: Record<string, unknown>,
-            depth: number,
-          ): boolean {
+          function check(current: Record<string, unknown>, depth: number): boolean {
             if (depth > maxDepth) return false;
 
             if (seenObjects.has(current)) return false;

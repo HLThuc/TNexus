@@ -1,13 +1,7 @@
 import { Body, Controller, Post } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthService } from './auth.service';
-import {
-  LoginDto,
-  LoginResponse,
-  registerUserDto,
-  resetPasswordDto,
-  sendOtpDto,
-} from './dto/auth.dto';
+import { LoginDto, LoginResponse, registerUserDto, resetPasswordDto, sendOtpDto } from './dto/auth.dto';
 
 @ApiTags('1. auth')
 @Controller('auth')
@@ -27,26 +21,20 @@ export class AuthController {
   @Post('send-otp')
   @ApiOperation({
     summary: 'Send OTP for Email Verification',
-    description:
-      'Sends an OTP to the provided email address for user registration or email verification purposes.',
+    description: 'Sends an OTP to the provided email address for user registration or email verification purposes.',
   })
-  async sendOtp(
-    @Body() body: sendOtpDto,
-  ): Promise<{ success: boolean; message: string }> {
+  async sendOtp(@Body() body: sendOtpDto): Promise<{ success: boolean; message: string }> {
     const success = await this.authService.sendOtp(body.email);
     return {
       success: success,
-      message: success
-        ? 'The OTP has been sent to your email!'
-        : 'Failed to send OTP. Please try again.',
+      message: success ? 'The OTP has been sent to your email!' : 'Failed to send OTP. Please try again.',
     };
   }
 
   @Post('register')
   @ApiOperation({
     summary: 'Register New User',
-    description:
-      'Registers a new user with the provided details and returns the created user data.',
+    description: 'Registers a new user with the provided details and returns the created user data.',
   })
   async register(@Body() body: registerUserDto) {
     const newUser = await this.authService.register(body);
@@ -59,35 +47,23 @@ export class AuthController {
   @Post('forgot-password')
   @ApiOperation({
     summary: 'Request Password Reset',
-    description:
-      "Sends a password reset OTP to the user's email address for initiating the password recovery process.",
+    description: "Sends a password reset OTP to the user's email address for initiating the password recovery process.",
   })
-  async forgotPassword(
-    @Body() body: sendOtpDto,
-  ): Promise<{ success: boolean; message: string }> {
+  async forgotPassword(@Body() body: sendOtpDto): Promise<{ success: boolean; message: string }> {
     const success = await this.authService.forgotPassword(body.email);
     return {
       success: success,
-      message: success
-        ? 'Password reset OTP sent successfully!'
-        : 'Failed to send password reset OTP.',
+      message: success ? 'Password reset OTP sent successfully!' : 'Failed to send password reset OTP.',
     };
   }
 
   @Post('reset-password')
   @ApiOperation({
     summary: 'Reset User Password',
-    description:
-      "Resets the user's password using the provided email, new password, and token from the reset request.",
+    description: "Resets the user's password using the provided email, new password, and token from the reset request.",
   })
-  async resetPassword(
-    @Body() body: resetPasswordDto,
-  ): Promise<{ success: boolean; message: string }> {
-    const success = await this.authService.resetPassword(
-      body.email,
-      body.newPassword,
-      body.token,
-    );
+  async resetPassword(@Body() body: resetPasswordDto): Promise<{ success: boolean; message: string }> {
+    const success = await this.authService.resetPassword(body.email, body.newPassword, body.token);
     return {
       success: success,
       message: success

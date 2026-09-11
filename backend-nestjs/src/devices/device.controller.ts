@@ -16,12 +16,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
-import {
-  ApiBearerAuth,
-  ApiOperation,
-  ApiQuery,
-  ApiTags,
-} from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { DeviceService } from './device.service';
 import { CreateDeviceDto, UpdateDeviceDto } from './dto/device.dto';
 import { Device } from './entities/device.entity';
@@ -38,8 +33,7 @@ export class DeviceController {
   @Post()
   @ApiOperation({
     summary: 'Create a new device',
-    description:
-      'Creates a new device for the specified user or current user if no user ID is provided.',
+    description: 'Creates a new device for the specified user or current user if no user ID is provided.',
   })
   async createDevice(
     @CurrentUser() currentUser: CurrentUserDto,
@@ -62,8 +56,7 @@ export class DeviceController {
     name: 'userId',
     required: false,
     type: Number,
-    description:
-      "user ID (If not provided, the current user's ID will be used)",
+    description: "user ID (If not provided, the current user's ID will be used)",
   })
   @ApiQuery({
     name: 'page',
@@ -87,12 +80,7 @@ export class DeviceController {
     data: Device[];
     pagination: PaginationResponse;
   }> {
-    const res = await this.deviceService.getDeviceFromUserId(
-      userId,
-      currentUser,
-      page || 1,
-      limit || 10,
-    );
+    const res = await this.deviceService.getDeviceFromUserId(userId, currentUser, page || 1, limit || 10);
     return {
       success: true,
       ...res,
@@ -122,11 +110,7 @@ export class DeviceController {
     @Body() body: UpdateDeviceDto,
     @Param('id') id: string,
   ): Promise<{ success: boolean; data: Device }> {
-    const updatedDevice = await this.deviceService.updateDevice(
-      id,
-      body,
-      currentUser,
-    );
+    const updatedDevice = await this.deviceService.updateDevice(id, body, currentUser);
     return {
       success: true,
       data: updatedDevice,

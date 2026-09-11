@@ -3,13 +3,7 @@ import { IsSafeObject } from '@/shared/decorators/is-safe-object.decorator';
 import { GetTelemetryDto } from '@/telemetry/dto/telemetry.dto';
 import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import {
-  IsEnum,
-  IsNotEmpty,
-  IsNotEmptyObject,
-  IsObject,
-  IsString,
-} from 'class-validator';
+import { IsEnum, IsNotEmpty, IsNotEmptyObject, IsObject, IsString } from 'class-validator';
 import { AttributeScopeEnum } from '../constants/attribute.data';
 
 export class SaveAttributeDto {

@@ -2,29 +2,16 @@ import { AttributeService } from '@/attributes/attribute.service';
 import { EmailService } from '@/email/email.service';
 import { THRESHOLD_WARNING_EMAIL_TEMPLATE } from '@/email/templates/threshold-warning.template';
 import { RuleActionType } from '@/rules/constants/rule-action.data';
-import {
-  ChannelNofityEnum,
-  QueuedActionRule,
-  QueuedRule,
-  RuleActionTypeEnum,
-} from '@/rules/constants/rule.data';
+import { ChannelNofityEnum, QueuedActionRule, QueuedRule, RuleActionTypeEnum } from '@/rules/constants/rule.data';
 import { RuleService } from '@/rules/rule.service';
 import { getBullMQConfig } from '@/shared/configs/redis.config';
 import { TelemetryScopeEnum } from '@/shared/data/common.enum';
 import { telemetryToAttributeScope } from '@/shared/utils/scope.mapper';
 import { TelemetryService } from '@/telemetry/telemetry.service';
-import {
-  Injectable,
-  Logger,
-  OnModuleDestroy,
-  OnModuleInit,
-} from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Job, Worker } from 'bullmq';
-import {
-  QUEUE_RULE_ACTION_KEY,
-  QUEUE_RULE_KEY,
-} from '../constants/rule-queue.data';
+import { QUEUE_RULE_ACTION_KEY, QUEUE_RULE_KEY } from '../constants/rule-queue.data';
 import { RuleQueueService } from './rule-queue.service';
 
 @Injectable()
@@ -76,27 +63,16 @@ export class RuleQueueWorker implements OnModuleInit, OnModuleDestroy {
   }
 
   async handeRuleExecution(job: Job<QueuedRule>): Promise<void> {
-    await this.ruleQueueService.addRuleAction(
-      job.data.ruleId,
-      1,
-      job.data.totalActionNumber,
-    );
+    await this.ruleQueueService.addRuleAction(job.data.ruleId, 1, job.data.totalActionNumber);
   }
 
   async handeRuleActionExecution(job: Job<QueuedActionRule>): Promise<void> {
     const { ruleId, executingActionOrder } = job.data;
-    const action = (await this.ruleService.getActionByRuleIdAndOrder(
-      ruleId,
-      executingActionOrder,
-    )) as RuleActionType;
+    const action = (await this.ruleService.getActionByRuleIdAndOrder(ruleId, executingActionOrder)) as RuleActionType;
     if (action.actionType === RuleActionTypeEnum.SET_DATA) {
       if (action.actionConfig.scope === TelemetryScopeEnum.TELEMETRY) {
         const actionConfig = action.actionConfig;
-        await this.telemetryService.saveSingleData(
-          actionConfig.deviceId,
-          actionConfig.metricName,
-          actionConfig.value,
-        );
+        await this.telemetryService.saveSingleData(actionConfig.deviceId, actionConfig.metricName, actionConfig.value);
       } else {
         const actionConfig = action.actionConfig;
         await this.attributeService.saveSingleData(
@@ -119,26 +95,15 @@ export class RuleQueueWorker implements OnModuleInit, OnModuleDestroy {
           content: action.actionConfig.content,
           timestamp: new Date(),
         };
-        const html = this.emailService.renderTemplate(
-          THRESHOLD_WARNING_EMAIL_TEMPLATE,
-          context,
-        );
+        const html = this.emailService.renderTemplate(THRESHOLD_WARNING_EMAIL_TEMPLATE, context);
         const subject = `[Notification] Rule "${rule.name}" Triggered`;
-        await this.emailService.sendEmail(
-          action.actionConfig.target,
-          subject,
-          html,
-        );
+        await this.emailService.sendEmail(action.actionConfig.target, subject, html);
       }
     }
     // case delay: has been delay at step add to queue => bypass
     // case none: bypass
     if (executingActionOrder >= job.data.totalActionNumber) return;
-    await this.ruleQueueService.addRuleAction(
-      ruleId,
-      executingActionOrder + 1,
-      job.data.totalActionNumber,
-    );
+    await this.ruleQueueService.addRuleAction(ruleId, executingActionOrder + 1, job.data.totalActionNumber);
   }
 
   async onModuleDestroy() {

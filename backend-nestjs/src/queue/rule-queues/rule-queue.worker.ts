@@ -87,6 +87,7 @@ export class RuleQueueWorker implements OnModuleInit, OnModuleDestroy {
       if (action.actionConfig.channel === ChannelNofityEnum.EMAIL) {
         const rule = await this.ruleService.getRuleById(ruleId);
         if (!rule) {
+          this.logger.error('cannot find parent rule');
           // maybe parent rule has been delete or disabled
           return;
         }

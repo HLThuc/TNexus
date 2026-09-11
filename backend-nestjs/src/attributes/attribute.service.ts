@@ -4,7 +4,7 @@ import { MetricDataType } from '@/shared/data/common.data';
 import { CompareOperatorEnum } from '@/shared/data/common.enum';
 import { compareTelemetryData } from '@/shared/utils/compare.util';
 import { CurrentUserDto } from '@/users/dto/user.dto';
-import { Injectable, InternalServerErrorException } from '@nestjs/common';
+import { Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { DataSource } from 'typeorm/browser';
@@ -14,6 +14,7 @@ import { Attribute } from './entities/attribute.entity';
 
 @Injectable()
 export class AttributeService {
+  private logger = new Logger(AttributeService.name);
   constructor(
     private readonly deviceService: DeviceService,
     @InjectDataSource()
@@ -66,7 +67,11 @@ export class AttributeService {
       await manager.save(Attribute, records);
     });
     for (const [key, value] of Object.entries(rawData)) {
-      await this.ruleService.checkHandleThreshold(payload.deviceId, payload.scope, key, value);
+      try {
+        await this.ruleService.checkHandleThreshold(payload.deviceId, payload.scope, key, value);
+      } catch (err) {
+        this.logger.error(`check threshold attribute error: ${err}`);
+      }
     }
   }
 

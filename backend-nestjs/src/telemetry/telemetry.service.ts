@@ -51,7 +51,11 @@ export class TelemetryService {
     const cacheData: TelemetryCachedSinglelData[] = [];
     await this.telemetryBatchService.saveData(deviceId, data);
     for (const [key, value] of Object.entries(data)) {
-      await this.ruleService.checkHandleThreshold(payload.deviceId, TelemetryScopeEnum.TELEMETRY, key, value);
+      try {
+        await this.ruleService.checkHandleThreshold(payload.deviceId, TelemetryScopeEnum.TELEMETRY, key, value);
+      } catch (err) {
+        this.logger.error(`check rule threshold failed with error: ${err}`);
+      }
       cacheData.push({
         timestamp: now,
         value: value,

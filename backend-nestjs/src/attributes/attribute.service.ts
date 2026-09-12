@@ -8,8 +8,8 @@ import { Injectable, InternalServerErrorException, Logger } from '@nestjs/common
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { DataSource } from 'typeorm/browser';
-import { AttributeData, AttributeScopeEnum, AttributeTypeEnum } from './constants/attribute.data';
-import { DeleteAttributeDto, GetAttributeDto, SaveAttributeDto } from './dto/attribute.dto';
+import { AttributeData, AttributeScopeEnum, AttributeTypeEnum, SaveAttributeType } from './constants/attribute.data';
+import { DeleteAttributeDto, GetAttributeDto } from './dto/attribute.dto';
 import { Attribute } from './entities/attribute.entity';
 
 @Injectable()
@@ -47,8 +47,8 @@ export class AttributeService {
     throw new InternalServerErrorException(`invalid attribute type: ${valueType}`);
   }
 
-  async saveAttribute(payload: SaveAttributeDto, currentUser: CurrentUserDto): Promise<void> {
-    await this.deviceService.validateDeviceOwnership(payload.deviceId, currentUser);
+  async saveAttribute(payload: SaveAttributeType, currentUser?: CurrentUserDto): Promise<void> {
+    if (currentUser) await this.deviceService.validateDeviceOwnership(payload.deviceId, currentUser);
     const rawData = payload.data;
     const records: Partial<Attribute>[] = [];
     for (const [key, value] of Object.entries(rawData)) {
@@ -140,16 +140,5 @@ export class AttributeService {
       return false;
     }
     return compareTelemetryData(attributeData.value, value, operator);
-  }
-
-  async saveSingleData(deviceId: string, scope: AttributeScopeEnum, key: string, value: MetricDataType): Promise<void> {
-    const valueType = this.getValueType(value);
-    await this.attributeRepository.save({
-      deviceId,
-      scope,
-      key,
-      valueType,
-      value,
-    });
   }
 }

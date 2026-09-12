@@ -1,4 +1,5 @@
 import { AttributeService } from '@/attributes/attribute.service';
+import { SaveAttributeType } from '@/attributes/constants/attribute.data';
 import { EmailService } from '@/email/email.service';
 import { THRESHOLD_WARNING_EMAIL_TEMPLATE } from '@/email/templates/threshold-warning.template';
 import { RedisService } from '@/redis/redis.service';
@@ -8,6 +9,7 @@ import { RuleService } from '@/rules/rule.service';
 import { getBullMQConfig } from '@/shared/configs/redis.config';
 import { TelemetryScopeEnum } from '@/shared/data/common.enum';
 import { telemetryToAttributeScope } from '@/shared/utils/scope.mapper';
+import { saveTelemetryType } from '@/telemetry/constants/telemetry.data';
 import { TelemetryService } from '@/telemetry/telemetry.service';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -48,7 +50,7 @@ export class RuleQueueWorker implements OnModuleInit, OnModuleDestroy {
     this.ruleActionWorker = new Worker(
       QUEUE_RULE_ACTION_KEY,
       async (job: Job<QueuedActionRule>) => {
-        this.logger.log(`Triggering Rule Action Job: ${job.name}`);
+        this.logger.log(`Triggering Rule Action Job: ${job.name}-${job.data.executingActionOrder}`);
         await this.handeRuleActionExecution(job);
       },
       {
@@ -74,15 +76,19 @@ export class RuleQueueWorker implements OnModuleInit, OnModuleDestroy {
     if (action.actionType === RuleActionTypeEnum.SET_DATA) {
       if (action.actionConfig.scope === TelemetryScopeEnum.TELEMETRY) {
         const actionConfig = action.actionConfig;
-        await this.telemetryService.saveSingleData(actionConfig.deviceId, actionConfig.metricName, actionConfig.value);
+        const tlData: saveTelemetryType = {
+          deviceId: actionConfig.deviceId,
+          data: { [actionConfig.metricName]: actionConfig.value },
+        };
+        await this.telemetryService.saveData(tlData);
       } else {
         const actionConfig = action.actionConfig;
-        await this.attributeService.saveSingleData(
-          actionConfig.deviceId,
-          telemetryToAttributeScope(actionConfig.scope),
-          actionConfig.metricName,
-          actionConfig.value,
-        );
+        const atData: SaveAttributeType = {
+          deviceId: actionConfig.deviceId,
+          scope: telemetryToAttributeScope(actionConfig.scope),
+          data: { [actionConfig.metricName]: actionConfig.value },
+        };
+        await this.attributeService.saveAttribute(atData);
       }
       // TODO: notify to devices if needed
     } else if (action.actionType === RuleActionTypeEnum.NOTIFICATION) {
@@ -107,7 +113,7 @@ export class RuleQueueWorker implements OnModuleInit, OnModuleDestroy {
     // case none: bypass
     await this.redisService.redisClient.hdel(this.ruleQueueService.getRuleJobId(ruleId), job.id!);
     if (executingActionOrder >= job.data.totalActionNumber - 1) return;
-    await this.ruleQueueService.addRuleAction(ruleId, executingActionOrder, job.data.totalActionNumber);
+    await this.ruleQueueService.addRuleAction(ruleId, executingActionOrder + 1, job.data.totalActionNumber);
   }
 
   async onModuleDestroy() {

@@ -36,7 +36,7 @@ export const RuleActionDelayExample = [
   {
     actionType: RuleActionTypeEnum.DELAY,
     actionConfig: {
-      delay_time: 60_000,
+      delayTime: 60,
     },
     subCondition: null,
     executionOrder: 0,
@@ -86,7 +86,7 @@ export const RuleActionMultipleExample = [
   {
     actionType: RuleActionTypeEnum.DELAY,
     actionConfig: {
-      delay_time: 60_000,
+      delayTime: 60,
     },
     subCondition: {
       type: SubConditionTypeEnum.THRESHOLD,

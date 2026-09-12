@@ -43,7 +43,7 @@ export type RuleActionSetDataType = RuleActionBaseType & {
 };
 
 export type DelayConfigType = {
-  delay_time: number; // milisecond
+  delayTime: number; // second
 };
 
 export type RuleActionDelayType = RuleActionBaseType & {

@@ -1,6 +1,6 @@
 import { CompareOperatorEnum, TelemetryScopeEnum } from '@/shared/data/common.enum';
 import { IsFuture } from '@/shared/decorators/is-future.decorator';
-import { Transform, Type } from 'class-transformer';
+import { Type } from 'class-transformer';
 import {
   ArrayNotEmpty,
   Equals,
@@ -126,10 +126,13 @@ export class CreateRuleDto {
   @IsNotEmpty()
   name!: string;
 
+  /**
+   * @description Minimum interval between runs; events occurring within this period will be ignored; time unit: seconds.
+   */
   @IsNumber()
-  @Min(1)
-  @Transform(({ value }) => value * 60_000)
-  maxInterval!: number;
+  @Min(60)
+  @Max(2_592_000) //1 month
+  minInterval!: number;
 
   @IsBoolean()
   isActive!: boolean;

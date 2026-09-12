@@ -1,3 +1,5 @@
+import { SaveAttributeDto } from '../dto/attribute.dto';
+
 export enum AttributeScopeEnum {
   CLIENT = 'CLIENT',
   SERVER = 'SERVER',
@@ -19,3 +21,5 @@ export class AttributeSingleData {
 }
 
 export type AttributeData = Record<string, AttributeSingleData>;
+
+export type SaveAttributeType = InstanceType<typeof SaveAttributeDto>;

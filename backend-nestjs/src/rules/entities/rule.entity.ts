@@ -30,8 +30,8 @@ export class Rule {
   @Column({ type: 'jsonb' })
   condition!: RuleCondition;
 
-  @Column({ name: 'max_interval', type: 'int' })
-  maxInterval!: number;
+  @Column({ name: 'min_interval', type: 'int', comment: 'unit: second' })
+  minInterval!: number;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;

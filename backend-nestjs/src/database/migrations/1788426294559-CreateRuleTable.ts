@@ -9,7 +9,7 @@ export class CreateRuleTable1788426294559 implements MigrationInterface {
                 "name" character varying NOT NULL,
                 "is_active" boolean NOT NULL DEFAULT FALSE,
                 "condition" jsonb,
-                "max_interval" int NOT NULL,
+                "min_interval" int NOT NULL,
                 "created_at" TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
                 "updated_at" TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
                 CONSTRAINT "PK_rules_id" PRIMARY KEY ("id"),

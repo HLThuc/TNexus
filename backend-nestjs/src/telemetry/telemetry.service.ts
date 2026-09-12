@@ -1,6 +1,5 @@
 import { DeviceService } from '@/devices/device.service';
 import { RuleService } from '@/rules/rule.service';
-import { MetricDataType } from '@/shared/data/common.data';
 import { CompareOperatorEnum, OrderByEnum, TelemetryScopeEnum } from '@/shared/data/common.enum';
 import { compareTelemetryData } from '@/shared/utils/compare.util';
 import { processTelemetryRawData } from '@/shared/utils/process-telemetry-data.util';
@@ -9,13 +8,9 @@ import { ForbiddenException, HttpException, HttpStatus, Injectable, Logger } fro
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Between, In, Repository } from 'typeorm';
+import { saveTelemetryType } from './constants/telemetry.data';
 import { DeviceLatestMetricCacheService } from './device-latest-metric-cache.service';
-import {
-  GetTelemetryHistoryDto,
-  saveTelemetryDto,
-  TelemetryCachedSinglelData,
-  TelemetryHistoryData,
-} from './dto/telemetry.dto';
+import { GetTelemetryHistoryDto, TelemetryCachedSinglelData, TelemetryHistoryData } from './dto/telemetry.dto';
 import { DeviceLatestMetric } from './entities/device-latest-metric.entity';
 import { Telemetry } from './entities/telemetry.entity';
 import { TelemetryBatchService } from './telemetry-batch.service';
@@ -34,8 +29,8 @@ export class TelemetryService {
     private readonly deviceLatestMetricRepository: Repository<DeviceLatestMetric>,
   ) {}
 
-  async saveData(payload: saveTelemetryDto, currentUser: CurrentUserDto): Promise<void> {
-    await this.deviceService.validateDeviceOwnership(payload.deviceId, currentUser);
+  async saveData(payload: saveTelemetryType, currentUser?: CurrentUserDto): Promise<void> {
+    if (currentUser) await this.deviceService.validateDeviceOwnership(payload.deviceId, currentUser);
     const { deviceId, data } = payload;
     if (typeof payload.data !== 'object') {
       throw new HttpException('data input must be object type', HttpStatus.FORBIDDEN);
@@ -62,7 +57,7 @@ export class TelemetryService {
         metricName: key,
       });
     }
-    await this.deviceLatestMetricCacheService.saveMulti(currentUser.id, cacheData);
+    await this.deviceLatestMetricCacheService.saveMulti(payload.deviceId, cacheData);
   }
 
   async getLatestTelemetryData(
@@ -215,29 +210,6 @@ export class TelemetryService {
     // get data from object
     const checkingData = processTelemetryRawData(latestTelmetry);
     return compareTelemetryData(checkingData, value, operator);
-  }
-
-  async saveSingleData(deviceId: string, key: string, value: MetricDataType): Promise<void> {
-    const record = this.deviceLatestMetricRepository.create({
-      deviceId: deviceId,
-      metricName: key,
-      timestamp: new Date(),
-    });
-    const valueType = typeof value;
-    if (valueType === 'number') {
-      if (Number.isInteger(value)) {
-        record.valInt = value as number;
-      } else {
-        record.valDouble = value as number;
-      }
-    } else if (valueType === 'boolean') {
-      record.valBoolean = value as boolean;
-    } else if (valueType === 'string') {
-      record.valString = value as string;
-    } else if (valueType === 'object') {
-      record.valJson = value as Record<string, unknown>;
-    }
-    await this.deviceLatestMetricRepository.save(record);
   }
 
   /**

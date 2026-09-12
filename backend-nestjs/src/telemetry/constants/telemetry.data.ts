@@ -1,4 +1,5 @@
 import { MetricDataType } from '@/shared/data/common.data';
+import { saveTelemetryDto } from '../dto/telemetry.dto';
 
 export type TelemetryQueueData = {
   timestamp: Date;
@@ -31,3 +32,5 @@ export type DeviceLatestMetricRawType = {
   deleted_at: Date | null;
   last_deleted_at: Date | null;
 };
+
+export type saveTelemetryType = InstanceType<typeof saveTelemetryDto>;

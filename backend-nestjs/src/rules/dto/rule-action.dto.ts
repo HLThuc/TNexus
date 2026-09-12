@@ -11,6 +11,8 @@ import {
   IsOptional,
   IsString,
   Matches,
+  Max,
+  Min,
   ValidateNested,
 } from 'class-validator';
 import { ChannelNofityEnum, RuleActionTypeEnum, SubConditionTypeEnum } from '../constants/rule.data';
@@ -129,7 +131,9 @@ export class RuleActionSetDataDto extends RuleActionBaseDto {
 
 export class DelayConfigDto {
   @IsNumber()
-  delay_time!: number; // milisecond
+  @Min(1)
+  @Max(86400)
+  delayTime!: number; // second
 }
 
 export class RuleActionDelayDto extends RuleActionBaseDto {

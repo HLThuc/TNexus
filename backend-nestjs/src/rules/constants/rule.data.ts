@@ -36,7 +36,7 @@ export type QueuedRuleThreshold = {
   operator: CompareOperatorEnum;
   value: string | number;
   ruleId: string;
-  maxInterval: number;
+  minInterval: number;
   lastRun: number | null;
 };
 

@@ -64,7 +64,7 @@ export class RuleQueueService implements OnModuleInit, OnModuleDestroy {
         metricName: condition.metricName,
         value: condition.value,
         operator: condition.operator,
-        maxInterval: data.maxInterval,
+        minInterval: data.minInterval,
         lastRun: null,
         ruleId: ruleId,
       };
@@ -187,7 +187,7 @@ export class RuleQueueService implements OnModuleInit, OnModuleDestroy {
     // check action
     let delay: number | undefined = undefined;
     if (action.actionType === RuleActionTypeEnum.DELAY) {
-      delay = action.actionConfig.delay_time;
+      delay = action.actionConfig.delayTime * 1000;
     }
     const jobId = this.genRuleActionJobId(ruleId);
     const payload: QueuedActionRule = {

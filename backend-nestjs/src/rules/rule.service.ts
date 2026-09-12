@@ -107,7 +107,7 @@ export class RuleService implements OnApplicationBootstrap {
         userId: payload.userId,
         name: payload.name,
         condition: payload.condition,
-        maxInterval: payload.maxInterval,
+        minInterval: payload.minInterval,
         isActive: payload.isActive,
       });
       const ruleActionRecords = payload.ruleActions.map((ruleAction, index) => {
@@ -168,6 +168,12 @@ export class RuleService implements OnApplicationBootstrap {
         const ruleCondition = payload.condition;
         await this.deviceService.validateDeviceOwnership(ruleCondition.deviceId, currentUser);
       }
+      payload.ruleActions.sort((a, b) => a.executionOrder - b.executionOrder);
+      for (const [index, action] of payload.ruleActions.entries()) {
+        if (action.executionOrder !== index) {
+          throw new BadRequestException('executionOrder must start at 0 and increment.');
+        }
+      }
       for (const action of payload.ruleActions) {
         if (action.actionType === RuleActionTypeEnum.SET_DATA) {
           const actionConfig = action.actionConfig;
@@ -183,7 +189,8 @@ export class RuleService implements OnApplicationBootstrap {
         userId: payload.userId,
         name: payload.name,
         condition: payload.condition,
-        maxInterval: payload.maxInterval,
+        minInterval: payload.minInterval,
+        isActive: payload.isActive,
       });
       const ruleActionRecords = payload.ruleActions.map((ruleAction, index) => {
         return manager.create(RuleAction, {
@@ -275,7 +282,7 @@ export class RuleService implements OnApplicationBootstrap {
       const data = JSON.parse(rawData) as QueuedRuleThreshold;
       const now = new Date();
       // if has rust run then skip this time
-      if (data.lastRun && now.getTime() - data.lastRun < data.maxInterval) {
+      if (data.lastRun && now.getTime() - data.lastRun < data.minInterval * 1000) {
         return;
       }
       if (!compareTelemetryData(newValue, data.value, data.operator)) {

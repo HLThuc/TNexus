@@ -1,4 +1,4 @@
-FROM redis:7-alpine
+FROM redis:7.4-alpine
 
 # Create a directory for Redis configuration
 RUN mkdir -p /etc/redis

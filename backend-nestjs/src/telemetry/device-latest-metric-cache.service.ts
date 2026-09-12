@@ -15,7 +15,16 @@ export class DeviceLatestMetricCacheService implements OnModuleInit {
   ) {}
 
   onModuleInit() {
-    this.DvLatestMetricCacheTimeout = this.configService.get<number>('DV_LATEST_METRIC_CACHE_TIMEOUT', 300);
+    this.DvLatestMetricCacheTimeout = +this.configService.get<number>('DV_LATEST_METRIC_CACHE_TIMEOUT', 300);
+    const telemetryFlushInterval = +this.configService.get<number>('TELEMETRY_FLUSH_INTERVAL_SEC', 30);
+    if (this.DvLatestMetricCacheTimeout <= telemetryFlushInterval) {
+      const errorMsg =
+        `[CRITICAL CONFIG ERROR] DV_LATEST_METRIC_CACHE_TIMEOUT (${this.DvLatestMetricCacheTimeout}s) ` +
+        `must be GREATER than TELEMETRY_FLUSH_INTERVAL_SEC (${telemetryFlushInterval}s) to prevent serving stale DB data before flush.`;
+
+      this.logger.error(errorMsg);
+      process.exit(1);
+    }
   }
 
   /**
@@ -49,7 +58,7 @@ export class DeviceLatestMetricCacheService implements OnModuleInit {
 
   async getMulti(deviceId: string, metricNames: string[]): Promise<{ data: TelemetryHistoryData; rest: string[] }> {
     const finalData: TelemetryHistoryData = {};
-    const redisPipeline = this.redisService.getPipeline();
+    const redisPipeline = this.redisService.redisClient.pipeline();
     for (const metricName of metricNames) {
       const redisKey = `tlcached-${deviceId}-${metricName}`;
       redisPipeline.get(redisKey);
@@ -74,7 +83,7 @@ export class DeviceLatestMetricCacheService implements OnModuleInit {
   }
 
   async deleteMulti(deviceId: string, keys: string[]): Promise<void> {
-    const redisPipeline = this.redisService.getPipeline();
+    const redisPipeline = this.redisService.redisClient.pipeline();
     for (const key of keys) {
       const redisKey = `tlcached-${deviceId}-${key}`;
       redisPipeline.del(redisKey);

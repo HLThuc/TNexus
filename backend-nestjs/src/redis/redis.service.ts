@@ -1,7 +1,7 @@
 import { getRedisConfig } from '@/shared/configs/redis.config';
 import { Injectable, InternalServerErrorException, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import Redis, { ChainableCommander } from 'ioredis';
+import Redis from 'ioredis';
 
 @Injectable()
 export class RedisService implements OnModuleInit, OnModuleDestroy {
@@ -12,6 +12,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
 
   async onModuleInit() {
     this.client = new Redis(getRedisConfig(this.configService));
+    if (this.configService.get<string>('ENVIROMENT') !== 'development') return;
     try {
       // FLUSHDB: delete all key of current database
       // FLUSHALL: delete all key in all database of Redis server
@@ -32,12 +33,17 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     throw new InternalServerErrorException(`invalid input data type: ${typeof data}`);
   }
 
+  get redisClient(): Redis {
+    return this.client;
+  }
+
   async set(key: string, value: unknown, seconds?: number): Promise<void> {
     const payload = this.transfromData(value);
     if (seconds) {
       await this.client.set(key, payload, 'EX', seconds);
+    } else {
+      await this.client.set(key, payload);
     }
-    await this.client.set(key, payload);
   }
 
   async msetObj(data: Record<string, unknown>, seconds?: number): Promise<void> {
@@ -54,11 +60,6 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
       }
     }
     await pipeline.exec();
-  }
-
-  async hasKey(key: string): Promise<boolean> {
-    const result = await this.client.exists(key);
-    return result === 1;
   }
 
   async get(key: string): Promise<string | null> {
@@ -79,14 +80,6 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   async rpush(key: string, data: unknown): Promise<number> {
     const payload = this.transfromData(data);
     return await this.client.rpush(key, payload);
-  }
-
-  getPipeline(): ChainableCommander<'resp2'> {
-    return this.client.pipeline();
-  }
-
-  async getLen(key: string): Promise<number> {
-    return this.client.llen(key);
   }
 
   /**

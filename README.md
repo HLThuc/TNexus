@@ -16,3 +16,5 @@
 - handle retry when telemetry flush failed
 - hanele telemetry data in redis queue when crash server, power outage, ...
 - handle telemetry data in queue when delete telemtry data
+- verify email domain
+- limit mail by using queue

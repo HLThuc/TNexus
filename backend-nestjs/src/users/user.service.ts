@@ -115,6 +115,7 @@ export class UserService {
         ? await this.userRepository.find({
             take: limit,
             skip: offset,
+            order: { id: 'ASC' },
           })
         : await this.userRepository
             .createQueryBuilder('adm')
@@ -124,6 +125,7 @@ export class UserService {
             })
             .take(limit)
             .skip(offset)
+            .orderBy('adm.id', 'ASC')
             .getMany();
     const usersResult = users.map((user) => {
       delete (user as Partial<User>).passwordHash;

@@ -1,9 +1,10 @@
-import { Injectable, InternalServerErrorException } from '@nestjs/common';
+import { Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Resend } from 'resend';
 
 @Injectable()
 export class EmailService {
+  private logger = new Logger(EmailService.name);
   private resend: Resend;
   private emailFrom: string;
   constructor(private readonly configService: ConfigService) {

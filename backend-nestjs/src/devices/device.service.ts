@@ -81,6 +81,7 @@ export class DeviceService {
       ? await this.deviceRepository.find({
           take: limit,
           skip: offset,
+          order: { id: 'ASC' },
         })
       : await this.deviceRepository
           .createQueryBuilder('device')
@@ -89,6 +90,7 @@ export class DeviceService {
           .orWhere('user.parent_id = :userId', { userId })
           .take(limit)
           .skip(offset)
+          .orderBy('device.id', 'ASC')
           .getMany();
     return {
       data: devices,

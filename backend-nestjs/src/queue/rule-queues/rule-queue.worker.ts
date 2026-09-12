@@ -1,6 +1,7 @@
 import { AttributeService } from '@/attributes/attribute.service';
 import { EmailService } from '@/email/email.service';
 import { THRESHOLD_WARNING_EMAIL_TEMPLATE } from '@/email/templates/threshold-warning.template';
+import { RedisService } from '@/redis/redis.service';
 import { RuleActionType } from '@/rules/constants/rule-action.data';
 import { ChannelNofityEnum, QueuedActionRule, QueuedRule, RuleActionTypeEnum } from '@/rules/constants/rule.data';
 import { RuleService } from '@/rules/rule.service';
@@ -21,12 +22,13 @@ export class RuleQueueWorker implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(RuleQueueWorker.name);
 
   constructor(
-    private configService: ConfigService,
-    private ruleService: RuleService,
-    private ruleQueueService: RuleQueueService,
-    private telemetryService: TelemetryService,
-    private attributeService: AttributeService,
-    private emailService: EmailService,
+    private readonly configService: ConfigService,
+    private readonly ruleService: RuleService,
+    private readonly ruleQueueService: RuleQueueService,
+    private readonly telemetryService: TelemetryService,
+    private readonly attributeService: AttributeService,
+    private readonly emailService: EmailService,
+    private readonly redisService: RedisService,
   ) {}
 
   onModuleInit() {
@@ -101,9 +103,10 @@ export class RuleQueueWorker implements OnModuleInit, OnModuleDestroy {
         await this.emailService.sendEmail(action.actionConfig.target, subject, html);
       }
     }
-    // case delay: has been delay at step add to queue => bypass
+    // case delay: has been delay by queue => bypass
     // case none: bypass
-    if (executingActionOrder >= job.data.totalActionNumber) return;
+    await this.redisService.redisClient.hdel(this.ruleQueueService.getRuleJobId(ruleId), job.id!);
+    if (executingActionOrder >= job.data.totalActionNumber - 1) return;
     await this.ruleQueueService.addRuleAction(ruleId, executingActionOrder, job.data.totalActionNumber);
   }
 

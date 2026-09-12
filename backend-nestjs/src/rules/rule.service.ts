@@ -45,28 +45,45 @@ export class RuleService implements OnApplicationBootstrap {
 
   async onApplicationBootstrap() {
     this.logger.log('Server started! Reloading active rules sequentially...');
+    await this.flushAllAndRecreate();
+  }
 
-    const activeRules = await this.ruleRepository.find({
+  private async flushAllAndRecreate() {
+    const totalRules = await this.ruleRepository.count({
       where: { isActive: true },
     });
-
+    if (totalRules === 0) {
+      this.logger.log('No active rules found to sync on startup.');
+      return;
+    }
     let successCount = 0;
     let failCount = 0;
-    for (const rule of activeRules) {
-      try {
-        await this.eventEmitter.emitAsync(RuleCreatedEvent.EVENT, new RuleCreatedEvent(rule));
 
-        successCount++;
-        this.logger.log(`[${successCount}/${activeRules.length}] Loaded rule: ${rule.id}`);
-      } catch (error) {
-        failCount++;
-        const errorMessage = error instanceof Error ? error.stack : String(error);
-        this.logger.error(`[X] Failed to load rule ${rule.id}:`, errorMessage);
+    for (let i = 0; i < totalRules; i += 200) {
+      const activeRules = await this.ruleRepository.find({
+        where: { isActive: true },
+        take: 200,
+        ...(i && { skip: i }),
+        order: { id: 'ASC' },
+      });
+      for (const rule of activeRules) {
+        try {
+          await this.eventEmitter.emitAsync(RuleDeletedEvent.EVENT, new RuleDeletedEvent(rule));
+          await this.eventEmitter.emitAsync(RuleCreatedEvent.EVENT, new RuleCreatedEvent(rule));
+
+          successCount++;
+          this.logger.log(`[${successCount}/${totalRules}] Loaded rule: ${rule.id}`);
+        } catch (error) {
+          failCount++;
+          const errorMessage = error instanceof Error ? error.stack : String(error);
+          this.logger.error(`[X] Failed to load rule ${rule.id}:`, errorMessage);
+        }
       }
     }
 
     this.logger.log(`Startup sync finished! Success: ${successCount}, Failed: ${failCount}`);
   }
+
   async createNewRule(payload: CreateRuleDto, currentUser: CurrentUserDto): Promise<Rule> {
     await this.userService.validateUserManager(currentUser, payload.userId);
     return await this.dataSource.transaction(async (manager) => {
@@ -220,7 +237,7 @@ export class RuleService implements OnApplicationBootstrap {
   async checkDeleteThreshold(deviceId: string, scope: TelemetryScopeEnum | AttributeScopeEnum, metricNames: string[]) {
     for (const metricName of metricNames) {
       const key = `threshold-${deviceId}-${scope}-${metricName}`;
-      const existKey = await this.redisService.hasKey(key);
+      const existKey = await this.redisService.redisClient.exists(key);
       if (existKey) {
         const rawData = await this.redisService.get(key);
         if (!rawData) {
@@ -249,7 +266,7 @@ export class RuleService implements OnApplicationBootstrap {
     newValue: any,
   ): Promise<void> {
     const key = `threshold-${deviceId}-${scope}-${metricName}`;
-    const existKey = await this.redisService.hasKey(key);
+    const existKey = await this.redisService.redisClient.exists(key);
     if (existKey) {
       const rawData = await this.redisService.get(key);
       if (!rawData) {

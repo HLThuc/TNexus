@@ -44,9 +44,17 @@ export class RuleQueueService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
+  getRuleJobId(ruleId: string): string {
+    return `rule-${ruleId}`;
+  }
+
+  genRuleActionJobId(ruleId: string): string {
+    return `rule-action-${ruleId}-${crypto.randomUUID().substring(0, 8)}`;
+  }
+
   async addRule(ruleId: string, data: RuleType): Promise<void> {
     const condition = data.condition;
-
+    const ruleJobId = this.getRuleJobId(ruleId);
     // 1. THRESHOLD RULE: Save directly to Redis Key/Hash
     if (condition.type === RuleConditionTypeEnum.THRESHOLD) {
       const key = `threshold-${condition.deviceId}-${condition.scope}-${condition.metricName}`;
@@ -71,14 +79,14 @@ export class RuleQueueService implements OnModuleInit, OnModuleDestroy {
       totalActionNumber: totalActionNUmber,
     };
     const jobOptions: JobsOptions = {
-      jobId: `rule-${ruleId}`,
+      jobId: ruleJobId,
       delay,
       removeOnComplete: true,
     };
 
     // 2. ONCE RULE: Delayed Job
     if (condition.type === RuleConditionTypeEnum.ONCE) {
-      await this.ruleQueue.add(`rule-${ruleId}`, payload, jobOptions);
+      await this.ruleQueue.add(ruleJobId, payload, jobOptions);
       return;
     }
     const date = condition.startTime;
@@ -97,14 +105,14 @@ export class RuleQueueService implements OnModuleInit, OnModuleDestroy {
       cronPattern = `${minutes} ${hours} ${cronDays} * *`;
     }
     await this.ruleQueue.upsertJobScheduler(
-      `rule-${ruleId}`,
+      ruleJobId,
       {
         pattern: cronPattern,
         tz: 'UTC',
         startDate: date,
       },
       {
-        name: `rule-${ruleId}`,
+        name: `name of ${ruleJobId}`,
         data: payload,
         opts: { removeOnComplete: true, removeOnFail: true },
       },
@@ -181,7 +189,7 @@ export class RuleQueueService implements OnModuleInit, OnModuleDestroy {
     if (action.actionType === RuleActionTypeEnum.DELAY) {
       delay = action.actionConfig.delay_time;
     }
-    const jobId = `ruleAction-${ruleId}`;
+    const jobId = this.genRuleActionJobId(ruleId);
     const payload: QueuedActionRule = {
       ruleId: ruleId,
       executingActionOrder: executionOrder,
@@ -194,15 +202,23 @@ export class RuleQueueService implements OnModuleInit, OnModuleDestroy {
       removeOnFail: true,
       removeDependencyOnFailure: true,
     };
+    const hsetData = JSON.stringify({
+      time: new Date(),
+      ruleActionId: action.id,
+    });
+    await this.redisService.redisClient.hset(this.getRuleJobId(ruleId), { [jobId]: hsetData });
     await this.ruleActionQueue.add(QUEUE_RULE_ACTION_KEY, payload, jobOptions);
   }
 
   async removeRule(ruleId: string, data: RuleType): Promise<void> {
-    const jobId = `rule-${ruleId}`;
-    const actionJobId = `ruleAction-${ruleId}`;
+    const jobId = this.getRuleJobId(ruleId);
+    const actionJobIds = await this.redisService.redisClient.hgetall(jobId);
+    for (const actionJobId of Object.keys(actionJobIds)) {
+      await this.ruleQueue.remove(actionJobId);
+    }
     await this.ruleQueue.remove(jobId);
-    await this.ruleQueue.remove(actionJobId);
     await this.ruleQueue.removeJobScheduler(jobId);
+    await this.redisService.del(jobId);
     if (data.condition.type === RuleConditionTypeEnum.THRESHOLD) {
       const condition = data.condition;
       const key = `threshold-${condition.deviceId}-${condition.scope}-${condition.metricName}`;

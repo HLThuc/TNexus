@@ -30,7 +30,7 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit() {
     this.flushBatchSize = this.configService.get<number>('TELEMETRY_BATCH_SIZE', 500);
-    this.flushIntervalSecond = this.configService.get<number>('TELEMETRY_FLUSH_INTERVAL_SEC', 5);
+    this.flushIntervalSecond = this.configService.get<number>('TELEMETRY_FLUSH_INTERVAL_SEC', 30);
 
     this.maxBatchSize = this.flushBatchSize * 5;
 
@@ -142,7 +142,7 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
    * @returns true if can save, otherwise return false
    */
   async checkQueueNumber(insertingCount: number): Promise<boolean> {
-    const len = await this.redisService.getLen(this.TELEMETRY_REDIS_KEY);
+    const len = await this.redisService.redisClient.llen(this.TELEMETRY_REDIS_KEY);
     if (len + insertingCount > this.maxBatchSize) {
       return false;
     }
@@ -173,7 +173,7 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
         }
       }
     });
-    const redisPipeline = this.redisService.getPipeline();
+    const redisPipeline = this.redisService.redisClient.pipeline();
     validKeys.forEach((key) => {
       redisPipeline.get(key);
     });
@@ -219,7 +219,7 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
    */
   async saveData(deviceId: string, data: TelemetryBodyData): Promise<void> {
     const now = new Date();
-    const redisPipeline = this.redisService.getPipeline();
+    const redisPipeline = this.redisService.redisClient.pipeline();
     const redisTimeout = this.flushIntervalSecond * 1.5 * 1000;
     for (const [key, val] of Object.entries(data)) {
       const itemData: TelemetryQueueData = {
@@ -263,7 +263,7 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
       this.isFlushing = false;
       return;
     }
-    const redisPipeline = this.redisService.getPipeline();
+    const redisPipeline = this.redisService.redisClient.pipeline();
     tlKeys.forEach((tlKey) => {
       redisPipeline.getdel(tlKey);
     });

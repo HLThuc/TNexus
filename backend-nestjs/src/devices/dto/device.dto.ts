@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, PartialType } from '@nestjs/swagger';
 import { IsNotEmpty, IsOptional, IsString } from 'class-validator';
 
 export class CreateDeviceDto {
@@ -11,10 +11,11 @@ export class CreateDeviceDto {
 
   @IsString()
   @IsOptional()
+  @IsNotEmpty()
   @ApiProperty({
     example: '1',
   })
   userId!: string;
 }
 
-export class UpdateDeviceDto extends CreateDeviceDto {}
+export class UpdateDeviceDto extends PartialType(CreateDeviceDto) {}

@@ -91,9 +91,31 @@ export class GetTelemetryHistoryDto extends GetTelemetryDto {
   orderBy?: OrderByEnum;
 }
 
-export class DeleteTelemetryDto extends GetTelemetryDto {
+export class DeleteTelemetryDto {
+  @IsArray()
   @IsNotEmpty()
-  declare metricName: string[];
+  @IsString({ each: true })
+  @Transform(({ value }: { value: unknown }) => {
+    // Case 1 & 2: Multiple queries (?key=1&key=2 or ?key=1,2&key=3)
+    // Express parses into Array, keep as is without splitting by comma
+    if (Array.isArray(value)) {
+      return value as string[];
+    }
+
+    // Case 3: Single query (?key=1,2 or ?key=1)
+    // Express parses into String
+    if (typeof value === 'string') {
+      if (value.includes(',')) {
+        // ?key=1,2 -> Split into ["1", "2"]
+        return value.split(',').map((v) => v.trim());
+      }
+      // ?key=1 -> Wrap into ["1"]
+      return [value];
+    }
+
+    return value;
+  })
+  metricName!: string[];
 }
 
 export type TelemetryHistorySingleData = {

@@ -2,7 +2,15 @@ import { PaginationResponse } from '@/shared/dtos/pagination-response.dto';
 import { UserRoleEnum } from '@/users/constants/user.data';
 import { CurrentUserDto } from '@/users/dto/user.dto';
 import { UserService } from '@/users/user.service';
-import { ForbiddenException, HttpException, HttpStatus, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  HttpException,
+  HttpStatus,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'crypto';
 import { Repository } from 'typeorm';
@@ -110,9 +118,12 @@ export class DeviceService {
   }
 
   async updateDevice(id: string, payload: UpdateDeviceDto, currentUser: CurrentUserDto): Promise<Device> {
+    if (!payload || !Object.keys(payload).length) {
+      throw new BadRequestException('At least one field must be provided to update');
+    }
     const device = await this.validateDeviceOwnership(id, currentUser);
-    device.name = payload.name;
-    device.userId = payload.userId;
+    device.name = payload.name || device.name;
+    device.userId = payload.userId || device.userId;
     return await this.deviceRepository.save(device);
   }
 

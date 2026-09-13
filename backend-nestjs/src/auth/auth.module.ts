@@ -1,4 +1,4 @@
-import { EmailModule } from '@/email/email.module';
+import { QueueModule } from '@/queue/queue.module';
 import { RedisModule } from '@/redis/redis.module';
 import { User } from '@/users/entities/user.entity';
 import { UserModule } from '@/users/user.module';
@@ -15,7 +15,7 @@ import { JwtStrategy } from './auth.strategy';
   imports: [
     UserModule,
     PassportModule,
-    EmailModule,
+    QueueModule,
     RedisModule,
     TypeOrmModule.forFeature([User]),
     JwtModule.registerAsync({

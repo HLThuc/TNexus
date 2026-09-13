@@ -1,2 +1,5 @@
-export const QUEUE_RULE_KEY = 'rule';
-export const QUEUE_RULE_ACTION_KEY = 'rule-action';
+export enum QueueNameEnum {
+  RULE = 'rule',
+  RULE_ACTION = 'rule-action',
+  EMAIL = 'email',
+}

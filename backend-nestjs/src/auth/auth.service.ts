@@ -1,7 +1,6 @@
 // src/auth/auth.service.ts
-import { EmailService } from '@/email/email.service';
-import { FORGOT_PASSWORD_EMAIL_TEMPLATE } from '@/email/templates/forgot-password.template';
-import { OTP_EMAIL_TEMPLATE } from '@/email/templates/otp.template';
+import { EmailForgotPassword, EmailOtp, EmailTemplateTypeEnum } from '@/email/constants/email.data';
+import { EmailQueueService } from '@/queue/email-queues/email-queue.service';
 import { RedisService } from '@/redis/redis.service';
 import { User } from '@/users/entities/user.entity';
 import { UserService } from '@/users/user.service';
@@ -20,7 +19,7 @@ export class AuthService {
     private readonly usersService: UserService,
     private readonly jwtService: JwtService,
     private readonly redisService: RedisService,
-    private readonly emailService: EmailService,
+    private readonly emailQueueService: EmailQueueService,
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
   ) {}
@@ -61,17 +60,20 @@ export class AuthService {
     throw new HttpException('wrong email or password', HttpStatus.UNAUTHORIZED);
   }
 
-  async sendOtp(email: string): Promise<boolean> {
+  async sendOtp(email: string): Promise<void> {
     const otp = this.generateOtp();
     const redisKey = `otp:${email}`;
     const TTL_SECONDS = 300; // 5 minute
     // Save OTP to Redis with TTL 300s
     await this.redisService.set(redisKey, otp, TTL_SECONDS);
     // Send Otp use Email via Resend
-    const subject = 'Your Verification Code';
-    const context = { otp };
-    const html = this.emailService.renderTemplate(OTP_EMAIL_TEMPLATE, context);
-    return await this.emailService.sendEmail(email, subject, html);
+    const emailData: EmailOtp = {
+      subject: 'Your Verification Code',
+      templateContext: { otp },
+      templateType: EmailTemplateTypeEnum.OTP,
+      to: email,
+    };
+    await this.emailQueueService.addToQueue(emailData);
   }
 
   async register(data: registerUserDto): Promise<SafeUser> {
@@ -90,7 +92,7 @@ export class AuthService {
     return newUser;
   }
 
-  async forgotPassword(email: string): Promise<boolean> {
+  async forgotPassword(email: string): Promise<void> {
     const user = await this.usersService.findByEmail(email);
     if (!user) {
       throw new HttpException('email not found!', HttpStatus.NOT_FOUND);
@@ -99,14 +101,14 @@ export class AuthService {
     const redisKey = `token:${email}`;
     const TTL_SECONDS = 300; // 5 minutes
     await this.redisService.set(redisKey, token, TTL_SECONDS);
-
     const resetUrl = `${process.env.FRONTEND_URL}/reset-password?token=${token}&email=${email}`;
-
-    const subject = 'Password Reset Request';
-    const context = { resetUrl };
-    const html = this.emailService.renderTemplate(FORGOT_PASSWORD_EMAIL_TEMPLATE, context);
-
-    return await this.emailService.sendEmail(email, subject, html);
+    const emailData: EmailForgotPassword = {
+      subject: 'Password Reset Request',
+      templateContext: { resetUrl },
+      templateType: EmailTemplateTypeEnum.FORGOT_PASSWORD,
+      to: email,
+    };
+    await this.emailQueueService.addToQueue(emailData);
   }
 
   async resetPassword(email: string, newPassword: string, token: string): Promise<boolean> {

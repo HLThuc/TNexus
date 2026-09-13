@@ -1,7 +1,6 @@
 import { AttributeService } from '@/attributes/attribute.service';
 import { SaveAttributeType } from '@/attributes/constants/attribute.data';
-import { EmailService } from '@/email/email.service';
-import { THRESHOLD_WARNING_EMAIL_TEMPLATE } from '@/email/templates/threshold-warning.template';
+import { EmailTemplateTypeEnum, EmailThresholdWarning } from '@/email/constants/email.data';
 import { RedisService } from '@/redis/redis.service';
 import { RuleActionType } from '@/rules/constants/rule-action.data';
 import { ChannelNofityEnum, QueuedActionRule, QueuedRule, RuleActionTypeEnum } from '@/rules/constants/rule.data';
@@ -14,7 +13,8 @@ import { TelemetryService } from '@/telemetry/telemetry.service';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Job, Worker } from 'bullmq';
-import { QUEUE_RULE_ACTION_KEY, QUEUE_RULE_KEY } from '../constants/rule-queue.data';
+import { QueueNameEnum } from '../constants/rule-queue.data';
+import { EmailQueueService } from '../email-queues/email-queue.service';
 import { RuleQueueService } from './rule-queue.service';
 
 @Injectable()
@@ -29,14 +29,14 @@ export class RuleQueueWorker implements OnModuleInit, OnModuleDestroy {
     private readonly ruleQueueService: RuleQueueService,
     private readonly telemetryService: TelemetryService,
     private readonly attributeService: AttributeService,
-    private readonly emailService: EmailService,
+    private readonly emailQueueService: EmailQueueService,
     private readonly redisService: RedisService,
   ) {}
 
   onModuleInit() {
     // rule worker
     this.ruleWorker = new Worker(
-      QUEUE_RULE_KEY,
+      QueueNameEnum.RULE,
       async (job: Job<QueuedRule>) => {
         this.logger.log(`Triggering Rule Job: ${job.name}`);
         await this.handeRuleExecution(job);
@@ -48,7 +48,7 @@ export class RuleQueueWorker implements OnModuleInit, OnModuleDestroy {
 
     // action rule worker
     this.ruleActionWorker = new Worker(
-      QUEUE_RULE_ACTION_KEY,
+      QueueNameEnum.RULE_ACTION,
       async (job: Job<QueuedActionRule>) => {
         this.logger.log(`Triggering Rule Action Job: ${job.name}-${job.data.executingActionOrder}`);
         await this.handeRuleActionExecution(job);
@@ -104,9 +104,13 @@ export class RuleQueueWorker implements OnModuleInit, OnModuleDestroy {
           content: action.actionConfig.content,
           timestamp: new Date(),
         };
-        const html = this.emailService.renderTemplate(THRESHOLD_WARNING_EMAIL_TEMPLATE, context);
-        const subject = `[Notification] Rule "${rule.name}" Triggered`;
-        await this.emailService.sendEmail(action.actionConfig.target, subject, html);
+        const emailData: EmailThresholdWarning = {
+          subject: `[Notification] Rule "${rule.name}" Triggered`,
+          templateContext: context,
+          templateType: EmailTemplateTypeEnum.THRESHOLD_WARNING,
+          to: action.actionConfig.target,
+        };
+        await this.emailQueueService.addToQueue(emailData);
       }
     }
     // case delay: has been delay by queue => bypass

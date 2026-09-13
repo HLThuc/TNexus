@@ -19,7 +19,7 @@ import { TelemetryService } from '@/telemetry/telemetry.service';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JobsOptions, Queue } from 'bullmq';
-import { QUEUE_RULE_ACTION_KEY, QUEUE_RULE_KEY } from '../constants/rule-queue.data';
+import { QueueNameEnum } from '../constants/rule-queue.data';
 
 @Injectable()
 export class RuleQueueService implements OnModuleInit, OnModuleDestroy {
@@ -36,10 +36,10 @@ export class RuleQueueService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit() {
-    this.ruleQueue = new Queue(QUEUE_RULE_KEY, {
+    this.ruleQueue = new Queue(QueueNameEnum.RULE, {
       connection: getBullMQConfig(this.configService),
     });
-    this.ruleActionQueue = new Queue(QUEUE_RULE_ACTION_KEY, {
+    this.ruleActionQueue = new Queue(QueueNameEnum.RULE_ACTION, {
       connection: getBullMQConfig(this.configService),
     });
   }
@@ -207,7 +207,7 @@ export class RuleQueueService implements OnModuleInit, OnModuleDestroy {
       ruleActionId: action.id,
     });
     await this.redisService.redisClient.hset(this.getRuleJobId(ruleId), { [jobId]: hsetData });
-    await this.ruleActionQueue.add(QUEUE_RULE_ACTION_KEY, payload, jobOptions);
+    await this.ruleActionQueue.add(QueueNameEnum.RULE_ACTION, payload, jobOptions);
   }
 
   async removeRule(ruleId: string, data: RuleType): Promise<void> {

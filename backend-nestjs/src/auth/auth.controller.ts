@@ -24,10 +24,10 @@ export class AuthController {
     description: 'Sends an OTP to the provided email address for user registration or email verification purposes.',
   })
   async sendOtp(@Body() body: sendOtpDto): Promise<{ success: boolean; message: string }> {
-    const success = await this.authService.sendOtp(body.email);
+    await this.authService.sendOtp(body.email);
     return {
-      success: success,
-      message: success ? 'The OTP has been sent to your email!' : 'Failed to send OTP. Please try again.',
+      success: true,
+      message: 'The OTP is being processed and will be sent soon.',
     };
   }
 
@@ -50,10 +50,10 @@ export class AuthController {
     description: "Sends a password reset OTP to the user's email address for initiating the password recovery process.",
   })
   async forgotPassword(@Body() body: sendOtpDto): Promise<{ success: boolean; message: string }> {
-    const success = await this.authService.forgotPassword(body.email);
+    await this.authService.forgotPassword(body.email);
     return {
-      success: success,
-      message: success ? 'Password reset OTP sent successfully!' : 'Failed to send password reset OTP.',
+      success: true,
+      message: 'The OTP is being processed and will be sent soon.',
     };
   }
 

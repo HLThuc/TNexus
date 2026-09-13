@@ -12,7 +12,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
 
   async onModuleInit() {
     this.client = new Redis(getRedisConfig(this.configService));
-    if (this.configService.get<string>('ENVIROMENT') !== 'development') return;
+    if (this.configService.get<string>('ENVIRONMENT') !== 'development') return;
     try {
       // FLUSHDB: delete all key of current database
       // FLUSHALL: delete all key in all database of Redis server

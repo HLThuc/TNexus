@@ -2,7 +2,7 @@ import { RedisService } from '@/redis/redis.service';
 import { processTelemetryRawData } from '@/shared/utils/process-telemetry-data.util';
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { TelemetryCachedData, TelemetryCachedSinglelData, TelemetryHistoryData } from './dto/telemetry.dto';
+import type { TelemetryCachedData, TelemetryCachedSinglelData, TelemetryLatestData } from './dto/telemetry.dto';
 import { DeviceLatestMetric } from './entities/device-latest-metric.entity';
 
 @Injectable()
@@ -56,8 +56,8 @@ export class DeviceLatestMetricCacheService implements OnModuleInit {
     await this.redisService.msetObj(cacheData, this.DvLatestMetricCacheTimeout);
   }
 
-  async getMulti(deviceId: string, metricNames: string[]): Promise<{ data: TelemetryHistoryData; rest: string[] }> {
-    const finalData: TelemetryHistoryData = {};
+  async getMulti(deviceId: string, metricNames: string[]): Promise<{ data: TelemetryLatestData; rest: string[] }> {
+    const finalData: TelemetryLatestData = {};
     const redisPipeline = this.redisService.redisClient.pipeline();
     for (const metricName of metricNames) {
       const redisKey = `tlcached-${deviceId}-${metricName}`;
@@ -69,16 +69,16 @@ export class DeviceLatestMetricCacheService implements OnModuleInit {
         const [err, dataStr] = res;
         if (err === null && dataStr !== null) {
           const data = JSON.parse(dataStr as string) as TelemetryCachedSinglelData;
-          finalData[data.metricName] = [
-            {
-              timestamp: data.timestamp,
-              value: data.value,
-            },
-          ];
+          finalData[data.metricName] = {
+            timestamp: data.timestamp,
+            value: data.value,
+          };
         }
       });
     }
-    const restKeys = metricNames.filter((key) => finalData[key]);
+    const restKeys = metricNames.filter((key) => {
+      return !(key in finalData);
+    });
     return { data: finalData, rest: restKeys };
   }
 

@@ -266,7 +266,7 @@ export class RuleService implements OnApplicationBootstrap {
     }
   }
 
-  async checkHandleThreshold(
+  async checkThresholdAndProcess(
     deviceId: string,
     scope: TelemetryScopeEnum | AttributeScopeEnum,
     metricName: string,

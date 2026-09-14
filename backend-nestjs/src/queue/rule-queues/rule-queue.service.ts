@@ -161,14 +161,14 @@ export class RuleQueueService implements OnModuleInit, OnModuleDestroy {
       if (subCondition.type === SubConditionTypeEnum.THRESHOLD) {
         let canContinue = false;
         if (subCondition.scope === TelemetryScopeEnum.TELEMETRY) {
-          canContinue = await this.telemetryService.checkThreshold(
+          canContinue = await this.telemetryService.compareWithValue(
             subCondition.deviceId,
             subCondition.metricName,
             subCondition.operator,
             subCondition.value,
           );
         } else {
-          canContinue = await this.attributeService.checkThreshold(
+          canContinue = await this.attributeService.compareWithValue(
             subCondition.deviceId,
             telemetryToAttributeScope(subCondition.scope),
             subCondition.metricName,

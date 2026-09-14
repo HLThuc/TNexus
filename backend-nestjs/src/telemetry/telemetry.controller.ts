@@ -5,14 +5,8 @@ import { CurrentUserDto } from '@/users/dto/user.dto';
 import { Body, Controller, Delete, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiQuery, ApiTags } from '@nestjs/swagger';
-import type { TelemetryHistorySingleData } from './dto/telemetry.dto';
-import {
-  DeleteTelemetryDto,
-  GetTelemetryDto,
-  GetTelemetryHistoryDto,
-  saveTelemetryDto,
-  TelemetryHistoryData,
-} from './dto/telemetry.dto';
+import type { TelemetryHistorySingleData, TelemetryLatestData } from './dto/telemetry.dto';
+import { DeleteTelemetryDto, GetTelemetryDto, GetTelemetryHistoryDto, saveTelemetryDto } from './dto/telemetry.dto';
 import { TelemetryService } from './telemetry.service';
 
 @ApiTags('4. telemetry')
@@ -117,8 +111,8 @@ export class TelemetryController {
     @CurrentUser() currentUser: CurrentUserDto,
     @Query() query: GetTelemetryDto,
     @Param('deviceId') deviceId: string,
-  ): Promise<{ success: boolean; data: TelemetryHistoryData }> {
-    const res = await this.telemetryService.getLatestTelemetryData(currentUser, deviceId, query.metricName || []);
+  ): Promise<{ success: boolean; data: TelemetryLatestData }> {
+    const res = await this.telemetryService.getLatestTelemetryData(deviceId, query.metricName || [], currentUser);
     return {
       success: true,
       data: res,

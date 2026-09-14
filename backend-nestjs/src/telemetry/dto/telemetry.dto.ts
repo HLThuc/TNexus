@@ -128,5 +128,6 @@ export type TelemetryCachedSinglelData = TelemetryHistorySingleData & {
 };
 
 export type TelemetryHistoryData = Record<string, TelemetryHistorySingleData[]>;
+export type TelemetryLatestData = Record<string, TelemetryHistorySingleData>;
 
 export type TelemetryCachedData = Record<string, TelemetryCachedSinglelData>;

@@ -10,7 +10,12 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Between, In, Repository } from 'typeorm';
 import { saveTelemetryType } from './constants/telemetry.data';
 import { DeviceLatestMetricCacheService } from './device-latest-metric-cache.service';
-import { GetTelemetryHistoryDto, TelemetryCachedSinglelData, TelemetryHistoryData } from './dto/telemetry.dto';
+import {
+  GetTelemetryHistoryDto,
+  TelemetryCachedSinglelData,
+  TelemetryHistoryData,
+  TelemetryLatestData,
+} from './dto/telemetry.dto';
 import { DeviceLatestMetric } from './entities/device-latest-metric.entity';
 import { Telemetry } from './entities/telemetry.entity';
 import { TelemetryBatchService } from './telemetry-batch.service';
@@ -47,7 +52,7 @@ export class TelemetryService {
     await this.telemetryBatchService.saveData(deviceId, data);
     for (const [key, value] of Object.entries(data)) {
       try {
-        await this.ruleService.checkHandleThreshold(payload.deviceId, TelemetryScopeEnum.TELEMETRY, key, value);
+        await this.ruleService.checkThresholdAndProcess(payload.deviceId, TelemetryScopeEnum.TELEMETRY, key, value);
       } catch (err) {
         this.logger.error(`check rule threshold failed with error: ${err}`);
       }
@@ -61,17 +66,17 @@ export class TelemetryService {
   }
 
   async getLatestTelemetryData(
-    currentUser: CurrentUserDto,
     deviceId: string,
     metricNames: string[],
-  ): Promise<TelemetryHistoryData> {
+    currentUser?: CurrentUserDto,
+  ): Promise<TelemetryLatestData> {
+    if (currentUser) await this.deviceService.validateDeviceOwnership(deviceId, currentUser);
     const cachedData = await this.deviceLatestMetricCacheService.getMulti(deviceId, metricNames);
     const restMeticNames = cachedData.rest;
     // return cached data if cached full metricNames
     if (metricNames.length && restMeticNames.length === 0) {
       return cachedData.data;
     }
-    await this.deviceService.validateDeviceOwnership(deviceId, currentUser);
     const rawData: DeviceLatestMetric[] = await this.deviceLatestMetricRepository.find({
       where: {
         deviceId: deviceId,
@@ -81,16 +86,13 @@ export class TelemetryService {
     await this.deviceLatestMetricCacheService.saveMultiEntity(rawData);
     const res = rawData.reduce((acc, item) => {
       const key = item.metricName;
-      if (!acc[key]) {
-        acc[key] = [];
-      }
       const val = processTelemetryRawData(item);
-      acc[key].push({
+      acc[key] = {
         timestamp: item.timestamp,
         value: val,
-      });
+      };
       return acc;
-    }, {} as TelemetryHistoryData);
+    }, {} as TelemetryLatestData);
     return { ...res, ...cachedData.data };
   }
 
@@ -192,24 +194,17 @@ export class TelemetryService {
     return false;
   }
 
-  async checkThreshold(
+  async compareWithValue(
     deviceId: string,
     metricName: string,
     operator: CompareOperatorEnum,
     value: any,
   ): Promise<boolean> {
-    const latestTelmetry = await this.deviceLatestMetricRepository.findOne({
-      where: {
-        deviceId,
-        metricName,
-      },
-    });
-    if (!latestTelmetry) {
+    const latestTelmetry = await this.getLatestTelemetryData(deviceId, [metricName]);
+    if (!latestTelmetry || !latestTelmetry[metricName]) {
       return false;
     }
-    // get data from object
-    const checkingData = processTelemetryRawData(latestTelmetry);
-    return compareTelemetryData(checkingData, value, operator);
+    return compareTelemetryData(latestTelmetry[metricName].value, value, operator);
   }
 
   /**

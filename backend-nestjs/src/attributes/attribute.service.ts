@@ -68,7 +68,7 @@ export class AttributeService {
     });
     for (const [key, value] of Object.entries(rawData)) {
       try {
-        await this.ruleService.checkHandleThreshold(payload.deviceId, payload.scope, key, value);
+        await this.ruleService.checkThresholdAndProcess(payload.deviceId, payload.scope, key, value);
       } catch (err) {
         this.logger.error(`check threshold attribute error: ${err}`);
       }
@@ -122,7 +122,7 @@ export class AttributeService {
    *
    * @returns A boolean indicating whether the attribute's current value satisfies the specified threshold.
    */
-  async checkThreshold(
+  async compareWithValue(
     deviceId: string,
     scope: AttributeScopeEnum,
     key: string,

@@ -6,10 +6,8 @@ import { User } from '@/users/entities/user.entity';
 import { UserService } from '@/users/user.service';
 import { BadRequestException, HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
 import { randomBytes } from 'crypto';
-import { Repository } from 'typeorm';
 import { JwtPayload } from './constants/auth.data';
 import { LoginResponse, registerUserDto, SafeUser } from './dto/auth.dto';
 
@@ -20,8 +18,6 @@ export class AuthService {
     private readonly jwtService: JwtService,
     private readonly redisService: RedisService,
     private readonly emailQueueService: EmailQueueService,
-    @InjectRepository(User)
-    private readonly userRepository: Repository<User>,
   ) {}
 
   private generateOtp(): string {
@@ -127,7 +123,7 @@ export class AuthService {
     const salt = bcrypt.genSaltSync(10);
     const hashedPassword = await bcrypt.hash(newPassword, salt);
     user.passwordHash = hashedPassword;
-    await this.userRepository.save(user);
+    await this.usersService.saveUpdatedUser(user);
     await this.redisService.del(redisKey);
     return true;
   }

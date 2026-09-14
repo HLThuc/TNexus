@@ -179,6 +179,10 @@ export class UserService {
     return true;
   }
 
+  async saveUpdatedUser(user: User): Promise<User> {
+    return await this.userRepository.save(user);
+  }
+
   async validateAndGetUser(id: string): Promise<User> {
     const user = await this.findById(id);
     if (!user) {

@@ -1,12 +1,10 @@
 import { QueueModule } from '@/queue/queue.module';
 import { RedisModule } from '@/redis/redis.module';
-import { User } from '@/users/entities/user.entity';
 import { UserModule } from '@/users/user.module';
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
-import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { JwtStrategy } from './auth.strategy';
@@ -17,7 +15,6 @@ import { JwtStrategy } from './auth.strategy';
     PassportModule,
     QueueModule,
     RedisModule,
-    TypeOrmModule.forFeature([User]),
     JwtModule.registerAsync({
       imports: [ConfigModule],
       inject: [ConfigService],

@@ -1,9 +1,9 @@
+import { JwtPayload } from '@/auth/constants/auth.data';
 import { DeviceService } from '@/devices/device.service';
 import { RuleService } from '@/rules/rule.service';
 import { MetricDataType } from '@/shared/data/common.data';
 import { CompareOperatorEnum } from '@/shared/data/common.enum';
 import { compareTelemetryData } from '@/shared/utils/compare.util';
-import { CurrentUserDto } from '@/users/dto/user.dto';
 import { Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
@@ -47,7 +47,7 @@ export class AttributeService {
     throw new InternalServerErrorException(`invalid attribute type: ${valueType}`);
   }
 
-  async saveAttribute(payload: SaveAttributeType, currentUser?: CurrentUserDto): Promise<void> {
+  async saveAttribute(payload: SaveAttributeType, currentUser?: JwtPayload): Promise<void> {
     if (currentUser) await this.deviceService.validateDeviceOwnership(payload.deviceId, currentUser);
     const rawData = payload.data;
     const records: Partial<Attribute>[] = [];
@@ -75,7 +75,7 @@ export class AttributeService {
     }
   }
 
-  async getAttribute(query: GetAttributeDto, currentUser: CurrentUserDto, deviceId: string): Promise<AttributeData> {
+  async getAttribute(query: GetAttributeDto, currentUser: JwtPayload, deviceId: string): Promise<AttributeData> {
     await this.deviceService.validateDeviceOwnership(deviceId, currentUser);
     const keys = query.metricName || [];
     const result = await this.attributeRepository.find({
@@ -96,7 +96,7 @@ export class AttributeService {
     }, {} as AttributeData);
   }
 
-  async deleteAttribute(query: DeleteAttributeDto, currentUser: CurrentUserDto, deviceId: string): Promise<boolean> {
+  async deleteAttribute(query: DeleteAttributeDto, currentUser: JwtPayload, deviceId: string): Promise<boolean> {
     await this.deviceService.validateDeviceOwnership(deviceId, currentUser);
     const keys = query.metricName || [];
     const res = await this.attributeRepository.delete({

@@ -8,7 +8,7 @@ import { BadRequestException, HttpException, HttpStatus, Injectable } from '@nes
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import { randomBytes } from 'crypto';
-import { JwtPayload } from './constants/auth.data';
+import { JwtFullData, JwtPayload } from './constants/auth.data';
 import { LoginResponse, registerUserDto, SafeUser } from './dto/auth.dto';
 
 @Injectable()
@@ -22,6 +22,15 @@ export class AuthService {
 
   private generateOtp(): string {
     return Math.floor(100000 + Math.random() * 900000).toString();
+  }
+
+  async verifyJwt(jwt: string): Promise<JwtFullData | null> {
+    try {
+      const payload: JwtFullData = await this.jwtService.verifyAsync(jwt);
+      return payload;
+    } catch {
+      return null;
+    }
   }
 
   async validateAndGetUser(email: string, pass: string): Promise<any> {

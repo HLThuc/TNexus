@@ -14,6 +14,7 @@ import { RedisModule } from './redis/redis.module';
 import { RulesModule } from './rules/rule.module';
 import { TelemetryModule } from './telemetry/telemetry.module';
 import { UserModule } from './users/user.module';
+import { WebsocketModule } from './websockets/websocket.module';
 
 @Module({
   imports: [
@@ -34,6 +35,7 @@ import { UserModule } from './users/user.module';
     AttributesModule,
     RulesModule,
     QueueModule,
+    WebsocketModule,
   ],
   controllers: [],
   providers: [],

@@ -1,9 +1,9 @@
+import { JwtPayload } from '@/auth/constants/auth.data';
 import { DeviceService } from '@/devices/device.service';
 import { RuleService } from '@/rules/rule.service';
 import { CompareOperatorEnum, OrderByEnum, TelemetryScopeEnum } from '@/shared/data/common.enum';
 import { compareTelemetryData } from '@/shared/utils/compare.util';
 import { processTelemetryRawData } from '@/shared/utils/process-telemetry-data.util';
-import { CurrentUserDto } from '@/users/dto/user.dto';
 import { ForbiddenException, HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -34,7 +34,7 @@ export class TelemetryService {
     private readonly deviceLatestMetricRepository: Repository<DeviceLatestMetric>,
   ) {}
 
-  async saveData(payload: saveTelemetryType, currentUser?: CurrentUserDto): Promise<void> {
+  async saveData(payload: saveTelemetryType, currentUser?: JwtPayload): Promise<void> {
     if (currentUser) await this.deviceService.validateDeviceOwnership(payload.deviceId, currentUser);
     const { deviceId, data } = payload;
     if (typeof payload.data !== 'object') {
@@ -68,7 +68,7 @@ export class TelemetryService {
   async getLatestTelemetryData(
     deviceId: string,
     metricNames: string[],
-    currentUser?: CurrentUserDto,
+    currentUser?: JwtPayload,
   ): Promise<TelemetryLatestData> {
     if (currentUser) await this.deviceService.validateDeviceOwnership(deviceId, currentUser);
     const cachedData = await this.deviceLatestMetricCacheService.getMulti(deviceId, metricNames);
@@ -97,7 +97,7 @@ export class TelemetryService {
   }
 
   async getTelemetryHistory(
-    currentUser: CurrentUserDto,
+    currentUser: JwtPayload,
     queryData: GetTelemetryHistoryDto,
     deviceId: string,
   ): Promise<TelemetryHistoryData> {
@@ -173,7 +173,7 @@ export class TelemetryService {
     return { ...dbData, ...notSavedData };
   }
 
-  async deleteTelemetryData(currentUser: CurrentUserDto, deviceId: string, metricNames: string[]): Promise<boolean> {
+  async deleteTelemetryData(currentUser: JwtPayload, deviceId: string, metricNames: string[]): Promise<boolean> {
     await this.deviceService.validateDeviceOwnership(deviceId, currentUser);
     const now = new Date();
     const res = await this.deviceLatestMetricRepository.update(

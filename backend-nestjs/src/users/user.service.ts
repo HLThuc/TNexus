@@ -1,3 +1,4 @@
+import { JwtPayload } from '@/auth/constants/auth.data';
 import { SafeUser } from '@/auth/dto/auth.dto';
 import { PaginationResponse } from '@/shared/dtos/pagination-response.dto';
 import { ForbiddenException, HttpException, HttpStatus, Injectable } from '@nestjs/common';
@@ -5,7 +6,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
 import { Repository } from 'typeorm';
 import { UserRoleEnum, UserRoleMap } from './constants/user.data';
-import { CreateUserDto, CurrentUserDto } from './dto/user.dto';
+import { CreateUserDto } from './dto/user.dto';
 import { User } from './entities/user.entity';
 
 @Injectable()
@@ -19,7 +20,7 @@ export class UserService {
     return this.userRepository.findOne({ where: { email } });
   }
 
-  async createUser(payload: CreateUserDto, currentUser: CurrentUserDto | null): Promise<SafeUser> {
+  async createUser(payload: CreateUserDto, currentUser: JwtPayload | null): Promise<SafeUser> {
     if (currentUser && UserRoleMap[currentUser.role] >= UserRoleMap[payload.role]) {
       throw new ForbiddenException(
         `The '${currentUser.role}' role account does not have sufficient authority to create an account with the '${payload.role}' role.`,
@@ -78,7 +79,7 @@ export class UserService {
   }
 
   async getUsers(
-    currentUser: CurrentUserDto,
+    currentUser: JwtPayload,
     page: number,
     limit: number,
   ): Promise<{ data: SafeUser[]; pagination: PaginationResponse }> {
@@ -191,7 +192,15 @@ export class UserService {
     return user;
   }
 
-  async validateUserManager(currentUser: CurrentUserDto, validatingUserId: string): Promise<void> {
+  async isExistUser(id: string): Promise<boolean> {
+    return await this.userRepository.exists({
+      where: {
+        id,
+      },
+    });
+  }
+
+  async validateUserManager(currentUser: JwtPayload, validatingUserId: string): Promise<void> {
     const validatingUser = await this.validateAndGetUser(validatingUserId);
     if (currentUser.id === validatingUserId || currentUser.role === UserRoleEnum.SUPER_ADMIN) return;
     if (validatingUser.parentId !== currentUser.id) {

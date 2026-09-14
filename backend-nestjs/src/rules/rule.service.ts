@@ -1,9 +1,9 @@
 import { AttributeScopeEnum } from '@/attributes/constants/attribute.data';
+import { JwtPayload } from '@/auth/constants/auth.data';
 import { DeviceService } from '@/devices/device.service';
 import { RedisService } from '@/redis/redis.service';
 import { TelemetryScopeEnum } from '@/shared/data/common.enum';
 import { compareTelemetryData } from '@/shared/utils/compare.util';
-import { CurrentUserDto } from '@/users/dto/user.dto';
 import { UserService } from '@/users/user.service';
 import {
   BadRequestException,
@@ -84,7 +84,7 @@ export class RuleService implements OnApplicationBootstrap {
     this.logger.log(`Startup sync finished! Success: ${successCount}, Failed: ${failCount}`);
   }
 
-  async createNewRule(payload: CreateRuleDto, currentUser: CurrentUserDto): Promise<Rule> {
+  async createNewRule(payload: CreateRuleDto, currentUser: JwtPayload): Promise<Rule> {
     await this.userService.validateUserManager(currentUser, payload.userId);
     return await this.dataSource.transaction(async (manager) => {
       if (payload.condition.type === RuleConditionTypeEnum.THRESHOLD) {
@@ -134,7 +134,7 @@ export class RuleService implements OnApplicationBootstrap {
     });
   }
 
-  async getRuleById(id: string, currentUser?: CurrentUserDto): Promise<Rule> {
+  async getRuleById(id: string, currentUser?: JwtPayload): Promise<Rule> {
     if (currentUser) {
       await this.validateRuleOwnership(id, currentUser);
     }
@@ -149,7 +149,7 @@ export class RuleService implements OnApplicationBootstrap {
     return rule;
   }
 
-  async getRulesByUserId(userId: string | undefined, currentUser: CurrentUserDto): Promise<Rule[]> {
+  async getRulesByUserId(userId: string | undefined, currentUser: JwtPayload): Promise<Rule[]> {
     if (userId) {
       await this.userService.validateUserManager(currentUser, userId);
     }
@@ -160,7 +160,7 @@ export class RuleService implements OnApplicationBootstrap {
       .getMany();
   }
 
-  async updateRule(id: string, payload: UpdateRuleDto, currentUser: CurrentUserDto): Promise<Rule> {
+  async updateRule(id: string, payload: UpdateRuleDto, currentUser: JwtPayload): Promise<Rule> {
     await this.userService.validateUserManager(currentUser, payload.userId);
     return await this.dataSource.transaction(async (manager) => {
       // if threshold type, validate device owner
@@ -210,7 +210,7 @@ export class RuleService implements OnApplicationBootstrap {
     });
   }
 
-  async deleteRule(ruleId: string, currentUser: CurrentUserDto): Promise<void> {
+  async deleteRule(ruleId: string, currentUser: JwtPayload): Promise<void> {
     await this.validateRuleOwnership(ruleId, currentUser);
     const res = await this.ruleRepository.delete({
       id: ruleId,
@@ -309,7 +309,7 @@ export class RuleService implements OnApplicationBootstrap {
     }
   }
 
-  async validateRuleOwnership(ruleId: string, currentUser: CurrentUserDto): Promise<Rule> {
+  async validateRuleOwnership(ruleId: string, currentUser: JwtPayload): Promise<Rule> {
     const rule = await this.ruleRepository.findOne({
       where: {
         id: ruleId,

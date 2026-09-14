@@ -1,8 +1,8 @@
-import { CurrentUserDto } from '@/users/dto/user.dto';
 import { createParamDecorator, ExecutionContext } from '@nestjs/common';
+import { JwtPayload } from '../constants/auth.data';
 
 export const CurrentUser = createParamDecorator(
-  (data: keyof CurrentUserDto | undefined, ctx: ExecutionContext): unknown => {
+  (data: keyof JwtPayload | undefined, ctx: ExecutionContext): unknown => {
     // 1. Cast request context to Record to prevent inheriting 'any' from Express/Fastify
     const request = ctx.switchToHttp().getRequest<Record<string, unknown>>();
     const rawUser = request['user'];

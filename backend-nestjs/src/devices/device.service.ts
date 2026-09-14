@@ -1,6 +1,6 @@
+import { JwtFullData, JwtPayload } from '@/auth/constants/auth.data';
 import { PaginationResponse } from '@/shared/dtos/pagination-response.dto';
 import { UserRoleEnum } from '@/users/constants/user.data';
-import { CurrentUserDto } from '@/users/dto/user.dto';
 import { UserService } from '@/users/user.service';
 import {
   BadRequestException,
@@ -26,7 +26,7 @@ export class DeviceService {
     private readonly userService: UserService,
   ) {}
 
-  async createDevice(payload: CreateDeviceDto, currentUser: CurrentUserDto): Promise<Device> {
+  async createDevice(payload: CreateDeviceDto, currentUser: JwtPayload): Promise<Device> {
     // if userId in query param and this userId different to current user id
     if (payload.userId && payload.userId !== currentUser.id) {
       await this.userService.validateUserManager(currentUser, payload.userId);
@@ -46,7 +46,7 @@ export class DeviceService {
 
   async getDeviceFromUserId(
     userId: string | undefined,
-    currentUser: CurrentUserDto,
+    currentUser: JwtPayload,
     page: number,
     limit: number,
   ): Promise<{
@@ -113,11 +113,11 @@ export class DeviceService {
     };
   }
 
-  async getDeviceById(id: string, currentUser: CurrentUserDto): Promise<Device> {
+  async getDeviceById(id: string, currentUser: JwtPayload): Promise<Device> {
     return await this.validateDeviceOwnership(id, currentUser);
   }
 
-  async updateDevice(id: string, payload: UpdateDeviceDto, currentUser: CurrentUserDto): Promise<Device> {
+  async updateDevice(id: string, payload: UpdateDeviceDto, currentUser: JwtPayload): Promise<Device> {
     if (!payload || !Object.keys(payload).length) {
       throw new BadRequestException('At least one field must be provided to update');
     }
@@ -127,7 +127,7 @@ export class DeviceService {
     return await this.deviceRepository.save(device);
   }
 
-  async deleteDevice(currentUser: CurrentUserDto, id: string): Promise<void> {
+  async deleteDevice(currentUser: JwtPayload, id: string): Promise<void> {
     await this.validateDeviceOwnership(id, currentUser);
     const res = await this.deviceRepository.delete({
       id: id,
@@ -149,7 +149,7 @@ export class DeviceService {
     return device;
   }
 
-  async validateDeviceOwnership(deviceId: string, currentUser: CurrentUserDto): Promise<Device> {
+  async validateDeviceOwnership(deviceId: string, currentUser: JwtPayload | JwtFullData): Promise<Device> {
     const device = await this.validateAndGetDevice(deviceId);
     if (device.userId === currentUser.id || currentUser.role === UserRoleEnum.SUPER_ADMIN) return device;
     if (currentUser.role === UserRoleEnum.USER) {

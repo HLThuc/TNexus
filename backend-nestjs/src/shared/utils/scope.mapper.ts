@@ -6,5 +6,5 @@ export function telemetryToAttributeScope(telemetryScope: TelemetryScopeEnum): A
   if (telemetryScope === TelemetryScopeEnum.TELEMETRY) {
     throw new InternalServerErrorException('attribute scope not including "telemetry"');
   }
-  return telemetryScope as unknown as AttributeScopeEnum;
+  return AttributeScopeEnum[telemetryScope];
 }

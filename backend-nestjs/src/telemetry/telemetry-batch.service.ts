@@ -217,8 +217,8 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
    * @param data record of saving data
    * @returns number
    */
-  async saveData(deviceId: string, data: TelemetryBodyData): Promise<void> {
-    const now = new Date();
+  async saveData(deviceId: string, data: TelemetryBodyData, ts: Date): Promise<void> {
+    const now = ts;
     const redisPipeline = this.redisService.redisClient.pipeline();
     const redisTimeout = this.flushIntervalSecond * 1.5 * 1000;
     for (const [key, val] of Object.entries(data)) {

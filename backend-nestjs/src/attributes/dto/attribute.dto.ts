@@ -1,6 +1,6 @@
-import type { MetricDataType } from '@/shared/data/common.data';
 import { IsSafeObject } from '@/shared/decorators/is-safe-object.decorator';
-import { GetTelemetryDto } from '@/telemetry/dto/telemetry.dto';
+import type { TelemetryBodyData } from '@/telemetry/constants/telemetry.data';
+import { DeleteTelemetryDto, GetTelemetryDto } from '@/telemetry/dto/telemetry.dto';
 import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsEnum, IsNotEmpty, IsNotEmptyObject, IsObject, IsString } from 'class-validator';
@@ -33,7 +33,7 @@ export class SaveAttributeDto {
     example: { status: 'ok' },
   })
   @IsSafeObject()
-  data!: MetricDataType;
+  data!: TelemetryBodyData;
 }
 
 export class GetAttributeDto extends GetTelemetryDto {
@@ -43,4 +43,9 @@ export class GetAttributeDto extends GetTelemetryDto {
   scope!: AttributeScopeEnum;
 }
 
-export class DeleteAttributeDto extends GetAttributeDto {}
+export class DeleteAttributeDto extends DeleteTelemetryDto {
+  @IsNotEmpty()
+  @IsEnum(AttributeScopeEnum)
+  @Type(() => String)
+  scope!: AttributeScopeEnum;
+}

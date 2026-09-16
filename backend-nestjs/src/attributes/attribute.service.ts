@@ -1,10 +1,11 @@
 import { JwtPayload } from '@/auth/constants/auth.data';
 import { DeviceService } from '@/devices/device.service';
 import { RuleService } from '@/rules/rule.service';
-import { MetricDataType } from '@/shared/data/common.data';
 import { CompareOperatorEnum } from '@/shared/data/common.enum';
+import { TelemetryActionEvent } from '@/shared/events/telemetry-action.event';
 import { compareTelemetryData } from '@/shared/utils/compare.util';
 import { Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { DataSource } from 'typeorm/browser';
@@ -22,6 +23,7 @@ export class AttributeService {
     @InjectRepository(Attribute)
     private readonly attributeRepository: Repository<Attribute>,
     private readonly ruleService: RuleService,
+    private readonly eventEmitter: EventEmitter2,
   ) {}
 
   /**
@@ -49,16 +51,16 @@ export class AttributeService {
 
   async saveAttribute(payload: SaveAttributeType, currentUser?: JwtPayload): Promise<void> {
     if (currentUser) await this.deviceService.validateDeviceOwnership(payload.deviceId, currentUser);
-    const rawData = payload.data;
+    const { data, deviceId, scope } = payload;
     const records: Partial<Attribute>[] = [];
-    for (const [key, value] of Object.entries(rawData)) {
+    for (const [key, value] of Object.entries(data)) {
       const dataType = this.getValueType(value);
       const newData = this.attributeRepository.create({
-        deviceId: payload.deviceId,
-        scope: payload.scope,
+        deviceId: deviceId,
+        scope: scope,
         key: key,
         valueType: dataType,
-        value: value as MetricDataType,
+        value: value,
       });
       records.push(newData);
     }
@@ -66,7 +68,17 @@ export class AttributeService {
     await this.dataSource.transaction(async (manager) => {
       await manager.save(Attribute, records);
     });
-    for (const [key, value] of Object.entries(rawData)) {
+    this.eventEmitter.emit(
+      TelemetryActionEvent.EVENT,
+      new TelemetryActionEvent({
+        deviceId,
+        scope,
+        action: 'UPDATE',
+        data,
+        timestamp: new Date().getTime(),
+      }),
+    );
+    for (const [key, value] of Object.entries(data)) {
       try {
         await this.ruleService.checkThresholdAndProcess(payload.deviceId, payload.scope, key, value);
       } catch (err) {
@@ -98,13 +110,33 @@ export class AttributeService {
 
   async deleteAttribute(query: DeleteAttributeDto, currentUser: JwtPayload, deviceId: string): Promise<boolean> {
     await this.deviceService.validateDeviceOwnership(deviceId, currentUser);
-    const keys = query.metricName || [];
+    const keys = query.metricName;
+    const scope = query.scope;
+    const filterdKeys = await this.attributeRepository
+      .createQueryBuilder('at')
+      .select('at.key', 'key')
+      .where('at.deviceId = :deviceId', { deviceId })
+      .andWhere('at.scope = :scope', { scope })
+      .andWhere('at.key IN (:...keys)', { keys })
+      .getRawMany<{ key: string }>();
+    if (!filterdKeys.length) return false;
+    const existingKeys = filterdKeys.map((item) => item.key);
     const res = await this.attributeRepository.delete({
       deviceId: deviceId,
       scope: query.scope,
-      ...(keys.length && { key: In(keys) }),
+      key: In(existingKeys),
     });
     if (res.affected !== 0) {
+      this.eventEmitter.emit(
+        TelemetryActionEvent.EVENT,
+        new TelemetryActionEvent({
+          deviceId,
+          scope,
+          action: 'DELETE',
+          data: existingKeys,
+          timestamp: new Date().getTime(),
+        }),
+      );
       await this.ruleService.checkDeleteThreshold(deviceId, query.scope, keys);
       return true;
     }

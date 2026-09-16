@@ -1,7 +1,8 @@
+import { AttributeScopeEnum } from '@/attributes/constants/attribute.data';
 import { AuthService } from '@/auth/auth.service';
 import { DeviceService } from '@/devices/device.service';
+import { TelemetryActionData } from '@/shared/data/common.data';
 import { TelemetryScopeEnum } from '@/shared/data/common.enum';
-import { TelemetryBodyData } from '@/telemetry/constants/telemetry.data';
 import { Logger } from '@nestjs/common';
 import {
   OnGatewayConnection,
@@ -31,7 +32,7 @@ export class TelemetryGateway implements OnGatewayConnection, OnGatewayDisconnec
     setInterval(() => this.checkHeartbeat(), 30_000);
   }
 
-  private getClientId(deviceId: string, scope: TelemetryScopeEnum): string {
+  private getClientId(deviceId: string, scope: TelemetryScopeEnum | AttributeScopeEnum): string {
     return `${deviceId}:${scope}`;
   }
 
@@ -122,14 +123,16 @@ export class TelemetryGateway implements OnGatewayConnection, OnGatewayDisconnec
     client.send(JSON.stringify({ event: 'unsubscribed', deviceId }));
   }
 
-  broadcast(deviceId: string, scope: TelemetryScopeEnum, data: TelemetryBodyData) {
+  broadcast(payload: TelemetryActionData) {
+    const { deviceId, action, data, scope, timestamp } = payload;
     const clientId = this.getClientId(deviceId, scope);
     const clients = this.deviceSubscriptions.get(clientId);
     if (!clients || clients.size === 0) return;
     const message = JSON.stringify({
-      event: 'telemetryUpdate',
+      event: `${scope}:${action}`,
       deviceId,
       data,
+      timestamp,
     });
     clients.forEach((client) => {
       if (client.readyState === WebSocket.OPEN) {

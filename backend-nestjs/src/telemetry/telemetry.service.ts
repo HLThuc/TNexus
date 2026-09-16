@@ -2,9 +2,11 @@ import { JwtPayload } from '@/auth/constants/auth.data';
 import { DeviceService } from '@/devices/device.service';
 import { RuleService } from '@/rules/rule.service';
 import { CompareOperatorEnum, OrderByEnum, TelemetryScopeEnum } from '@/shared/data/common.enum';
+import { TelemetryActionEvent } from '@/shared/events/telemetry-action.event';
 import { compareTelemetryData } from '@/shared/utils/compare.util';
 import { processTelemetryRawData } from '@/shared/utils/process-telemetry-data.util';
 import { ForbiddenException, HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Between, In, Repository } from 'typeorm';
@@ -28,6 +30,7 @@ export class TelemetryService {
     private readonly ruleService: RuleService,
     private readonly telemetryBatchService: TelemetryBatchService,
     private readonly deviceLatestMetricCacheService: DeviceLatestMetricCacheService,
+    private readonly eventEmitter: EventEmitter2,
     @InjectRepository(Telemetry)
     private readonly telemetryRepository: Repository<Telemetry>,
     @InjectRepository(DeviceLatestMetric)
@@ -49,7 +52,17 @@ export class TelemetryService {
     }
     const now = new Date();
     const cacheData: TelemetryCachedSinglelData[] = [];
-    await this.telemetryBatchService.saveData(deviceId, data);
+    await this.telemetryBatchService.saveData(deviceId, data, now);
+    this.eventEmitter.emit(
+      TelemetryActionEvent.EVENT,
+      new TelemetryActionEvent({
+        deviceId,
+        scope: TelemetryScopeEnum.TELEMETRY,
+        action: 'UPDATE',
+        data,
+        timestamp: now.getTime(),
+      }),
+    );
     for (const [key, value] of Object.entries(data)) {
       try {
         await this.ruleService.checkThresholdAndProcess(payload.deviceId, TelemetryScopeEnum.TELEMETRY, key, value);
@@ -176,10 +189,18 @@ export class TelemetryService {
   async deleteTelemetryData(currentUser: JwtPayload, deviceId: string, metricNames: string[]): Promise<boolean> {
     await this.deviceService.validateDeviceOwnership(deviceId, currentUser);
     const now = new Date();
+    const filteredMetricNames = await this.deviceLatestMetricRepository
+      .createQueryBuilder('tl')
+      .select('tl.metric_name', 'metricName')
+      .where('device_id = :deviceId', { deviceId })
+      .andWhere('metric_name IN (:...metricNames)', { metricNames })
+      .getRawMany<{ metricName: string }>();
+    if (!filteredMetricNames) return false;
+    const existingMetricNames = filteredMetricNames.map((item) => item.metricName);
     const res = await this.deviceLatestMetricRepository.update(
       {
         deviceId: deviceId,
-        metricName: In(metricNames),
+        metricName: In(existingMetricNames),
       },
       {
         deletedAt: now,
@@ -189,6 +210,16 @@ export class TelemetryService {
     if (res.affected !== 0) {
       await this.ruleService.checkDeleteThreshold(deviceId, TelemetryScopeEnum.TELEMETRY, metricNames);
       await this.deviceLatestMetricCacheService.deleteMulti(deviceId, metricNames);
+      this.eventEmitter.emit(
+        TelemetryActionEvent.EVENT,
+        new TelemetryActionEvent({
+          deviceId,
+          scope: TelemetryScopeEnum.TELEMETRY,
+          action: 'DELETE',
+          data: existingMetricNames,
+          timestamp: now.getTime(),
+        }),
+      );
       return true;
     }
     return false;

@@ -9,3 +9,5 @@ export const WEEKDAY_MAP: Record<WeekDay, number> = {
   SATURDAY: 6,
   SUNDAY: 0,
 };
+
+export const MqttPrefixUrl = 'v1/devices';

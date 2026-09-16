@@ -15,6 +15,7 @@ import { RulesModule } from './rules/rule.module';
 import { TelemetryModule } from './telemetry/telemetry.module';
 import { UserModule } from './users/user.module';
 import { WebsocketModule } from './websockets/websocket.module';
+import { MqttModule } from './mqtt/mqtt.module';
 
 @Module({
   imports: [
@@ -36,6 +37,7 @@ import { WebsocketModule } from './websockets/websocket.module';
     RulesModule,
     QueueModule,
     WebsocketModule,
+    MqttModule,
   ],
   controllers: [],
   providers: [],

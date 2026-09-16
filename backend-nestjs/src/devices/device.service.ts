@@ -1,4 +1,5 @@
 import { JwtFullData, JwtPayload } from '@/auth/constants/auth.data';
+import { RedisService } from '@/redis/redis.service';
 import { PaginationResponse } from '@/shared/dtos/pagination-response.dto';
 import { UserRoleEnum } from '@/users/constants/user.data';
 import { UserService } from '@/users/user.service';
@@ -24,6 +25,7 @@ export class DeviceService {
     @InjectRepository(Device)
     private readonly deviceRepository: Repository<Device>,
     private readonly userService: UserService,
+    private readonly redisService: RedisService,
   ) {}
 
   async createDevice(payload: CreateDeviceDto, currentUser: JwtPayload): Promise<Device> {
@@ -161,5 +163,21 @@ export class DeviceService {
       throw new ForbiddenException('You do not have the authority to perform this action for this userId.');
     }
     return device;
+  }
+
+  async getIdFromToken(token: string): Promise<string | null> {
+    const token2IdKey = `dv-id-${token}`;
+    const deviceIdCached = await this.redisService.get(token2IdKey);
+    if (deviceIdCached) return deviceIdCached;
+    const deviceIdDb = await this.deviceRepository
+      .createQueryBuilder('d')
+      .select('d.id', 'id')
+      .where('d.token = :token', { token })
+      .getRawOne<{ id: string }>();
+    if (deviceIdDb) {
+      await this.redisService.set(token2IdKey, deviceIdDb.id, 300);
+      return deviceIdDb.id;
+    }
+    return null;
   }
 }

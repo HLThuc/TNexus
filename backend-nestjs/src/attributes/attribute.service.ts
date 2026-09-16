@@ -1,5 +1,6 @@
 import { JwtPayload } from '@/auth/constants/auth.data';
 import { DeviceService } from '@/devices/device.service';
+import { Device } from '@/devices/entities/device.entity';
 import { RuleService } from '@/rules/rule.service';
 import { CompareOperatorEnum } from '@/shared/data/common.enum';
 import { TelemetryActionEvent } from '@/shared/events/telemetry-action.event';
@@ -12,6 +13,7 @@ import { DataSource } from 'typeorm/browser';
 import { AttributeData, AttributeScopeEnum, AttributeTypeEnum, SaveAttributeType } from './constants/attribute.data';
 import { DeleteAttributeDto, GetAttributeDto } from './dto/attribute.dto';
 import { Attribute } from './entities/attribute.entity';
+import { SharedAttributeUpdateEvent } from './events/shared-attribute-update.event';
 
 @Injectable()
 export class AttributeService {
@@ -50,7 +52,12 @@ export class AttributeService {
   }
 
   async saveAttribute(payload: SaveAttributeType, currentUser?: JwtPayload): Promise<void> {
-    if (currentUser) await this.deviceService.validateDeviceOwnership(payload.deviceId, currentUser);
+    let device: Device;
+    if (currentUser) {
+      device = await this.deviceService.validateDeviceOwnership(payload.deviceId, currentUser);
+    } else {
+      device = await this.deviceService.validateAndGetDevice(payload.deviceId);
+    }
     const { data, deviceId, scope } = payload;
     const records: Partial<Attribute>[] = [];
     for (const [key, value] of Object.entries(data)) {
@@ -78,6 +85,15 @@ export class AttributeService {
         timestamp: new Date().getTime(),
       }),
     );
+    if (scope === AttributeScopeEnum.SHARED) {
+      this.eventEmitter.emit(
+        SharedAttributeUpdateEvent.EVENT,
+        new SharedAttributeUpdateEvent({
+          deviceToken: device.token,
+          data,
+        }),
+      );
+    }
     for (const [key, value] of Object.entries(data)) {
       try {
         await this.ruleService.checkThresholdAndProcess(payload.deviceId, payload.scope, key, value);

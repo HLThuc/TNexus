@@ -12,7 +12,7 @@ import {
   WebSocketServer,
 } from '@nestjs/websockets';
 import { IncomingMessage } from 'http';
-import { setTimeout } from 'timers';
+import { clearTimeout, setTimeout } from 'timers';
 import { Server } from 'ws';
 import type { WebsocketClient, WsSubscribePayload, wsUnsubscribePayload } from '../constants/websocket.data';
 
@@ -59,7 +59,7 @@ export class TelemetryGateway implements OnGatewayConnection, OnGatewayDisconnec
 
   handleDisconnect(client: WebsocketClient) {
     if (client.authTimer) {
-      client.authTimer.close();
+      clearTimeout(client.authTimer);
       client.authTimer = undefined;
     }
     this.deviceSubscriptions.forEach((clients, clientId) => {
@@ -95,7 +95,7 @@ export class TelemetryGateway implements OnGatewayConnection, OnGatewayDisconnec
     const MAX_TIMEOUT_MS = 2147483647; // max 24.8 day (max value of int32_t in C++/nodejs core)
     const safeTimeoutMs = Math.min(expTime, MAX_TIMEOUT_MS);
     if (client.authTimer) {
-      client.authTimer.close();
+      clearTimeout(client.authTimer);
       client.authTimer = undefined;
     }
     client.authTimer = setTimeout(() => client.close(4001, 'Token Expired'), safeTimeoutMs);

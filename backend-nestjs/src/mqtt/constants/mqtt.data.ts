@@ -35,4 +35,5 @@ export type MqttAclPayload = {
 export enum mqttScopeEnum {
   telemetry = 'telemetry',
   attributes = 'attributes',
+  rpc = 'rpc',
 }

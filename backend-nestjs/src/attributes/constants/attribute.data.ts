@@ -28,3 +28,8 @@ export type SharedAtUpdateData = {
   deviceToken: string;
   data: TelemetryBodyData;
 };
+
+export type SendRpcData = {
+  topic: string;
+  data: TelemetryBodyData;
+};

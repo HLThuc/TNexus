@@ -11,8 +11,10 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { ApiExcludeController } from '@nestjs/swagger';
 import { MqttDeviceAction, mqttScopeEnum, type MqttAclPayload, type MqttAuthPayload } from './constants/mqtt.data';
 
+@ApiExcludeController()
 @Controller('api/v1/auth/mqtt')
 export class MqttAuthController implements OnModuleInit {
   private readonly logger = new Logger(MqttAuthController.name);
@@ -70,6 +72,18 @@ export class MqttAuthController implements OnModuleInit {
     if (
       topic.startsWith(`${MqttPrefixUrl}/${deviceToken}/${mqttScopeEnum.attributes}`) &&
       (acc === MqttDeviceAction.READ || acc === MqttDeviceAction.SUBSCRIBE)
+    ) {
+      return { result: 'ok' };
+    }
+    if (
+      topic.startsWith(`${MqttPrefixUrl}/${deviceToken}/${mqttScopeEnum.rpc}/request`) &&
+      (acc === MqttDeviceAction.READ || acc === MqttDeviceAction.SUBSCRIBE)
+    ) {
+      return { result: 'ok' };
+    }
+    if (
+      topic.startsWith(`${MqttPrefixUrl}/${deviceToken}/${mqttScopeEnum.rpc}/response`) &&
+      acc === MqttDeviceAction.WRITE
     ) {
       return { result: 'ok' };
     }

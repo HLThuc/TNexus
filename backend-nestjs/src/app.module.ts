@@ -16,6 +16,7 @@ import { TelemetryModule } from './telemetry/telemetry.module';
 import { UserModule } from './users/user.module';
 import { WebsocketModule } from './websockets/websocket.module';
 import { MqttModule } from './mqtt/mqtt.module';
+import { RpcModule } from './rpc/rpc.module';
 
 @Module({
   imports: [
@@ -38,6 +39,7 @@ import { MqttModule } from './mqtt/mqtt.module';
     QueueModule,
     WebsocketModule,
     MqttModule,
+    RpcModule,
   ],
   controllers: [],
   providers: [],

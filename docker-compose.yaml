@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   # Backend API Service (NestJS)
   backend:
@@ -53,7 +51,7 @@ services:
     environment:
       - POSTGRES_USER=${DB_USER:-postgres}
       - POSTGRES_PASSWORD=${DB_PASSWORD:-password}
-      - POSTGRES_DB=t_iot_db
+      - POSTGRES_DB=${DB_NAME:-t_iot_db}
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./postgres/init-scripts:/docker-entrypoint-initdb.d
@@ -75,9 +73,25 @@ services:
     networks:
       - t-iot-network
 
+  # MQTT Broker Eclipse Mosquitto
+  mosquitto:
+    build:
+      context: ./mosquitto
+      dockerfile: Dockerfile
+    ports:
+      - "${MQTT_TCP_PORT:-1883}:1883"
+      - "${MQTT_OVER_WS_PORT:-9001}:9001"
+    volumes:
+      - mosquitto_data:/mosquitto/data
+      - mosquitto_log:/mosquitto/log
+    networks:
+      - t-iot-network
+
 volumes:
   postgres_data:
   redis_data:
+  mosquitto_data:
+  mosquitto_log:
 
 networks:
   t-iot-network:

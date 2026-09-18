@@ -37,3 +37,8 @@ export enum mqttScopeEnum {
   attributes = 'attributes',
   rpc = 'rpc',
 }
+
+export type MqttClientOfflineData = {
+  clientId: string;
+  username: string;
+};

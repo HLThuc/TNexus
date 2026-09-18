@@ -17,6 +17,7 @@ static int my_plugin_event_callback(int event_type, void *event_data, void *user
         struct plugin_config *cfg = (struct plugin_config *)user_data;
         
         const char *client_id = mosquitto_client_id(ed->client);
+        const char *username = mosquitto_client_username(ed->client);
         if (client_id) {
             // Skip if it's the backendAdmin management client
             if (strcmp(client_id, cfg->client_backend_id) == 0) {
@@ -28,7 +29,7 @@ static int my_plugin_event_callback(int event_type, void *event_data, void *user
             CURL *curl = curl_easy_init();
             if (curl && cfg) {
                 char post_data[256];
-                snprintf(post_data, sizeof(post_data), "{\"clientId\":\"%s\"}", client_id);
+                snprintf(post_data, sizeof(post_data), "{\"clientId\":\"%s\",\"username\":\"%s\"}", client_id, username);
 
                 // Use URL from config file instead of hardcoded value
                 curl_easy_setopt(curl, CURLOPT_URL, cfg->webhook_url);

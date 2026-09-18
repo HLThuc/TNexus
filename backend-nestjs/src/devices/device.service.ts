@@ -15,6 +15,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'crypto';
 import { Repository } from 'typeorm';
+import { DeviceStatusEnum } from './constants/device.data';
 import { CreateDeviceDto, UpdateDeviceDto } from './dto/device.dto';
 import { Device } from './entities/device.entity';
 
@@ -102,6 +103,12 @@ export class DeviceService {
           .skip(offset)
           .orderBy('device.id', 'ASC')
           .getMany();
+    await Promise.all(
+      devices.map(async (device) => {
+        device.status = await this.getStatus(device.id);
+        return device;
+      }),
+    );
     return {
       data: devices,
       pagination: {
@@ -116,7 +123,9 @@ export class DeviceService {
   }
 
   async getDeviceById(id: string, currentUser: JwtPayload): Promise<Device> {
-    return await this.validateDeviceOwnership(id, currentUser);
+    const device = await this.validateDeviceOwnership(id, currentUser);
+    device.status = await this.getStatus(device.id);
+    return device;
   }
 
   async updateDevice(id: string, payload: UpdateDeviceDto, currentUser: JwtPayload): Promise<Device> {
@@ -148,6 +157,7 @@ export class DeviceService {
     if (!device) {
       throw new NotFoundException('device not found');
     }
+    device.status = await this.getStatus(device.id);
     return device;
   }
 
@@ -179,5 +189,18 @@ export class DeviceService {
       return deviceIdDb.id;
     }
     return null;
+  }
+
+  async setStatus(deviceId: string, isOnline: boolean): Promise<void> {
+    if (isOnline) {
+      await this.redisService.redisClient.hset('device-status', { [deviceId]: true });
+    } else {
+      await this.redisService.redisClient.hdel('device-status', deviceId);
+    }
+  }
+
+  async getStatus(deviceId: string): Promise<DeviceStatusEnum> {
+    const res = await this.redisService.redisClient.hget('device-status', deviceId);
+    return res ? DeviceStatusEnum.ONLINE : DeviceStatusEnum.OFFLINE;
   }
 }

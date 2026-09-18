@@ -2,7 +2,7 @@ import { AttributeService } from '@/attributes/attribute.service';
 import { AttributeScopeEnum } from '@/attributes/constants/attribute.data';
 import { DeviceService } from '@/devices/device.service';
 import { RpcService } from '@/rpc/rpc.service';
-import { MqttPrefixUrl } from '@/shared/data/common.constant';
+import { MqttPrefixUrl } from '@/shared/configs/api-prefix.config';
 import { isPlainObject } from '@/shared/utils/is-plain-object.util';
 import { TelemetryService } from '@/telemetry/telemetry.service';
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';

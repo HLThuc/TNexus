@@ -1,5 +1,5 @@
 import { DeviceService } from '@/devices/device.service';
-import { MqttPrefixUrl } from '@/shared/data/common.constant';
+import { ApiV1Prefix, MqttPrefixUrl } from '@/shared/configs/api-prefix.config';
 import {
   Body,
   Controller,
@@ -12,12 +12,13 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ApiExcludeController } from '@nestjs/swagger';
+import type { MqttClientOfflineData } from './constants/mqtt.data';
 import { MqttDeviceAction, mqttScopeEnum, type MqttAclPayload, type MqttAuthPayload } from './constants/mqtt.data';
 
 @ApiExcludeController()
-@Controller('api/v1/auth/mqtt')
-export class MqttAuthController implements OnModuleInit {
-  private readonly logger = new Logger(MqttAuthController.name);
+@Controller(`${ApiV1Prefix}/mqtt`)
+export class MqttController implements OnModuleInit {
+  private readonly logger = new Logger(MqttController.name);
   private adminUsername: string = 'username';
   private adminPassword: string = 'password';
   constructor(
@@ -33,7 +34,7 @@ export class MqttAuthController implements OnModuleInit {
   /**
    * 1. Authentication: Verify the client upon connecting to the broker.
    */
-  @Post('user')
+  @Post('auth/user')
   @HttpCode(HttpStatus.OK)
   async authenticateUser(@Body() body: MqttAuthPayload) {
     const { clientid: _, username, password } = body;
@@ -44,12 +45,13 @@ export class MqttAuthController implements OnModuleInit {
     if (!deviceId) {
       throw new UnauthorizedException('invalid Device Token');
     }
+    await this.deviceService.setStatus(deviceId, true);
   }
 
   /**
    * 2. Authorization: Check permissions when a client performs Pub/Sub on a topic.
    */
-  @Post('acl')
+  @Post('auth/acl')
   @HttpCode(HttpStatus.OK)
   async authorizeAcl(@Body() body: MqttAclPayload) {
     const { acc, clientid: _, topic, username } = body;
@@ -88,5 +90,14 @@ export class MqttAuthController implements OnModuleInit {
       return { result: 'ok' };
     }
     throw new UnauthorizedException('Forbidden Topic');
+  }
+
+  @Post('devices/offline')
+  async test(@Body() body: MqttClientOfflineData) {
+    const { clientId: _, username: deviceToken } = body;
+    const deviceId = await this.deviceService.getIdFromToken(deviceToken);
+    if (deviceId) {
+      await this.deviceService.setStatus(deviceId, false);
+    }
   }
 }

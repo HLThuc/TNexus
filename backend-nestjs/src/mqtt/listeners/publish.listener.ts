@@ -1,5 +1,5 @@
 import { SharedAttributeUpdateEvent } from '@/attributes/events/shared-attribute-update.event';
-import { MqttPrefixUrl } from '@/shared/data/common.constant';
+import { MqttPrefixUrl } from '@/shared/configs/api-prefix.config';
 import { Injectable } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { MqttService } from '../mqtt.service';

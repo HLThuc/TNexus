@@ -18,7 +18,7 @@ import {
 import { AuthGuard } from '@nestjs/passport';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { DeviceService } from './device.service';
-import { CreateDeviceDto, UpdateDeviceDto } from './dto/device.dto';
+import { CreateDeviceDto, GetDevicePagiDto, UpdateDeviceDto } from './dto/device.dto';
 import { Device } from './entities/device.entity';
 
 @ApiTags('3. devices')
@@ -72,14 +72,13 @@ export class DeviceController {
   })
   async getDevice(
     @CurrentUser() currentUser: CurrentUserDto,
-    @Query('userId') userId?: string,
-    @Query('page') page?: number,
-    @Query('limit') limit?: number,
+    @Query() query: GetDevicePagiDto,
   ): Promise<{
     success: boolean;
     data: Device[];
     pagination: PaginationResponse;
   }> {
+    const { userId, limit, page } = query;
     const res = await this.deviceService.getDeviceFromUserId(userId, currentUser, page || 1, limit || 10);
     return {
       success: true,

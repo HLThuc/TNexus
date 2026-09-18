@@ -1,6 +1,6 @@
 import { JwtPayload } from '@/auth/constants/auth.data';
 import { DeviceService } from '@/devices/device.service';
-import { MqttPrefixUrl } from '@/shared/data/common.constant';
+import { MqttPrefixUrl } from '@/shared/configs/api-prefix.config';
 import { isPlainObject } from '@/shared/utils/is-plain-object.util';
 import { TelemetryBodyData } from '@/telemetry/constants/telemetry.data';
 import { BadRequestException, Injectable, RequestTimeoutException } from '@nestjs/common';

@@ -23,3 +23,4 @@
 - rate limit API request by using token
 - implement refresh token for RESTful API and ws
 - replenish rpc oneway, twoway and persistant option in rpc API
+- limit 'max limit' in pagination

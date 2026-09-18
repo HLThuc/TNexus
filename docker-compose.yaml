@@ -5,7 +5,7 @@ services:
       context: ./backend-nestjs
       dockerfile: Dockerfile
     ports:
-      - "${BACKEND_PORT:-3000}:3000"
+      - "${BACKEND_PORT:-3000}:3456"
     environment:
       - NODE_ENV=development
       - DB_HOST=postgres
@@ -32,7 +32,7 @@ services:
     ports:
       - "${FRONTEND_PORT:-8080}:8080"
     environment:
-      - VUE_APP_API_URL=http://backend:${BACKEND_PORT:-3000}
+      - VUE_APP_API_URL=http://backend:${BACKEND_PORT:-3456}
     depends_on:
       - backend
     volumes:
@@ -78,6 +78,8 @@ services:
     build:
       context: ./mosquitto
       dockerfile: Dockerfile
+      args:
+        - REBUILD_PLUGIN=${REBUILD_MOSQUITTO_PLUGIN:-false}
     ports:
       - "${MQTT_TCP_PORT:-1883}:1883"
       - "${MQTT_OVER_WS_PORT:-9001}:9001"

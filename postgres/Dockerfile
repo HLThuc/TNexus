@@ -1,4 +1,4 @@
-FROM timescale/timescaledb:latest-pg16
+FROM timescale/timescaledb:2.30.1-pg16
 
 # Create directory for initialization scripts
 RUN mkdir -p /docker-entrypoint-initdb.d

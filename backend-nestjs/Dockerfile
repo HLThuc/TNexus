@@ -11,7 +11,7 @@ RUN yarn install
 # Copy source code
 COPY . .
 
-EXPOSE 3000
+EXPOSE 3456
 
 # Chạy dev mode
 CMD ["yarn", "start:dev"]

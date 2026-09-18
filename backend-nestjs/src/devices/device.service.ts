@@ -146,6 +146,7 @@ export class DeviceService {
     if (res.affected === 0) {
       throw new HttpException('delete device failed', HttpStatus.BAD_REQUEST);
     }
+    await this.setStatus(id, false);
   }
 
   async validateAndGetDevice(deviceId: string): Promise<Device> {

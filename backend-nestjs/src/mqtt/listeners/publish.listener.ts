@@ -10,7 +10,7 @@ export class PublishMqttListener {
 
   @OnEvent(SharedAttributeUpdateEvent.EVENT)
   async telemetryActionEvent(event: SharedAttributeUpdateEvent) {
-    const topic = `${MqttPrefixUrl}/${event.data.deviceToken}/attributes`;
+    const topic = `${MqttPrefixUrl}/${event.data.deviceToken}/attributes/downstream`;
     await this.mqttService.publish(topic, JSON.stringify(event.data.data));
   }
 }

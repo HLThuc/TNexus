@@ -1,5 +1,4 @@
 import { AttributeService } from '@/attributes/attribute.service';
-import { AttributeScopeEnum } from '@/attributes/constants/attribute.data';
 import { DeviceService } from '@/devices/device.service';
 import { RpcService } from '@/rpc/rpc.service';
 import { MqttPrefixUrl } from '@/shared/configs/api-prefix.config';
@@ -36,12 +35,18 @@ export class MqttService implements OnModuleInit {
 
     this.client.on('connect', () => {
       this.logger.log('Connected to CloudMQTT');
-      this.client?.subscribe(`${MqttPrefixUrl}/#`, { qos: 1 }, (err) => {
-        if (err) {
-          this.logger.error(`Failed to subscribe to Wildcard Topic ${MqttPrefixUrl}/#`, err);
-        } else {
-          this.logger.log(`Subscribed to wildcard topic: ${MqttPrefixUrl}/#`);
-        }
+      const topics: string[] = [
+        `${MqttPrefixUrl}/+/${mqttScopeEnum.telemetry}`,
+        `${MqttPrefixUrl}/+/${mqttScopeEnum.rpc}/response/+`,
+      ];
+      topics.forEach((topic) => {
+        this.client?.subscribe(topic, { qos: 1 }, (err) => {
+          if (err) {
+            this.logger.error(`Failed to subscribe to Wildcard Topic ${topic}`, err);
+          } else {
+            this.logger.log(`Subscribed to wildcard topic: ${topic}`);
+          }
+        });
       });
     });
 
@@ -79,19 +84,13 @@ export class MqttService implements OnModuleInit {
       const messageStr: string = payload.toString();
       const message = JSON.parse(messageStr) as unknown;
       const scopeEnum = scope as mqttScopeEnum;
-      const isTelemetryData = isPlainObject(message);
-      if (isTelemetryData && scopeEnum === mqttScopeEnum.attributes) {
-        await this.attributeService.saveAttribute({
-          deviceId,
-          scope: AttributeScopeEnum.CLIENT,
-          data: message,
-        });
-      } else if (isTelemetryData && scopeEnum === mqttScopeEnum.telemetry) {
+      if (scopeEnum === mqttScopeEnum.telemetry) {
+        if (!isPlainObject(message)) return;
         await this.telemetryService.saveData({
           deviceId,
           data: message,
         });
-      } else if (scopeEnum === mqttScopeEnum.rpc && splitedTopic.length >= 5 && splitedTopic[4] === 'response') {
+      } else if (scopeEnum === mqttScopeEnum.rpc && splitedTopic.length > 5) {
         this.rpcService.handleResponse(Number(splitedTopic[5]), message);
       }
     } catch (error) {

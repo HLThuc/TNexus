@@ -18,8 +18,11 @@ export class RpcController {
     @Body() body: rpcRequestDto,
     @Param('deviceId') deviceId: string,
     @CurrentUser() currentUser: CurrentUserDto,
-  ): Promise<{ success: boolean; data: unknown }> {
+  ): Promise<{ success: boolean; data: unknown; message?: string }> {
     const result = await this.rpcService.sendRpcRequest(deviceId, body, currentUser);
+    if (result) {
+      return { success: true, data: { rpcPersistentId: result }, message: 'rpc persisten request has been queued' };
+    }
     return { success: true, data: result };
   }
 }

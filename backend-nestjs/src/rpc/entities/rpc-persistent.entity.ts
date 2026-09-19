@@ -13,7 +13,7 @@ import { RpcPersistentStatusEnum } from '../constants/rpc.data';
 
 @Entity('rpc_persistent')
 export class RpcPersistent {
-  @PrimaryGeneratedColumn({ type: 'bigint' })
+  @PrimaryGeneratedColumn('uuid')
   id!: string;
 
   @Column({ name: 'device_id', type: 'bigint' })
@@ -32,7 +32,10 @@ export class RpcPersistent {
   timeout!: number;
 
   @Column({ type: 'jsonb' })
-  response!: TelemetryBodyData;
+  request!: TelemetryBodyData;
+
+  @Column({ type: 'jsonb', nullable: true })
+  response?: TelemetryBodyData;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;

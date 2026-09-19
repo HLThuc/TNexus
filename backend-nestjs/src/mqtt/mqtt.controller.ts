@@ -1,4 +1,5 @@
 import { DeviceService } from '@/devices/device.service';
+import { RpcService } from '@/rpc/rpc.service';
 import { ApiV1Prefix, MqttPrefixUrl } from '@/shared/configs/api-prefix.config';
 import {
   Body,
@@ -24,6 +25,7 @@ export class MqttController implements OnModuleInit {
   constructor(
     private readonly configService: ConfigService,
     private readonly deviceService: DeviceService,
+    private readonly rpcService: RpcService,
   ) {}
 
   onModuleInit() {
@@ -46,6 +48,9 @@ export class MqttController implements OnModuleInit {
       throw new UnauthorizedException('invalid Device Token');
     }
     await this.deviceService.setStatus(deviceId, true);
+    this.rpcService
+      .sendRpcPersistentAfterOnline(deviceId)
+      .catch((reason) => this.logger.error(`send rpc persistent request after device wakeup error: ${reason}`));
   }
 
   /**

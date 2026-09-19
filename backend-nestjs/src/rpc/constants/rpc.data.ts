@@ -1,3 +1,4 @@
+import { TelemetryBodyData } from '@/telemetry/constants/telemetry.data';
 import { rpcRequestDto } from '../dto/rpc.dto';
 
 export type RpcPendingRequest = {
@@ -18,4 +19,18 @@ export enum RpcPersistentStatusEnum {
   EXPIRED = 'EXPIRED',
   QUEUED = 'QUEUED',
   FAILED = 'FAILED',
+  PROCESSING = 'PROCESSING',
 }
+
+export type rpcPersistentRaw = {
+  id: string;
+  device_id: string;
+  status: RpcPersistentStatusEnum;
+  is_two_way: boolean;
+  expires_at: Date;
+  timeout: number;
+  request: TelemetryBodyData;
+  response?: TelemetryBodyData;
+  created_at: Date;
+  updated_at: Date;
+};

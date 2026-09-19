@@ -1,4 +1,3 @@
-import { AttributeService } from '@/attributes/attribute.service';
 import { DeviceService } from '@/devices/device.service';
 import { RpcService } from '@/rpc/rpc.service';
 import { MqttPrefixUrl } from '@/shared/configs/api-prefix.config';
@@ -16,7 +15,6 @@ export class MqttService implements OnModuleInit {
   constructor(
     private readonly configService: ConfigService,
     private readonly deviceService: DeviceService,
-    private readonly attributeService: AttributeService,
     private readonly telemetryService: TelemetryService,
     private readonly rpcService: RpcService,
   ) {}
@@ -91,7 +89,7 @@ export class MqttService implements OnModuleInit {
           data: message,
         });
       } else if (scopeEnum === mqttScopeEnum.rpc && splitedTopic.length > 5) {
-        this.rpcService.handleResponse(Number(splitedTopic[5]), message);
+        await this.rpcService.handleResponse(deviceId, Number(splitedTopic[5]), message);
       }
     } catch (error) {
       this.logger.error(`Error parsing MQTT message from topic ${topic}:`, error);

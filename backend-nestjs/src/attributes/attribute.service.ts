@@ -3,7 +3,7 @@ import { DeviceService } from '@/devices/device.service';
 import { Device } from '@/devices/entities/device.entity';
 import { RuleService } from '@/rules/rule.service';
 import { CompareOperatorEnum } from '@/shared/data/common.enum';
-import { TelemetryActionEvent } from '@/shared/events/telemetry-action.event';
+import { DataActionEvent } from '@/shared/events/telemetry-action.event';
 import { compareTelemetryData } from '@/shared/utils/compare.util';
 import { Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -76,8 +76,8 @@ export class AttributeService {
       await manager.save(Attribute, records);
     });
     this.eventEmitter.emit(
-      TelemetryActionEvent.EVENT,
-      new TelemetryActionEvent({
+      DataActionEvent.EVENT,
+      new DataActionEvent({
         deviceId,
         scope,
         action: 'UPDATE',
@@ -144,8 +144,8 @@ export class AttributeService {
     });
     if (res.affected !== 0) {
       this.eventEmitter.emit(
-        TelemetryActionEvent.EVENT,
-        new TelemetryActionEvent({
+        DataActionEvent.EVENT,
+        new DataActionEvent({
           deviceId,
           scope,
           action: 'DELETE',

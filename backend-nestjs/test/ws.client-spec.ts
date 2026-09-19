@@ -1,7 +1,7 @@
 import WebSocket from 'ws';
 
 // Khởi tạo kết nối tới WS Gateway NestJS
-const WS_URL = 'ws://localhost:3000/ws/telemetry';
+const WS_URL = 'ws://localhost:3000/ws';
 const ws = new WebSocket(WS_URL);
 
 const TARGET_DEVICE_ID = '1';
@@ -13,9 +13,9 @@ ws.on('open', () => {
   const subscribePayload = {
     event: 'subscribe',
     data: {
-      scope: 'TELEMETRY',
-      deviceId: TARGET_DEVICE_ID,
-      jwt: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJlbWFpbCI6ImFkbWluQGV4YW1wbGUuY29tIiwiaWQiOiIxIiwicm9sZSI6IlNVUEVSX0FETUlOIiwic3RhdHVzIjoiRk9SQ0VfQ0hBTkdFIiwiaWF0IjoxNzg5Mzk0MzI1LCJleHAiOjE3ODk5OTkxMjV9._gjJUMNg9FZzLqAdGnKx8bLGpjMpGECsfNeSmv8LQ0E',
+      channel: 'SHARED-ATTRIBUTE',
+      topic: TARGET_DEVICE_ID,
+      jwt: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJlbWFpbCI6ImFkbWluQGV4YW1wbGUuY29tIiwiaWQiOiIxIiwicm9sZSI6IlNVUEVSX0FETUlOIiwic3RhdHVzIjoiRk9SQ0VfQ0hBTkdFIiwiaWF0IjoxNzg5Nzk1MDAzLCJleHAiOjE3OTAzOTk4MDN9.BMkZcPFxjnpJsBo84FXnzpdAJpiDOuLq1t_Bbk6-muw',
     },
   };
 

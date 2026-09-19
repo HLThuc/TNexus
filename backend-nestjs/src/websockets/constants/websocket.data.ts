@@ -1,4 +1,4 @@
-import { TelemetryScopeEnum } from '@/shared/data/common.enum';
+import { JwtPayload } from '@/auth/constants/auth.data';
 import WebSocket from 'ws';
 
 export interface WebsocketClient extends WebSocket {
@@ -7,12 +7,17 @@ export interface WebsocketClient extends WebSocket {
 }
 
 export type WsSubscribePayload = {
-  deviceId?: string;
   jwt?: string;
-  scope?: TelemetryScopeEnum;
+  parsedJwt?: JwtPayload;
+  channel?: string;
+  topic?: string;
 };
 
 export type wsUnsubscribePayload = {
-  deviceId?: string;
-  scope?: TelemetryScopeEnum;
+  channel?: string;
+  topic?: string;
 };
+
+export interface BaseWsBoardcastBody {
+  id: string;
+}

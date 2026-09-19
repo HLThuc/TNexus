@@ -37,7 +37,7 @@ export class MqttController implements OnModuleInit {
   @Post('auth/user')
   @HttpCode(HttpStatus.OK)
   async authenticateUser(@Body() body: MqttAuthPayload) {
-    const { clientid: _, username, password } = body;
+    const { username, password } = body;
     if (username === this.adminUsername && password === this.adminPassword) {
       return { result: 'ok' };
     }
@@ -54,7 +54,7 @@ export class MqttController implements OnModuleInit {
   @Post('auth/acl')
   @HttpCode(HttpStatus.OK)
   async authorizeAcl(@Body() body: MqttAclPayload) {
-    const { acc, clientid: _, topic, username } = body;
+    const { acc, topic, username } = body;
     if (username === this.adminUsername) return { result: 'ok' };
     const splitedTopic = topic.split('/', 3);
     if (splitedTopic.length < 3) {
@@ -94,7 +94,7 @@ export class MqttController implements OnModuleInit {
 
   @Post('devices/offline')
   async test(@Body() body: MqttClientOfflineData) {
-    const { clientId: _, username: deviceToken } = body;
+    const { username: deviceToken } = body;
     const deviceId = await this.deviceService.getIdFromToken(deviceToken);
     if (deviceId) {
       await this.deviceService.setStatus(deviceId, false);

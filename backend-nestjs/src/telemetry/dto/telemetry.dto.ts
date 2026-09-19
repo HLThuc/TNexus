@@ -68,18 +68,20 @@ export class GetTelemetryDto {
 
 export class GetTelemetryHistoryDto extends GetTelemetryDto {
   @IsNotEmpty()
-  @IsNumber()
   @Type(() => Number)
+  @IsNumber()
+  @Max(9999999999999)
   startTs!: number;
 
   @IsNotEmpty()
-  @IsNumber()
   @Type(() => Number)
+  @IsNumber()
+  @Max(9999999999999)
   endTs!: number;
 
   @IsOptional()
-  @IsNumber()
   @Type(() => Number)
+  @IsNumber()
   @Max(200)
   limit?: number;
 

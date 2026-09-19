@@ -2,7 +2,7 @@ import { JwtPayload } from '@/auth/constants/auth.data';
 import { DeviceService } from '@/devices/device.service';
 import { RuleService } from '@/rules/rule.service';
 import { CompareOperatorEnum, OrderByEnum, TelemetryScopeEnum } from '@/shared/data/common.enum';
-import { TelemetryActionEvent } from '@/shared/events/telemetry-action.event';
+import { DataActionEvent } from '@/shared/events/telemetry-action.event';
 import { compareTelemetryData } from '@/shared/utils/compare.util';
 import { processTelemetryRawData } from '@/shared/utils/process-telemetry-data.util';
 import { ForbiddenException, HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
@@ -54,8 +54,8 @@ export class TelemetryService {
     const cacheData: TelemetryCachedSinglelData[] = [];
     await this.telemetryBatchService.saveData(deviceId, data, now);
     this.eventEmitter.emit(
-      TelemetryActionEvent.EVENT,
-      new TelemetryActionEvent({
+      DataActionEvent.EVENT,
+      new DataActionEvent({
         deviceId,
         scope: TelemetryScopeEnum.TELEMETRY,
         action: 'UPDATE',
@@ -211,8 +211,8 @@ export class TelemetryService {
       await this.ruleService.checkDeleteThreshold(deviceId, TelemetryScopeEnum.TELEMETRY, metricNames);
       await this.deviceLatestMetricCacheService.deleteMulti(deviceId, metricNames);
       this.eventEmitter.emit(
-        TelemetryActionEvent.EVENT,
-        new TelemetryActionEvent({
+        DataActionEvent.EVENT,
+        new DataActionEvent({
           deviceId,
           scope: TelemetryScopeEnum.TELEMETRY,
           action: 'DELETE',

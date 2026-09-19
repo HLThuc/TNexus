@@ -19,7 +19,7 @@ export class RpcController {
     @Param('deviceId') deviceId: string,
     @CurrentUser() currentUser: CurrentUserDto,
   ): Promise<{ success: boolean; data: unknown }> {
-    const result = await this.rpcService.sendRpcRequest(deviceId, body.data, 5000, currentUser);
+    const result = await this.rpcService.sendRpcRequest(deviceId, body, currentUser);
     return { success: true, data: result };
   }
 }

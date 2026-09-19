@@ -33,7 +33,7 @@ export class DeviceLatestMetric {
   @Column({ name: 'last_deleted_at', type: 'timestamptz', nullable: true })
   lastDeletedAt!: Date | null;
 
-  @ManyToOne(() => Device, (device) => device.device_latest_metrics, {
+  @ManyToOne(() => Device, (device) => device.deviceLatestMetrics, {
     onDelete: 'CASCADE',
   })
   @JoinColumn({ name: 'device_id' })

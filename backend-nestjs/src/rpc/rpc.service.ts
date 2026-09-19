@@ -2,10 +2,12 @@ import { JwtPayload } from '@/auth/constants/auth.data';
 import { DeviceService } from '@/devices/device.service';
 import { MqttPrefixUrl } from '@/shared/configs/api-prefix.config';
 import { isPlainObject } from '@/shared/utils/is-plain-object.util';
-import { TelemetryBodyData } from '@/telemetry/constants/telemetry.data';
 import { BadRequestException, Injectable, RequestTimeoutException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { RpcPendingRequest } from './constants/rpc.data';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { RpcPendingRequest, RpcPersistentStatusEnum, RpcRequest, RpcTypeEnum } from './constants/rpc.data';
+import { RpcPersistent } from './entities/rpc-persistent.entity';
 import { SendRpcEvent } from './events/send-rpc.event';
 
 @Injectable()
@@ -16,18 +18,38 @@ export class RpcService {
   constructor(
     private readonly eventEmitter: EventEmitter2,
     private readonly deviceService: DeviceService,
+    @InjectRepository(RpcPersistent)
+    private readonly rpcPersistentRepository: Repository<RpcPersistent>,
   ) {}
 
-  async sendRpcRequest(
-    deviceId: string,
-    data: TelemetryBodyData,
-    timeout: number,
-    currentUser: JwtPayload,
-  ): Promise<unknown> {
+  async sendRpcRequest(deviceId: string, rpcRequest: RpcRequest, currentUser: JwtPayload): Promise<unknown> {
+    const { data, timeout, type, persistent } = rpcRequest;
     const device = await this.deviceService.validateDeviceOwnership(deviceId, currentUser);
     const currentRpcId = this.rpcId;
     this.rpcId = (this.rpcId % 65535) + 1;
     const requestTopic = `${MqttPrefixUrl}/${device.token}/rpc/request/${currentRpcId}`;
+    if (persistent) {
+      const expiresAt = new Date();
+      expiresAt.setTime(expiresAt.getTime() + timeout * 1000);
+      const rpcPersistent = this.rpcPersistentRepository.create({
+        deviceId,
+        status: RpcPersistentStatusEnum.QUEUED,
+        IsTwoWay: type === RpcTypeEnum.TWOWAY,
+        expiresAt,
+        timeout,
+      });
+      await this.rpcPersistentRepository.save(rpcPersistent);
+      // TOOD: if device is offline then save redis cache and return
+    }
+    if (type === RpcTypeEnum.ONEWAY) {
+      this.eventEmitter.emit(
+        SendRpcEvent.EVENT,
+        new SendRpcEvent({
+          topic: requestTopic,
+          data,
+        }),
+      );
+    }
     return new Promise((resolve, reject) => {
       const timer = setTimeout(
         () => {

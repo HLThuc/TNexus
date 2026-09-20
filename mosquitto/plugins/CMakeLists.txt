@@ -10,7 +10,7 @@ pkg_check_modules(LIBMOSQUITTO REQUIRED libmosquitto)
 pkg_check_modules(LIBCURL REQUIRED libcurl)
 
 # complile to Shared Library (.so)
-add_library(disconnect_plugin MODULE plugin.c)
+add_library(disconnect_plugin MODULE plugin.c hash_table.c)
 
 # Include header
 target_include_directories(disconnect_plugin PRIVATE 

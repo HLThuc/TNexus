@@ -1,5 +1,8 @@
+#ifndef STRING_MALLOC
+#define STRING_MALLOC
 #include <malloc.h>
 #include <string.h>
+#endif
 #include <pthread.h>
 #define MAX_HASH_LEN 65537L
 

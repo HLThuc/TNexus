@@ -4,6 +4,7 @@
 #include <mosquitto_plugin.h>
 #include <curl/curl.h>
 #include "hash_table.h"
+#include "extract_topic.h"
 
 // Structure to store configuration options read from config file
 struct plugin_config {
@@ -22,14 +23,11 @@ static int status_message_event_callback(int event_type, void *event_data, void 
         const char *topic = strdup(ed->topic);
         const void *payload = ed->payload;
         int payloadlen = ed->payloadlen;
-        const char* last_slash = strrchr(topic, '/');
-        if (last_slash == NULL) return MOSQ_ERR_SUCCESS;
-        const char* rq_id = last_slash + 1; // skip slash by right shift pointer
-
-        if (client_id && strcmp(client_id, cfg->client_backend_id) == 0 &&
-            strncmp(topic, cfg->device_status_topic, strlen(cfg->device_status_topic)) == 0) {
+        const char* rq_client_id = extract_topic_field(cfg->device_status_topic, topic, "{client_id}");
+        if (client_id && strcmp(client_id, cfg->client_backend_id) == 0 && rq_client_id != NULL) {
             
-            char* onl_str = hget(cfg->hashtable, rq_id);
+            char* onl_str = hget(cfg->hashtable, rq_client_id);
+            free(rq_client_id);
             char *response_payload = NULL;
             if (onl_str == NULL) {
                 response_payload = "offline";
@@ -110,6 +108,7 @@ static int connect_event_callback(int event_type, void *event_data, void *user_d
             hset(cfg->hashtable, client_id, "onl");
             printf("new device connected: %s\n", client_id);
         }
+        return MOSQ_ERR_PLUGIN_DEFER;
     }
     return MOSQ_ERR_SUCCESS;
 }

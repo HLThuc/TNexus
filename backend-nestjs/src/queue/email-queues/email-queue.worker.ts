@@ -1,8 +1,7 @@
 import { EMAIL_TEMPLATE_PATH_MAP, EmailQueue } from '@/email/constants/email.data';
 import { EmailService } from '@/email/email.service';
-import { getBullMQConfig } from '@/shared/configs/redis.config';
+import { bullMqRedisClient } from '@/shared/configs/redis.config';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { Job, Worker } from 'bullmq';
 import { readFile } from 'fs/promises';
 import { QueueNameEnum } from '../constants/rule-queue.data';
@@ -11,10 +10,7 @@ import { QueueNameEnum } from '../constants/rule-queue.data';
 export class EmailQueueWorker implements OnModuleInit, OnModuleDestroy {
   private logger = new Logger(EmailQueueWorker.name);
   private emailWorker!: Worker;
-  constructor(
-    private readonly configService: ConfigService,
-    private readonly emailService: EmailService,
-  ) {}
+  constructor(private readonly emailService: EmailService) {}
 
   onModuleInit() {
     this.emailWorker = new Worker(
@@ -24,7 +20,7 @@ export class EmailQueueWorker implements OnModuleInit, OnModuleDestroy {
         await this.handleEmailJob(job);
       },
       {
-        connection: getBullMQConfig(this.configService),
+        connection: bullMqRedisClient,
         limiter: {
           max: 10, // max 10 email
           duration: 1000, // in 1000ms

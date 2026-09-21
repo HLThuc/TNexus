@@ -1,3 +1,4 @@
+import { Jsonb } from '@/shared/data/common.data';
 import { TelemetryBodyData } from '@/telemetry/constants/telemetry.data';
 import { SaveAttributeDto } from '../dto/attribute.dto';
 
@@ -31,5 +32,5 @@ export type SharedAtUpdateData = {
 
 export type SendRpcData = {
   topic: string;
-  data: TelemetryBodyData;
+  data: Jsonb;
 };

@@ -1,17 +1,21 @@
-import { ConfigService } from '@nestjs/config';
 import { ConnectionOptions } from 'bullmq';
-import { RedisOptions } from 'ioredis';
+import Redis, { RedisOptions } from 'ioredis';
 
 // Configuration for a native Redis client (ioredis)
-export const getRedisConfig = (configService: ConfigService): RedisOptions => ({
-  host: configService.get<string>('REDIS_HOST', 'localhost'),
-  port: configService.get<number>('REDIS_PORT', 6379),
-  password: configService.get<string>('REDIS_PASSWORD'),
+export const getRedisConfig = (): RedisOptions => ({
+  host: process.env.REDIS_HOST ?? 'localhost',
+  port: parseInt(process.env.REDIS_PORT ?? '6379', 10),
+  password: process.env.REDIS_PASSWORD || undefined,
 });
 
 // Custom configuration for BullMQ (Queue / Worker)
-export const getBullMQConfig = (configService: ConfigService): ConnectionOptions =>
+export const getBullMQConfig = (): ConnectionOptions =>
   ({
-    ...getRedisConfig(configService),
+    ...getRedisConfig(),
     maxRetriesPerRequest: null,
   }) as ConnectionOptions;
+
+export const bullMqRedisClient = new Redis({
+  ...getRedisConfig(),
+  maxRetriesPerRequest: null,
+});

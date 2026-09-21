@@ -11,22 +11,29 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  RequestTimeoutException,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'crypto';
+import { clearTimeout, setTimeout } from 'timers';
 import { Repository } from 'typeorm';
-import { DeviceStatusEnum } from './constants/device.data';
+import { DeviceStatusEnum, DeviceStatusRq } from './constants/device.data';
 import { CreateDeviceDto, UpdateDeviceDto } from './dto/device.dto';
 import { Device } from './entities/device.entity';
+import { DeviceStatusEvent } from './events/device-status.event';
 
 @Injectable()
 export class DeviceService {
   private logger = new Logger(DeviceService.name);
+  private deviceStatusMap = new Map<number, DeviceStatusRq>();
+  private rqtatusId: number = 0;
   constructor(
     @InjectRepository(Device)
     private readonly deviceRepository: Repository<Device>,
     private readonly userService: UserService,
     private readonly redisService: RedisService,
+    private readonly eventEmitter: EventEmitter2,
   ) {}
 
   async createDevice(payload: CreateDeviceDto, currentUser: JwtPayload): Promise<Device> {
@@ -105,7 +112,7 @@ export class DeviceService {
           .getMany();
     await Promise.all(
       devices.map(async (device) => {
-        device.status = await this.getStatus(device.id);
+        device.status = await this.getStatus(device.id, device.token);
         return device;
       }),
     );
@@ -124,7 +131,6 @@ export class DeviceService {
 
   async getDeviceById(id: string, currentUser: JwtPayload): Promise<Device> {
     const device = await this.validateDeviceOwnership(id, currentUser);
-    device.status = await this.getStatus(device.id);
     return device;
   }
 
@@ -146,7 +152,6 @@ export class DeviceService {
     if (res.affected === 0) {
       throw new HttpException('delete device failed', HttpStatus.BAD_REQUEST);
     }
-    await this.setStatus(id, false);
   }
 
   async validateAndGetDevice(deviceId: string): Promise<Device> {
@@ -158,7 +163,7 @@ export class DeviceService {
     if (!device) {
       throw new NotFoundException('device not found');
     }
-    device.status = await this.getStatus(device.id);
+    device.status = await this.getStatus(device.id, device.token);
     return device;
   }
 
@@ -192,16 +197,49 @@ export class DeviceService {
     return null;
   }
 
-  async setStatus(deviceId: string, isOnline: boolean): Promise<void> {
-    if (isOnline) {
-      await this.redisService.redisClient.hset('device-status', { [deviceId]: true });
-    } else {
-      await this.redisService.redisClient.hdel('device-status', deviceId);
+  async getTokenCached(deviceId: string): Promise<string> {
+    const redisKey = `dv-token-${deviceId}`;
+    const cachedToken = await this.redisService.get(redisKey);
+    if (!cachedToken) {
+      const device = await this.validateAndGetDevice(deviceId);
+      await this.redisService.set(redisKey, device.token, 300);
+      return device.token;
     }
+    return cachedToken;
   }
 
-  async getStatus(deviceId: string): Promise<DeviceStatusEnum> {
-    const res = await this.redisService.redisClient.hget('device-status', deviceId);
-    return res ? DeviceStatusEnum.ONLINE : DeviceStatusEnum.OFFLINE;
+  async getStatus(deviceId: string, deviceToken?: string): Promise<DeviceStatusEnum> {
+    const currentRqId = this.rqtatusId;
+    this.rqtatusId = (this.rqtatusId % 65535) + 1;
+    let token: string | undefined = deviceToken;
+    if (!token) {
+      token = await this.getTokenCached(deviceId);
+    }
+    const result = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.deviceStatusMap.delete(currentRqId);
+        reject(new RequestTimeoutException(`get device status timed out!`));
+      }, 300);
+      this.deviceStatusMap.set(currentRqId, { resolve, reject, timer });
+      this.eventEmitter.emit(
+        DeviceStatusEvent.EVENT,
+        new DeviceStatusEvent({
+          deviceToken: token,
+          requestId: currentRqId.toString(),
+        }),
+      );
+    });
+    if (result === true) {
+      return DeviceStatusEnum.ONLINE;
+    }
+    return DeviceStatusEnum.OFFLINE;
+  }
+
+  handleStatusResponse(requestId: string, isOnline: boolean): void {
+    const statusData = this.deviceStatusMap.get(Number(requestId));
+    if (statusData) {
+      clearTimeout(statusData.timer);
+      statusData.resolve(isOnline);
+    }
   }
 }

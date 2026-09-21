@@ -5,13 +5,12 @@ import { RedisService } from '@/redis/redis.service';
 import { RuleActionType } from '@/rules/constants/rule-action.data';
 import { ChannelNofityEnum, QueuedActionRule, QueuedRule, RuleActionTypeEnum } from '@/rules/constants/rule.data';
 import { RuleService } from '@/rules/rule.service';
-import { getBullMQConfig } from '@/shared/configs/redis.config';
+import { bullMqRedisClient } from '@/shared/configs/redis.config';
 import { TelemetryScopeEnum } from '@/shared/data/common.enum';
 import { telemetryToAttributeScope } from '@/shared/utils/scope.mapper';
 import { saveTelemetryType } from '@/telemetry/constants/telemetry.data';
 import { TelemetryService } from '@/telemetry/telemetry.service';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { Job, Worker } from 'bullmq';
 import { QueueNameEnum } from '../constants/rule-queue.data';
 import { EmailQueueService } from '../email-queues/email-queue.service';
@@ -24,7 +23,6 @@ export class RuleQueueWorker implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(RuleQueueWorker.name);
 
   constructor(
-    private readonly configService: ConfigService,
     private readonly ruleService: RuleService,
     private readonly ruleQueueService: RuleQueueService,
     private readonly telemetryService: TelemetryService,
@@ -42,7 +40,7 @@ export class RuleQueueWorker implements OnModuleInit, OnModuleDestroy {
         await this.handeRuleExecution(job);
       },
       {
-        connection: getBullMQConfig(this.configService),
+        connection: bullMqRedisClient,
       },
     );
 
@@ -54,7 +52,7 @@ export class RuleQueueWorker implements OnModuleInit, OnModuleDestroy {
         await this.handeRuleActionExecution(job);
       },
       {
-        connection: getBullMQConfig(this.configService),
+        connection: bullMqRedisClient,
       },
     );
 

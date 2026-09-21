@@ -1,7 +1,7 @@
 import { DeviceService } from '@/devices/device.service';
 import { RpcService } from '@/rpc/rpc.service';
 import { MqttPrefixUrl } from '@/shared/configs/api-prefix.config';
-import { isPlainObject } from '@/shared/utils/is-plain-object.util';
+import { isPlainObject } from '@/shared/utils/common.util';
 import { TelemetryService } from '@/telemetry/telemetry.service';
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -35,7 +35,7 @@ export class MqttService implements OnModuleInit {
       this.logger.log('Connected to CloudMQTT');
       const topics: string[] = [
         `${MqttPrefixUrl}/+/${mqttScopeEnum.telemetry}`,
-        `${MqttPrefixUrl}/+/${mqttScopeEnum.rpc}/response/+`,
+        `${MqttPrefixUrl}/+/${mqttScopeEnum.rpc}/response/#`,
       ];
       topics.forEach((topic) => {
         this.client?.subscribe(topic, { qos: 1 }, (err) => {
@@ -67,7 +67,11 @@ export class MqttService implements OnModuleInit {
     try {
       const splitedTopic = topic.split('/');
       if (splitedTopic.length < 4) {
-        this.logger.error(`invalid topic: ${topic}`);
+        this.logger.error(`invalid topic: ${topic}, ${payload.toString()}`);
+        return;
+      }
+      if (splitedTopic[2] === 'status' && splitedTopic.length > 5) {
+        this.deviceService.handleStatusResponse(splitedTopic[5], payload.toString() === 'online');
         return;
       }
       const deviceId = await this.deviceService.getIdFromToken(splitedTopic[2]);
@@ -89,7 +93,9 @@ export class MqttService implements OnModuleInit {
           data: message,
         });
       } else if (scopeEnum === mqttScopeEnum.rpc && splitedTopic.length > 5) {
-        await this.rpcService.handleResponse(deviceId, Number(splitedTopic[5]), message);
+        let isPersistent = false;
+        if (splitedTopic.length > 6 && splitedTopic[6] === 'persistent') isPersistent = true;
+        await this.rpcService.handleResponse(deviceId, splitedTopic[5], message, isPersistent);
       }
     } catch (error) {
       this.logger.error(`Error parsing MQTT message from topic ${topic}:`, error);

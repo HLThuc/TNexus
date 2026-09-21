@@ -39,15 +39,17 @@ export class MqttController implements OnModuleInit {
   @Post('auth/user')
   @HttpCode(HttpStatus.OK)
   async authenticateUser(@Body() body: MqttAuthPayload) {
-    const { username, password } = body;
+    const { username, password, clientid } = body;
     if (username === this.adminUsername && password === this.adminPassword) {
       return { result: 'ok' };
+    }
+    if (username !== clientid) {
+      throw new UnauthorizedException('username must be identical to clientid');
     }
     const deviceId = await this.deviceService.getIdFromToken(username);
     if (!deviceId) {
       throw new UnauthorizedException('invalid Device Token');
     }
-    await this.deviceService.setStatus(deviceId, true);
     this.rpcService
       .sendRpcPersistentAfterOnline(deviceId)
       .catch((reason) => this.logger.error(`send rpc persistent request after device wakeup error: ${reason}`));
@@ -59,15 +61,18 @@ export class MqttController implements OnModuleInit {
   @Post('auth/acl')
   @HttpCode(HttpStatus.OK)
   async authorizeAcl(@Body() body: MqttAclPayload) {
-    const { acc, topic, username } = body;
+    const { acc, topic, username, clientid } = body;
     if (username === this.adminUsername) return { result: 'ok' };
+    if (username !== clientid) {
+      throw new UnauthorizedException('username must be identical to clientid');
+    }
     const splitedTopic = topic.split('/', 3);
     if (splitedTopic.length < 3) {
       throw new UnauthorizedException('Forbidden Topic');
     }
     const deviceToken = splitedTopic[2];
     const deviceId = await this.deviceService.getIdFromToken(deviceToken);
-    if (!deviceId) {
+    if (!deviceId || deviceToken !== clientid) {
       throw new UnauthorizedException('Forbidden Topic');
     }
     if (
@@ -98,11 +103,7 @@ export class MqttController implements OnModuleInit {
   }
 
   @Post('devices/offline')
-  async test(@Body() body: MqttClientOfflineData) {
-    const { username: deviceToken } = body;
-    const deviceId = await this.deviceService.getIdFromToken(deviceToken);
-    if (deviceId) {
-      await this.deviceService.setStatus(deviceId, false);
-    }
+  deviceOfflineNotify(@Body() body: MqttClientOfflineData) {
+    // TODO implement logic here
   }
 }

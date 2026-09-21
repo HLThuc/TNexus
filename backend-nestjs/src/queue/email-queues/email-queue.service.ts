@@ -1,18 +1,17 @@
 import { EmailQueue } from '@/email/constants/email.data';
-import { getBullMQConfig } from '@/shared/configs/redis.config';
+import { bullMqRedisClient } from '@/shared/configs/redis.config';
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { JobsOptions, Queue } from 'bullmq';
 import { QueueNameEnum } from '../constants/rule-queue.data';
 
 @Injectable()
 export class EmailQueueService implements OnModuleInit, OnModuleDestroy {
   private emailQueue!: Queue;
-  constructor(private readonly configService: ConfigService) {}
+  constructor() {}
 
   onModuleInit() {
     this.emailQueue = new Queue(QueueNameEnum.EMAIL, {
-      connection: getBullMQConfig(this.configService),
+      connection: bullMqRedisClient,
     });
   }
 

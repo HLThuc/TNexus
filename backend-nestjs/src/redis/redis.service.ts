@@ -11,7 +11,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   constructor(private readonly configService: ConfigService) {}
 
   async onModuleInit() {
-    this.client = new Redis(getRedisConfig(this.configService));
+    this.client = new Redis(getRedisConfig());
     if (this.configService.get<string>('ENVIRONMENT') !== 'development') return;
     try {
       // FLUSHDB: delete all key of current database

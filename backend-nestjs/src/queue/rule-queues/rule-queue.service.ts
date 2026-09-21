@@ -11,13 +11,12 @@ import {
   SubConditionTypeEnum,
 } from '@/rules/constants/rule.data';
 import { RuleService } from '@/rules/rule.service';
-import { getBullMQConfig } from '@/shared/configs/redis.config';
+import { bullMqRedisClient } from '@/shared/configs/redis.config';
 import { WEEKDAY_MAP } from '@/shared/data/common.constant';
 import { TelemetryScopeEnum } from '@/shared/data/common.enum';
 import { telemetryToAttributeScope } from '@/shared/utils/scope.mapper';
 import { TelemetryService } from '@/telemetry/telemetry.service';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { JobsOptions, Queue } from 'bullmq';
 import { QueueNameEnum } from '../constants/rule-queue.data';
 
@@ -28,7 +27,6 @@ export class RuleQueueService implements OnModuleInit, OnModuleDestroy {
   private ruleActionQueue!: Queue;
 
   constructor(
-    private configService: ConfigService,
     private redisService: RedisService,
     private ruleService: RuleService,
     private telemetryService: TelemetryService,
@@ -37,10 +35,10 @@ export class RuleQueueService implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit() {
     this.ruleQueue = new Queue(QueueNameEnum.RULE, {
-      connection: getBullMQConfig(this.configService),
+      connection: bullMqRedisClient,
     });
     this.ruleActionQueue = new Queue(QueueNameEnum.RULE_ACTION, {
-      connection: getBullMQConfig(this.configService),
+      connection: bullMqRedisClient,
     });
   }
 

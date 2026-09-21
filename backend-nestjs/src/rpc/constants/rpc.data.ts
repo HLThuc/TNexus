@@ -34,3 +34,16 @@ export type rpcPersistentRaw = {
   created_at: Date;
   updated_at: Date;
 };
+
+export type NewestRpcPersistent = {
+  /**
+   * expire time of newest rpc persistent
+   */
+  exp: number;
+  /**
+   * count of total queued rpc persistent of a device
+   */
+  count: number;
+};
+
+export type RpcPersistentUpdateReturn = [rpcPersistentRaw[], number];

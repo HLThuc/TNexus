@@ -1,5 +1,5 @@
 import { Device } from '@/devices/entities/device.entity';
-import type { TelemetryBodyData } from '@/telemetry/constants/telemetry.data';
+import type { Jsonb } from '@/shared/data/common.data';
 import {
   Column,
   CreateDateColumn,
@@ -32,10 +32,10 @@ export class RpcPersistent {
   timeout!: number;
 
   @Column({ type: 'jsonb' })
-  request!: TelemetryBodyData;
+  request!: Jsonb;
 
   @Column({ type: 'jsonb', nullable: true })
-  response?: TelemetryBodyData;
+  response!: Jsonb | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;

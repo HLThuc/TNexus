@@ -12,7 +12,7 @@ if [ "$REBUILD" = "true" ]; then
   cd build && cmake .. && make
 else
   apt-get install -y libcurl4
-  cp disconnect_plugin.so build/
+  cp mosquitto_bridge.so build/
   echo "REBUILD is not true, skip build."
 fi
 

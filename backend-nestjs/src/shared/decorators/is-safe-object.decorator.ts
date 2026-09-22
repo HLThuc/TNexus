@@ -1,6 +1,6 @@
 import { registerDecorator, ValidationArguments, ValidationOptions } from 'class-validator';
 
-export function IsSafeObject(maxDepth = 5, maxKeys = 200, validationOptions?: ValidationOptions) {
+export function IsSafeObject(maxDepth = 5, maxKeys = 200, maxKB = 7, validationOptions?: ValidationOptions) {
   return function (object: object, propertyName: string) {
     registerDecorator({
       name: 'isSafeObject',
@@ -8,10 +8,18 @@ export function IsSafeObject(maxDepth = 5, maxKeys = 200, validationOptions?: Va
       propertyName: propertyName,
       options: validationOptions,
       validator: {
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        validate(value: unknown, args: ValidationArguments) {
+        validate(value: unknown, _args: ValidationArguments) {
           if (value === null || value === undefined) return true;
           if (typeof value !== 'object') return true;
+
+          const maxBytes = maxKB * 1024;
+          try {
+            const stringified = JSON.stringify(value);
+            const byteLength = Buffer.byteLength(stringified, 'utf8');
+            if (byteLength > maxBytes) return false;
+          } catch {
+            return false;
+          }
 
           let totalKeys = 0;
           const seenObjects = new WeakSet<object>();
@@ -41,7 +49,7 @@ export function IsSafeObject(maxDepth = 5, maxKeys = 200, validationOptions?: Va
           return check(value as Record<string, unknown>, 1);
         },
         defaultMessage(args: ValidationArguments) {
-          return `${args.property} too complex, or containing excessive loops or nesting ${maxDepth} level.`;
+          return `Property '${args.property}' violates safety limits (Max: ${maxKB}KB, ${maxKeys} keys, ${maxDepth} levels).`;
         },
       },
     });

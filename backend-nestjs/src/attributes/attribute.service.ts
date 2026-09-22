@@ -1,11 +1,12 @@
 import { JwtPayload } from '@/auth/constants/auth.data';
 import { DeviceService } from '@/devices/device.service';
 import { Device } from '@/devices/entities/device.entity';
+import { RedisService } from '@/redis/redis.service';
 import { RuleService } from '@/rules/rule.service';
 import { CompareOperatorEnum } from '@/shared/data/common.enum';
 import { DataActionEvent } from '@/shared/events/telemetry-action.event';
 import { compareTelemetryData } from '@/shared/utils/compare.util';
-import { Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
@@ -18,6 +19,8 @@ import { SharedAttributeUpdateEvent } from './events/shared-attribute-update.eve
 @Injectable()
 export class AttributeService {
   private logger = new Logger(AttributeService.name);
+  private readonly maxFieldNumber = 30;
+  private readonly cacheFieldTimeout = 3600;
   constructor(
     private readonly deviceService: DeviceService,
     @InjectDataSource()
@@ -26,6 +29,7 @@ export class AttributeService {
     private readonly attributeRepository: Repository<Attribute>,
     private readonly ruleService: RuleService,
     private readonly eventEmitter: EventEmitter2,
+    private readonly redisService: RedisService,
   ) {}
 
   /**
@@ -51,12 +55,71 @@ export class AttributeService {
     throw new InternalServerErrorException(`invalid attribute type: ${valueType}`);
   }
 
+  async checkFieldLimitNumber(payload: SaveAttributeType): Promise<boolean> {
+    const { deviceId, scope, data } = payload;
+    const hashKey = `att-limit-${deviceId}-${scope}`;
+    const redisClient = this.redisService.redisClient;
+    const cachedMetric = await redisClient.hgetall(hashKey);
+    const newMetricNames = Object.keys(data);
+    if (Object.keys(cachedMetric).length === 0) {
+      const metricNames = await this.attributeRepository
+        .createQueryBuilder('att')
+        .select('att.key', 'key')
+        .where('att.device_id = :deviceId', { deviceId })
+        .andWhere('att.scope = :scope', { scope })
+        .getRawMany<{ key: string }>();
+      const metricNameMap: Record<string, boolean> = {};
+      metricNames.forEach((item) => {
+        metricNameMap[item.key] = true;
+      });
+      const metricNameMapAfter = { ...metricNameMap };
+      for (const key of newMetricNames) {
+        metricNameMapAfter[key] = true;
+      }
+      const metricAfterSaved = Object.keys(metricNameMapAfter);
+      if (metricAfterSaved.length <= this.maxFieldNumber) {
+        const flatData = metricAfterSaved.flatMap((name) => [name, '']);
+        await redisClient.hsetex(hashKey, 'EX', this.cacheFieldTimeout, 'FIELDS', metricAfterSaved.length, ...flatData);
+        return true;
+      }
+      const metricBeforeSaved = Object.keys(metricNameMap);
+      const flatData = metricBeforeSaved.flatMap((name) => [name, '']);
+      await redisClient.hsetex(hashKey, 'EX', this.cacheFieldTimeout, 'FIELDS', metricBeforeSaved.length, ...flatData);
+      return false;
+    }
+    let hasNewKey: boolean = false;
+    newMetricNames.forEach((key) => {
+      if (!(key in cachedMetric)) {
+        cachedMetric[key] = '';
+        hasNewKey = true;
+      }
+    });
+    if (hasNewKey) {
+      await this.redisService.del(hashKey);
+    }
+    return Object.keys(cachedMetric).length <= this.maxFieldNumber;
+  }
+
+  async deleteCacheMetrics(deviceId: string, scope: AttributeScopeEnum): Promise<void> {
+    const hashKey = `att-limit-${deviceId}-${scope}`;
+    await this.redisService.del(hashKey);
+  }
+
   async saveAttribute(payload: SaveAttributeType, currentUser?: JwtPayload): Promise<void> {
     let device: Device;
     if (currentUser) {
       device = await this.deviceService.validateDeviceOwnership(payload.deviceId, currentUser);
     } else {
       device = await this.deviceService.validateAndGetDevice(payload.deviceId);
+    }
+    const canSave = await this.checkFieldLimitNumber(payload);
+    if (!canSave) {
+      if (currentUser) {
+        throw new BadRequestException(
+          `The number of data fields in your ${payload.scope} has exceed ${this.maxFieldNumber}`,
+        );
+      }
+      return;
     }
     const { data, deviceId, scope } = payload;
     const records: Partial<Attribute>[] = [];
@@ -154,6 +217,7 @@ export class AttributeService {
         }),
       );
       await this.ruleService.checkDeleteThreshold(deviceId, query.scope, keys);
+      await this.deleteCacheMetrics(deviceId, scope);
       return true;
     }
     return false;

@@ -3,6 +3,7 @@ import { IsFuture } from '@/shared/decorators/is-future.decorator';
 import { PaginationQueryDto } from '@/shared/dtos/pagination.dto';
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
   ArrayNotEmpty,
   Equals,
   IsArray,
@@ -167,6 +168,7 @@ export class CreateRuleDto {
   @IsArray()
   @ArrayNotEmpty()
   @ValidateNested({ each: true })
+  @ArrayMaxSize(20)
   @Type(() => RuleActionBaseDto, {
     keepDiscriminatorProperty: true,
     discriminator: {

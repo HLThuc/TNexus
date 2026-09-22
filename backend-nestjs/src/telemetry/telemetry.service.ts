@@ -1,11 +1,12 @@
 import { JwtPayload } from '@/auth/constants/auth.data';
 import { DeviceService } from '@/devices/device.service';
+import { RedisService } from '@/redis/redis.service';
 import { RuleService } from '@/rules/rule.service';
 import { CompareOperatorEnum, OrderByEnum, TelemetryScopeEnum } from '@/shared/data/common.enum';
 import { DataActionEvent } from '@/shared/events/telemetry-action.event';
 import { compareTelemetryData } from '@/shared/utils/compare.util';
 import { processTelemetryRawData } from '@/shared/utils/process-telemetry-data.util';
-import { ForbiddenException, HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -25,17 +26,69 @@ import { TelemetryBatchService } from './telemetry-batch.service';
 @Injectable()
 export class TelemetryService {
   private logger = new Logger(TelemetryService.name);
+  private readonly maxFieldNumber = 50;
+  private readonly cacheFieldTimeout = 3600;
   constructor(
     private readonly deviceService: DeviceService,
     private readonly ruleService: RuleService,
     private readonly telemetryBatchService: TelemetryBatchService,
     private readonly deviceLatestMetricCacheService: DeviceLatestMetricCacheService,
     private readonly eventEmitter: EventEmitter2,
+    private readonly redisService: RedisService,
     @InjectRepository(Telemetry)
     private readonly telemetryRepository: Repository<Telemetry>,
     @InjectRepository(DeviceLatestMetric)
     private readonly deviceLatestMetricRepository: Repository<DeviceLatestMetric>,
   ) {}
+
+  async checkFieldLimitNumber(payload: saveTelemetryType): Promise<boolean> {
+    const { deviceId, data } = payload;
+    const hashKey = `tl-limit-${deviceId}`;
+    const redisClient = this.redisService.redisClient;
+    const cachedMetric = await redisClient.hgetall(hashKey);
+    const newMetricNames = Object.keys(data);
+    if (Object.keys(cachedMetric).length === 0) {
+      const metricNames = await this.deviceLatestMetricRepository
+        .createQueryBuilder('tl')
+        .select('tl.metric_name', 'key')
+        .where('tl.device_id = :deviceId', { deviceId })
+        .getRawMany<{ key: string }>();
+      const metricNameMap: Record<string, boolean> = {};
+      metricNames.forEach((item) => {
+        metricNameMap[item.key] = true;
+      });
+      const metricNameMapAfter = { ...metricNameMap };
+      for (const key of newMetricNames) {
+        metricNameMapAfter[key] = true;
+      }
+      const metricAfterSaved = Object.keys(metricNameMapAfter);
+      if (metricAfterSaved.length <= this.maxFieldNumber) {
+        const flatData = metricAfterSaved.flatMap((name) => [name, '']);
+        await redisClient.hsetex(hashKey, 'EX', this.cacheFieldTimeout, 'FIELDS', metricAfterSaved.length, ...flatData);
+        return true;
+      }
+      const metricBeforeSaved = Object.keys(metricNameMap);
+      const flatData = metricBeforeSaved.flatMap((name) => [name, '']);
+      await redisClient.hsetex(hashKey, 'EX', this.cacheFieldTimeout, 'FIELDS', metricBeforeSaved.length, ...flatData);
+      return false;
+    }
+    let hasNewKey: boolean = false;
+    newMetricNames.forEach((key) => {
+      if (!(key in cachedMetric)) {
+        cachedMetric[key] = '';
+        hasNewKey = true;
+      }
+    });
+    if (hasNewKey) {
+      await this.redisService.del(hashKey);
+    }
+    return Object.keys(cachedMetric).length <= this.maxFieldNumber;
+  }
+
+  async deleteCacheMetrics(deviceId: string): Promise<void> {
+    const hashKey = `tl-limit-${deviceId}`;
+    await this.redisService.del(hashKey);
+  }
 
   async saveData(payload: saveTelemetryType, currentUser?: JwtPayload): Promise<void> {
     if (currentUser) await this.deviceService.validateDeviceOwnership(payload.deviceId, currentUser);
@@ -43,12 +96,22 @@ export class TelemetryService {
     if (typeof payload.data !== 'object') {
       throw new HttpException('data input must be object type', HttpStatus.FORBIDDEN);
     }
-    const canSave = await this.telemetryBatchService.checkQueueNumber(Object.keys(payload.data).length);
-    if (!canSave) {
-      throw new HttpException(
-        'System is currently experiencing high load. Please retry later.',
-        HttpStatus.TOO_MANY_REQUESTS,
-      );
+    const satifyFieldLimit = await this.checkFieldLimitNumber(payload);
+    if (!satifyFieldLimit) {
+      if (currentUser) {
+        throw new BadRequestException(`The number of data fields has exceed ${this.maxFieldNumber}`);
+      }
+      return;
+    }
+    const satifyQueueLimit = await this.telemetryBatchService.checkQueueNumber(Object.keys(payload.data).length);
+    if (!satifyQueueLimit) {
+      if (currentUser) {
+        throw new HttpException(
+          'System is currently experiencing high load. Please retry later.',
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
+      return;
     }
     const now = new Date();
     const cacheData: TelemetryCachedSinglelData[] = [];
@@ -188,6 +251,7 @@ export class TelemetryService {
 
   async deleteTelemetryData(currentUser: JwtPayload, deviceId: string, metricNames: string[]): Promise<boolean> {
     await this.deviceService.validateDeviceOwnership(deviceId, currentUser);
+    await this.deleteCacheMetrics(deviceId);
     const now = new Date();
     const filteredMetricNames = await this.deviceLatestMetricRepository
       .createQueryBuilder('tl')

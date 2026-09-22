@@ -2,6 +2,7 @@ import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { WsAdapter } from '@nestjs/platform-ws';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import * as express from 'express';
 import { AppModule } from './app.module';
 
 async function bootstrap() {
@@ -14,6 +15,8 @@ async function bootstrap() {
       transform: true, // Automatically convert data types (e.g., string '123' -> number 123)
     }),
   );
+  app.use(express.json({ limit: '32kb' }));
+  app.use(express.urlencoded({ limit: '32kb', extended: true }));
   const config = new DocumentBuilder()
     .setTitle('API Documentation')
     .setVersion('1.0')

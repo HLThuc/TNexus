@@ -3,6 +3,7 @@ import { JwtPayload } from '@/auth/constants/auth.data';
 import { DeviceService } from '@/devices/device.service';
 import { RedisService } from '@/redis/redis.service';
 import { TelemetryScopeEnum } from '@/shared/data/common.enum';
+import { PaginationResponse } from '@/shared/dtos/pagination.dto';
 import { compareTelemetryData } from '@/shared/utils/compare.util';
 import { UserService } from '@/users/user.service';
 import {
@@ -149,15 +150,50 @@ export class RuleService implements OnApplicationBootstrap {
     return rule;
   }
 
-  async getRulesByUserId(userId: string | undefined, currentUser: JwtPayload): Promise<Rule[]> {
+  async getRulesByUserId(
+    userId: string | undefined,
+    page: number,
+    limit: number,
+    currentUser: JwtPayload,
+  ): Promise<{ data: Rule[]; pagination: PaginationResponse }> {
     if (userId) {
       await this.userService.validateUserManager(currentUser, userId);
     }
-    return await this.ruleRepository
+    const totalItem = await this.ruleRepository
+      .createQueryBuilder('rule')
+      .leftJoinAndSelect('rule.ruleActions', 'actions')
+      .where('rule.userId = :userId', { userId: userId || currentUser.id })
+      .getCount();
+    const totalPage = Math.ceil(totalItem / limit);
+    if (!totalItem || page > totalPage) {
+      return {
+        data: [],
+        pagination: {
+          page,
+          limit,
+          totalItem,
+          totalPage,
+          canNext: page < totalPage,
+          canPrev: page > 1,
+        },
+      };
+    }
+    const data = await this.ruleRepository
       .createQueryBuilder('rule')
       .leftJoinAndSelect('rule.ruleActions', 'actions')
       .where('rule.userId = :userId', { userId: userId || currentUser.id })
       .getMany();
+    return {
+      data,
+      pagination: {
+        page,
+        limit,
+        totalItem,
+        totalPage,
+        canNext: page < totalPage,
+        canPrev: page > 1,
+      },
+    };
   }
 
   async updateRule(id: string, payload: UpdateRuleDto, currentUser: JwtPayload): Promise<Rule> {

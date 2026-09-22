@@ -2,7 +2,7 @@ import { CurrentUser } from '@/auth/decorators/current-user.decorator';
 import { Roles } from '@/auth/decorators/roles.decorator';
 import { SafeUser } from '@/auth/dto/auth.dto';
 import { RolesGuard } from '@/auth/guards/roles.guard';
-import { PaginationResponse } from '@/shared/dtos/pagination-response.dto';
+import { PaginationQueryDto, PaginationResponse } from '@/shared/dtos/pagination.dto';
 import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
@@ -86,13 +86,13 @@ export class UserController {
   })
   async getUsers(
     @CurrentUser() currentUser: CurrentUserDto,
-    @Query('page') page?: number,
-    @Query('limit') limit?: number,
+    @Query() pagi: PaginationQueryDto,
   ): Promise<{
     success: boolean;
     data: SafeUser[];
     pagination: PaginationResponse;
   }> {
+    const { page, limit } = pagi;
     const users = await this.userService.getUsers(currentUser, page || 1, limit || 10);
     return {
       success: true,

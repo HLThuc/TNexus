@@ -1,6 +1,6 @@
 import { CurrentUser } from '@/auth/decorators/current-user.decorator';
 import { RolesGuard } from '@/auth/guards/roles.guard';
-import { PaginationResponse } from '@/shared/dtos/pagination-response.dto';
+import { PaginationResponse } from '@/shared/dtos/pagination.dto';
 import { CurrentUserDto } from '@/users/dto/user.dto';
 import {
   Body,

@@ -3,12 +3,19 @@ import { DeviceStatusEnum } from '@/devices/constants/device.data';
 import { DeviceService } from '@/devices/device.service';
 import { RedisService } from '@/redis/redis.service';
 import { MqttPrefixUrl } from '@/shared/configs/api-prefix.config';
+import { PaginationResponse } from '@/shared/dtos/pagination.dto';
 import { isNullableJsonb, isPlainObject } from '@/shared/utils/common.util';
-import { BadRequestException, Injectable, OnModuleInit, RequestTimeoutException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+  OnModuleInit,
+  RequestTimeoutException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { MoreThan, Repository } from 'typeorm';
 import {
   NewestRpcPersistent,
   RpcPendingRequest,
@@ -39,21 +46,24 @@ export class RpcService implements OnModuleInit {
     this.maxQueued = +this.configService.get<number>('RPC_PERSISTENT_MAX_QUEUED', 5);
   }
 
-  private genRpcPersisQueuedRedisKey(deviceId: string) {
-    return `rpc-persist-limit:${deviceId}`;
-  }
-
   private async canPersistentQueue(deviceId: string): Promise<boolean> {
     const now = new Date();
-    const redisKey = this.genRpcPersisQueuedRedisKey(deviceId);
+    const redisKey = `rpc-persist-limit:${deviceId}`;
     const cached = await this.redisService.get(redisKey);
     let isExpiredCached = false;
     if (cached) {
       const parsedCache = JSON.parse(cached) as NewestRpcPersistent;
       isExpiredCached = parsedCache.exp <= now.getTime();
-      if (!isExpiredCached) return parsedCache.count < this.maxQueued;
+      if (!isExpiredCached) {
+        // cached data is usually save before to save a new persistent
+        if (parsedCache.count + 1 < this.maxQueued) {
+          await this.redisService.del(redisKey);
+          return true;
+        } else {
+          return false;
+        }
+      }
     }
-    // Checking `!cached` isn't strictly necessary, but it clarifies the logic
     if (!cached || isExpiredCached) {
       const [newestExp, count] = await Promise.all([
         this.rpcPersistentRepository
@@ -63,7 +73,7 @@ export class RpcService implements OnModuleInit {
           .andWhere('rp.expires_at > NOW()')
           .andWhere('rp.status = :status', { status: RpcPersistentStatusEnum.QUEUED })
           .orderBy('rp.created_at', 'ASC')
-          .getOne(),
+          .getRawOne<{ expiresAt: Date }>(),
         this.rpcPersistentRepository
           .createQueryBuilder()
           .where('device_id = :deviceId', { deviceId })
@@ -71,10 +81,10 @@ export class RpcService implements OnModuleInit {
           .andWhere('status = :status', { status: RpcPersistentStatusEnum.QUEUED })
           .getCount(),
       ]);
-      if (!newestExp) return true;
-      const newdata: NewestRpcPersistent = { exp: new Date(newestExp.expiresAt).getTime(), count };
-      await this.redisService.set(redisKey, newdata);
-      if (count >= this.maxQueued) return false;
+      if (!newestExp) return true; //empty
+      const newdata: NewestRpcPersistent = { exp: new Date(newestExp.expiresAt).getTime(), count: count };
+      await this.redisService.set(redisKey, newdata, 300);
+      if (count >= this.maxQueued) return false; // max count
     }
     return true;
   }
@@ -117,7 +127,7 @@ export class RpcService implements OnModuleInit {
           data,
         }),
       );
-      return;
+      return res.id;
     }
     requestTopic = `${requestTopic}/${currentRpcId}`;
     if (type === RpcTypeEnum.ONEWAY) {
@@ -164,6 +174,8 @@ export class RpcService implements OnModuleInit {
       const rpcPers = await this.rpcPersistentRepository.findOne({
         where: {
           id: rpcId,
+          status: RpcPersistentStatusEnum.PROCESSING,
+          expiresAt: MoreThan(new Date()),
         },
       });
       if (!rpcPers) return;
@@ -187,6 +199,7 @@ export class RpcService implements OnModuleInit {
         WHERE device_id = $1 
           AND status = $2 
           AND expires_at > NOW()
+        ORDER BY created_at ASC
         LIMIT 1
         FOR UPDATE SKIP LOCKED
       )
@@ -194,7 +207,7 @@ export class RpcService implements OnModuleInit {
       SET status = $3, updated_at = NOW()
       FROM target
       WHERE rpc_persistent.id = target.id
-      RETURNING rpc_persistent.*;
+      RETURNING rpc_persistent.id, rpc_persistent.request;
     `,
       [deviceId, RpcPersistentStatusEnum.QUEUED, RpcPersistentStatusEnum.PROCESSING],
     );
@@ -210,5 +223,86 @@ export class RpcService implements OnModuleInit {
         data: rcp.request,
       }),
     );
+  }
+
+  async getRpcPersistentByDeviceId(
+    deviceId: string,
+    page: number,
+    limit: number,
+  ): Promise<{ data: RpcPersistent[]; pagination: PaginationResponse }> {
+    const now = new Date();
+    const totalItem = await this.rpcPersistentRepository.count({
+      where: { deviceId },
+    });
+    const totalPage = Math.ceil(totalItem / limit);
+    if (page > totalPage || !totalItem) {
+      return {
+        data: [],
+        pagination: {
+          page,
+          limit,
+          totalItem,
+          totalPage,
+          canNext: page < totalPage,
+          canPrev: page > 1,
+        },
+      };
+    }
+    const res = await this.rpcPersistentRepository.find({
+      where: { deviceId },
+      take: limit,
+      skip: limit * (page - 1),
+    });
+    const data = res.map((item) => {
+      if (item.expiresAt <= now) {
+        if (item.status === RpcPersistentStatusEnum.PROCESSING) {
+          item.status = RpcPersistentStatusEnum.FAILED;
+        } else if (item.status === RpcPersistentStatusEnum.QUEUED) {
+          item.status = RpcPersistentStatusEnum.EXPIRED;
+        }
+      }
+      return item;
+    });
+    return {
+      data,
+      pagination: {
+        page,
+        limit,
+        totalItem,
+        totalPage,
+        canNext: page < totalPage,
+        canPrev: page > 1,
+      },
+    };
+  }
+
+  async getRpcPersistentById(id: string): Promise<RpcPersistent> {
+    const rpcPersis = await this.rpcPersistentRepository.findOne({
+      where: {
+        id,
+      },
+    });
+    if (!rpcPersis) {
+      throw new NotFoundException('rpc persistent id is not avaiable!');
+    }
+    const now = new Date();
+    if (rpcPersis.expiresAt <= now) {
+      if (rpcPersis.status === RpcPersistentStatusEnum.PROCESSING) {
+        rpcPersis.status = RpcPersistentStatusEnum.FAILED;
+      } else if (rpcPersis.status === RpcPersistentStatusEnum.QUEUED) {
+        rpcPersis.status = RpcPersistentStatusEnum.EXPIRED;
+      }
+    }
+    return rpcPersis;
+  }
+
+  async deleteRpcPersistent(id: string): Promise<boolean> {
+    const res = await this.rpcPersistentRepository.delete({
+      id,
+    });
+    if (res.affected === 0) {
+      return false;
+    }
+    return true;
   }
 }

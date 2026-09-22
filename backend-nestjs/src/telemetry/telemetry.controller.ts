@@ -29,7 +29,7 @@ export class TelemetryController {
     return { success: true };
   }
 
-  @Get(':deviceId/history')
+  @Get('devices/:deviceId/history')
   @ApiOperation({
     summary: 'Get latest telemetry data',
     description: 'Retrieves the most recent telemetry data for the authenticated user.',
@@ -88,7 +88,7 @@ export class TelemetryController {
     };
   }
 
-  @Get(':deviceId/latest')
+  @Get('devices/:deviceId/latest')
   @ApiOperation({
     summary: 'Get latest telemetry data',
     description: 'Retrieves the most recent telemetry data for the authenticated user.',

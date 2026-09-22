@@ -30,7 +30,7 @@ export class AttributeController {
     return { success: true };
   }
 
-  @Get(':deviceId')
+  @Get('devices/:deviceId')
   @ApiOperation({
     summary: 'Retrieve attributes by device and scope',
     description:
@@ -71,7 +71,7 @@ export class AttributeController {
     };
   }
 
-  @Delete(':deviceId')
+  @Delete('devices/:deviceId')
   @ApiOperation({
     summary: 'Delete attributes by device and scope',
     description:

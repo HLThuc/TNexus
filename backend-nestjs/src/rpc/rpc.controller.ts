@@ -1,10 +1,12 @@
 import { CurrentUser } from '@/auth/decorators/current-user.decorator';
 import { RolesGuard } from '@/auth/guards/roles.guard';
+import { PaginationQueryDto, PaginationResponse } from '@/shared/dtos/pagination.dto';
 import { CurrentUserDto } from '@/users/dto/user.dto';
-import { Body, Controller, Param, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
-import { ApiBearerAuth } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiQuery } from '@nestjs/swagger';
 import { rpcRequestDto } from './dto/rpc.dto';
+import { RpcPersistent } from './entities/rpc-persistent.entity';
 import { RpcService } from './rpc.service';
 
 @Controller('rpc')
@@ -13,7 +15,13 @@ import { RpcService } from './rpc.service';
 export class RpcController {
   constructor(private readonly rpcService: RpcService) {}
 
-  @Post(':deviceId/request')
+  @Post('devices/:deviceId/request')
+  @ApiOperation({
+    summary: 'Send an RPC request to a device',
+    description:
+      'This endpoint allows authorized users to send a remote procedure call (RPC) request to a specific \
+      device. The request is queued for execution and returns the ID of the persistent RPC entry.',
+  })
   async sendRpcRequest(
     @Body() body: rpcRequestDto,
     @Param('deviceId') deviceId: string,
@@ -24,5 +32,55 @@ export class RpcController {
       return { success: true, data: { rpcPersistentId: result }, message: 'rpc persisten request has been queued' };
     }
     return { success: true, data: result };
+  }
+
+  @ApiQuery({
+    name: 'page',
+    required: false,
+    type: Number,
+    description: 'Page number (e.g. 1, 2...). Default: 1',
+  })
+  @ApiQuery({
+    name: 'limit',
+    required: false,
+    type: Number,
+    description: 'Number of items per page (e.g. 10, 20...). Default: 20',
+  })
+  @Get('persistent/devices/:deviceId')
+  @ApiOperation({
+    summary: 'Retrieve persistent RPC requests for a device with pagination',
+    description:
+      'Fetches all persistent RPC requests associated with a specific device, paginated by page and limit parameters. \
+      Returns the list of requests along with pagination metadata.',
+  })
+  async getRpcPersistentByDeviceId(
+    @Param('deviceId') deviceId: string,
+    @Query() pagi: PaginationQueryDto,
+  ): Promise<{ success: boolean; data: RpcPersistent[]; pagination: PaginationResponse }> {
+    const { page, limit } = pagi;
+    const { data, pagination } = await this.rpcService.getRpcPersistentByDeviceId(deviceId, page || 1, limit || 20);
+    return { success: true, data, pagination };
+  }
+
+  @Get('persistent/:persistentId')
+  @ApiOperation({
+    summary: 'Retrieve a specific persistent RPC request by ID',
+    description: 'Retrieves detailed information about a single persistent RPC request identified by its unique ID.',
+  })
+  async getRpcPersistentById(@Param('persistentId') id: string): Promise<{ success: boolean; data: RpcPersistent }> {
+    const data = await this.rpcService.getRpcPersistentById(id);
+    return { success: true, data };
+  }
+
+  @Delete('persistent/:persistentId')
+  @ApiOperation({
+    summary: 'Delete a persistent RPC request by ID',
+    description:
+      'Deletes a specific persistent RPC request identified by its unique ID. Returns a success status indicating \
+      whether the deletion was successful.',
+  })
+  async deleteRpcPersistent(@Param('persistentId') persistentId: string): Promise<{ success: boolean }> {
+    const success = await this.rpcService.deleteRpcPersistent(persistentId);
+    return { success };
   }
 }

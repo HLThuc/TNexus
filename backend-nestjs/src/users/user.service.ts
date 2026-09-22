@@ -1,6 +1,6 @@
 import { JwtPayload } from '@/auth/constants/auth.data';
 import { SafeUser } from '@/auth/dto/auth.dto';
-import { PaginationResponse } from '@/shared/dtos/pagination-response.dto';
+import { PaginationResponse } from '@/shared/dtos/pagination.dto';
 import { ForbiddenException, HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
@@ -139,7 +139,7 @@ export class UserService {
         limit: limit,
         totalPage: totalPage,
         totalItem: total,
-        canNext: page * limit < total,
+        canNext: page < totalPage,
         canPrev: page > 1,
       },
     };

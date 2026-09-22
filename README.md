@@ -24,3 +24,4 @@
 - implement refresh token for RESTful API and ws
 - replenish rpc oneway, twoway and persistant option in rpc API
 - limit 'max limit' in pagination
+- implement attributes cache: cache data on get, delete cached data on update

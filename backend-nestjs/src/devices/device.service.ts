@@ -1,6 +1,6 @@
 import { JwtFullData, JwtPayload } from '@/auth/constants/auth.data';
 import { RedisService } from '@/redis/redis.service';
-import { PaginationResponse } from '@/shared/dtos/pagination-response.dto';
+import { PaginationResponse } from '@/shared/dtos/pagination.dto';
 import { UserRoleEnum } from '@/users/constants/user.data';
 import { UserService } from '@/users/user.service';
 import {
@@ -77,7 +77,8 @@ export class DeviceService {
           .where('user.id = :userId', { userId })
           .orWhere('user.parent_id = :userId', { userId })
           .getCount();
-    if (!total) {
+    const totalPage = Math.ceil(total / limit);
+    if (!total || page > totalPage) {
       return {
         data: [],
         pagination: {
@@ -90,7 +91,6 @@ export class DeviceService {
         },
       };
     }
-    const totalPage = Math.ceil(total / limit);
     const offset = (page - 1) * limit;
     if (offset >= total) {
       throw new HttpException(`Page ${page} is out of range. Total pages: ${totalPage}`, HttpStatus.BAD_REQUEST);
@@ -123,7 +123,7 @@ export class DeviceService {
         limit: limit,
         totalPage: totalPage,
         totalItem: total,
-        canNext: page * limit < total,
+        canNext: page < totalPage,
         canPrev: page > 1,
       },
     };

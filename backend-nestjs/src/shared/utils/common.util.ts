@@ -27,3 +27,5 @@ export function isJsonb(value: unknown): value is Jsonb {
   const vType = typeof value;
   return isPlainObject(value) || vType === 'bigint' || vType === 'boolean' || vType === 'number' || vType === 'string';
 }
+
+export const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

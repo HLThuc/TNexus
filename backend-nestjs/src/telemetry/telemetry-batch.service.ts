@@ -19,7 +19,8 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
   private maxBatchSize: number = 2500;
   private flushIntervalSecond: number = 5;
   private isFlushing: boolean = false;
-  private currentBufferLength = 0;
+  private currentBufferLength: number = 0;
+  private flushRetryTime: number = 0;
   constructor(
     private readonly configService: ConfigService,
     private readonly redisService: RedisService,
@@ -30,8 +31,10 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit() {
-    this.flushBatchSize = this.configService.get<number>('TELEMETRY_BATCH_SIZE', 500);
-    this.flushIntervalSecond = this.configService.get<number>('TELEMETRY_FLUSH_INTERVAL_SEC', 30);
+    this.flushBatchSize = +this.configService.get<number>('TELEMETRY_BATCH_SIZE', 500);
+    this.flushIntervalSecond = +this.configService.get<number>('TELEMETRY_FLUSH_INTERVAL_SEC', 30);
+    this.flushRetryTime = +this.configService.get<number>('TELEMETRY_FLUSH_RETRY_TIME', 3);
+    if (this.flushRetryTime <= 0) this.flushRetryTime = 1;
 
     this.maxBatchSize = this.flushBatchSize * 5;
 
@@ -52,32 +55,39 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
   ): Promise<void> {
     if (!records.length) return;
 
-    await this.dataSource.transaction(async (manager) => {
-      await manager.insert(Telemetry, records);
-      // await manager.upsert(DeviceLatestMetric, latestRecordsOnly, ['deviceId', 'metricName']);
-      await manager
-        .createQueryBuilder()
-        .insert()
-        .into(DeviceLatestMetric)
-        .values(latestRecordsOnly)
-        .orUpdate(
-          ['timestamp', 'val_int', 'val_double', 'val_string', 'val_boolean', 'val_json', 'deleted_at'],
-          ['device_id', 'metric_name'],
-          {
-            overwriteCondition: {
-              // only override if this metric name has not deleted or data is newer than deleted time
-              where: `
+    for (let i = 0; i < this.flushRetryTime; ++i) {
+      try {
+        await this.dataSource.transaction(async (manager) => {
+          await manager.insert(Telemetry, records);
+          await manager
+            .createQueryBuilder()
+            .insert()
+            .into(DeviceLatestMetric)
+            .values(latestRecordsOnly)
+            .orUpdate(
+              ['timestamp', 'val_int', 'val_double', 'val_string', 'val_boolean', 'val_json', 'deleted_at'],
+              ['device_id', 'metric_name'],
+              {
+                overwriteCondition: {
+                  // only override if this metric name has not deleted or data is newer than deleted time
+                  where: `
                 EXCLUDED.timestamp > device_latest_metrics.timestamp 
                 AND (
                   device_latest_metrics.deleted_at IS NULL 
                   OR EXCLUDED.timestamp > device_latest_metrics.deleted_at
                 )
               `,
-            },
-          },
-        )
-        .execute();
-    });
+                },
+              },
+            )
+            .execute();
+        });
+        return;
+      } catch (err) {
+        const retryMsg = i && i < this.flushRetryTime + 1 ? `(retry after ${i} second) ` : '';
+        this.logger.error(retryMsg + `error when flushing telemetry data to DB: ${err}`);
+      }
+    }
   }
 
   private getFromPipelineRes(

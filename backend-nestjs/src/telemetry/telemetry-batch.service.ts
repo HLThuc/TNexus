@@ -19,6 +19,7 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
   private maxBatchSize: number = 2500;
   private flushIntervalSecond: number = 5;
   private isFlushing: boolean = false;
+  private currentBufferLength = 0;
   constructor(
     private readonly configService: ConfigService,
     private readonly redisService: RedisService,
@@ -91,6 +92,11 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
       results.forEach((res) => {
         const [err, data] = res;
         if (err === null || data !== null) {
+          --this.currentBufferLength;
+          if (this.currentBufferLength < 0) {
+            this.currentBufferLength = 0;
+            this.logger.error(`this.currentBufferLength is negative: ${this.currentBufferLength}`);
+          }
           const parsedData = JSON.parse(data as string) as TelemetryQueueData;
           const { deviceId, metricName, timestamp, value } = parsedData;
           if (!deviceObj[deviceId]) deviceObj[deviceId] = {};
@@ -141,9 +147,8 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
    * @param insertingCount the amount of data intended for continued storage
    * @returns true if can save, otherwise return false
    */
-  async checkQueueNumber(insertingCount: number): Promise<boolean> {
-    const len = await this.redisService.redisClient.llen(this.TELEMETRY_REDIS_KEY);
-    if (len + insertingCount > this.maxBatchSize) {
+  checkQueueNumber(insertingCount: number): boolean {
+    if (this.currentBufferLength + insertingCount > this.maxBatchSize) {
       return false;
     }
     return true;
@@ -246,7 +251,9 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
     }
     if (!len) {
       throw new InternalServerErrorException('System busy, failed to buffer data');
-    } else if (len >= this.flushBatchSize) {
+    }
+    this.currentBufferLength = len;
+    if (len >= this.flushBatchSize) {
       // not using await to improve response time
       this.flushTelemetryBatch().catch((err) => {
         this.logger.error('Background batch flush failed', err);

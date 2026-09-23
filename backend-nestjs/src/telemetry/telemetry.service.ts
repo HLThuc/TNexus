@@ -103,7 +103,7 @@ export class TelemetryService {
       }
       return;
     }
-    const satifyQueueLimit = await this.telemetryBatchService.checkQueueNumber(Object.keys(payload.data).length);
+    const satifyQueueLimit = this.telemetryBatchService.checkQueueNumber(Object.keys(payload.data).length);
     if (!satifyQueueLimit) {
       if (currentUser) {
         throw new HttpException(

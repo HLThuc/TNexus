@@ -1,4 +1,5 @@
 import { MetricDataType } from '@/shared/data/common.data';
+import { DataTypeEnum } from '@/shared/data/common.enum';
 import { saveTelemetryDto } from '../dto/telemetry.dto';
 
 export type TelemetryQueueData = {
@@ -34,3 +35,16 @@ export type DeviceLatestMetricRawType = {
 };
 
 export type saveTelemetryType = InstanceType<typeof saveTelemetryDto>;
+
+export type TelemetryEntity = {
+  deviceId: string;
+  timestamp: number;
+  metricName: string;
+  dataType: DataTypeEnum;
+  value: MetricDataType;
+};
+
+export type ParsedTelemetryResult = {
+  total: number;
+  items: TelemetryEntity[];
+};

@@ -18,3 +18,11 @@ export enum CompareOperatorEnum {
   LTE = '<=',
   NE = '!==',
 }
+
+export enum DataTypeEnum {
+  STR = 'STR',
+  BOOL = 'BOOL',
+  INT = 'INT',
+  DOUBLE = 'DOUBLE',
+  JSON = 'JSON',
+}

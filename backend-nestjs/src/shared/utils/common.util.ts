@@ -1,4 +1,6 @@
-import { Jsonb } from '../data/common.data';
+import { InternalServerErrorException } from '@nestjs/common';
+import { Jsonb, MetricDataType } from '../data/common.data';
+import { DataTypeEnum } from '../data/common.enum';
 
 export function isPlainObject(value: unknown): value is Record<string, any> {
   return (
@@ -29,3 +31,29 @@ export function isJsonb(value: unknown): value is Jsonb {
 }
 
 export const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export function getDataType(data: unknown): DataTypeEnum {
+  const dataType = typeof data;
+  if (dataType === 'boolean') return DataTypeEnum.BOOL;
+  if (dataType === 'string') return DataTypeEnum.STR;
+  if (dataType === 'number') {
+    if (Number.isInteger(data)) return DataTypeEnum.INT;
+    return DataTypeEnum.DOUBLE;
+  }
+  if (isPlainObject(data)) return DataTypeEnum.JSON;
+  throw new InternalServerErrorException('invalid data type');
+}
+
+export function parseDataType(data: unknown, dataType: DataTypeEnum): MetricDataType {
+  if (dataType === DataTypeEnum.STR) return data as string;
+  if (dataType === DataTypeEnum.BOOL) return data === 'true';
+  if (dataType === DataTypeEnum.DOUBLE || dataType === DataTypeEnum.INT) return Number(data);
+  if (dataType === DataTypeEnum.JSON) {
+    try {
+      return JSON.parse(data as string) as Record<string, unknown>;
+    } catch (err) {
+      console.error(`error ${err} when try to parse json: `, data);
+    }
+  }
+  return '';
+}

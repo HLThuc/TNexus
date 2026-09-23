@@ -61,15 +61,16 @@ export class TelemetryService {
       for (const key of newMetricNames) {
         metricNameMapAfter[key] = true;
       }
-      const metricAfterSaved = Object.keys(metricNameMapAfter);
-      if (metricAfterSaved.length <= this.maxFieldNumber) {
-        const flatData = metricAfterSaved.flatMap((name) => [name, '']);
-        await redisClient.hsetex(hashKey, 'EX', this.cacheFieldTimeout, 'FIELDS', metricAfterSaved.length, ...flatData);
+      const redisPipeline = redisClient.pipeline();
+      if (Object.keys(metricNameMapAfter).length <= this.maxFieldNumber) {
+        redisPipeline.hset(hashKey, metricNameMapAfter);
+        redisPipeline.expire(hashKey, this.cacheFieldTimeout);
+        await redisPipeline.exec();
         return true;
       }
-      const metricBeforeSaved = Object.keys(metricNameMap);
-      const flatData = metricBeforeSaved.flatMap((name) => [name, '']);
-      await redisClient.hsetex(hashKey, 'EX', this.cacheFieldTimeout, 'FIELDS', metricBeforeSaved.length, ...flatData);
+      redisPipeline.hset(hashKey, metricNameMap);
+      redisPipeline.expire(hashKey, this.cacheFieldTimeout);
+      await redisPipeline.exec();
       return false;
     }
     let hasNewKey: boolean = false;

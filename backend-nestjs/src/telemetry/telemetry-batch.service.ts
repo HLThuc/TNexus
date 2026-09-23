@@ -1,11 +1,17 @@
 import { RedisService } from '@/redis/redis.service';
-import { OrderByEnum } from '@/shared/data/common.enum';
+import { DataTypeEnum, OrderByEnum } from '@/shared/data/common.enum';
+import { getDataType, parseDataType } from '@/shared/utils/common.util';
 import { Injectable, InternalServerErrorException, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm/browser';
-import type { DeviceLatestMetricRawType, TelemetryMetricObjType } from './constants/telemetry.data';
-import { TelemetryBodyData, TelemetryQueueData } from './constants/telemetry.data';
+import type {
+  DeviceLatestMetricRawType,
+  ParsedTelemetryResult,
+  TelemetryEntity,
+  TelemetryMetricObjType,
+} from './constants/telemetry.data';
+import { TelemetryBodyData } from './constants/telemetry.data';
 import { TelemetryHistoryData } from './dto/telemetry.dto';
 import { DeviceLatestMetric } from './entities/device-latest-metric.entity';
 import { Telemetry } from './entities/telemetry.entity';
@@ -30,7 +36,7 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
     private readonly deviceLatestMetricRepository: Repository<DeviceLatestMetric>,
   ) {}
 
-  onModuleInit() {
+  async onModuleInit() {
     this.flushBatchSize = +this.configService.get<number>('TELEMETRY_BATCH_SIZE', 500);
     this.flushIntervalSecond = +this.configService.get<number>('TELEMETRY_FLUSH_INTERVAL_SEC', 30);
     this.flushRetryTime = +this.configService.get<number>('TELEMETRY_FLUSH_RETRY_TIME', 3);
@@ -43,6 +49,29 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
         this.logger.error('Error occurred during telemetry batch flush', err);
       });
     }, this.flushIntervalSecond * 1000);
+
+    try {
+      // prettier-ignore
+      await this.redisService.redisClient.call(
+        'FT.CREATE',
+        'idx:telemetry',
+        'ON', 'HASH',
+        'PREFIX', '1', 'tlqueue:',
+        'SCHEMA',
+        'deviceId', 'TAG',
+        'metricName', 'TAG',
+        'status', 'TAG',
+        'timestamp', 'NUMERIC'
+      );
+      this.logger.log('RediSearch Index created successfully.');
+    } catch (error: unknown) {
+      const err = error as Error;
+      if (err.message && err.message.includes('Index already exists')) {
+        this.logger.log('RediSearch Index already exists.');
+      } else {
+        this.logger.error('Error creating index:', err);
+      }
+    }
   }
 
   onModuleDestroy() {
@@ -99,41 +128,32 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
     const records: Partial<Telemetry>[] = [];
     const deviceObj: TelemetryMetricObjType = {};
     try {
-      results.forEach((res) => {
-        const [err, data] = res;
+      for (let i = 0; i < results.length; i += 2) {
+        const [err, data] = results[i];
         if (err === null || data !== null) {
           --this.currentBufferLength;
           if (this.currentBufferLength < 0) {
             this.currentBufferLength = 0;
             this.logger.error(`this.currentBufferLength is negative: ${this.currentBufferLength}`);
           }
-          const parsedData = JSON.parse(data as string) as TelemetryQueueData;
-          const { deviceId, metricName, timestamp, value } = parsedData;
+          const { dataType, deviceId, metricName, timestamp, value } = data as TelemetryEntity;
+          const parsedVal = parseDataType(value, dataType);
           if (!deviceObj[deviceId]) deviceObj[deviceId] = {};
           const record: Partial<Telemetry> = {
-            timestamp,
+            timestamp: new Date(Number(timestamp)),
             deviceId,
             metricName,
           };
-          const valueType = typeof value;
-          if (valueType === 'number') {
-            if (Number.isInteger(value)) {
-              record.valInt = value as number;
-            } else {
-              record.valDouble = value as number;
-            }
-          } else if (valueType === 'boolean') {
-            record.valBoolean = value as boolean;
-          } else if (valueType === 'string') {
-            record.valString = value as string;
-          } else if (valueType === 'object') {
-            record.valJson = value as Record<string, any>;
-          }
+          if (dataType === DataTypeEnum.INT) record.valInt = parsedVal as number;
+          else if (dataType === DataTypeEnum.DOUBLE) record.valDouble = parsedVal as number;
+          else if (dataType === DataTypeEnum.BOOL) record.valBoolean = parsedVal as boolean;
+          else if (dataType === DataTypeEnum.STR) record.valString = parsedVal as string;
+          else if (dataType === DataTypeEnum.JSON) record.valJson = parsedVal as object;
           records.push(record);
         } else {
           this.logger.error(`get telemetry from redis failed with error1:${err}`);
         }
-      });
+      }
       return [records, deviceObj];
     } catch (error) {
       this.logger.error('Error processing telemetry batch from Redis', error);
@@ -141,7 +161,7 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  private getDataFromQueueRedisKey(redisKey: string): [string, string, string] {
+  private splitQueueRedisKey(redisKey: string): [string, string, string] {
     const firstColon = redisKey.indexOf(':');
     const secondColon = redisKey.indexOf(':', firstColon + 1);
     const lastColon = redisKey.lastIndexOf(':');
@@ -150,6 +170,61 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
     const key = redisKey.slice(secondColon + 1, lastColon);
     const tsStr = redisKey.slice(lastColon + 1);
     return [deviceId, key, tsStr];
+  }
+
+  private parseSearchResult(result: unknown): ParsedTelemetryResult {
+    let total = 0;
+    let rawResults: string[][] = [];
+
+    if (Array.isArray(result)) {
+      for (let i = 0; i < result.length; i += 2) {
+        const key = result[i] as string;
+        const val = result[i + 1] as unknown;
+
+        if (key === 'total_results') {
+          total = Number(val) || 0;
+        } else if (key === 'results') {
+          rawResults = (val as string[][]) || [];
+        }
+      }
+    }
+    const items: TelemetryEntity[] = [];
+    if (!total) return { total, items };
+    for (let i = 0; i < rawResults.length; ++i) {
+      const current = rawResults[i];
+      for (let j = 0; j < current.length; ++j) {
+        if (current[j] === 'extra_attributes') {
+          const extraAttrs = current[j + 1];
+          const entity: Record<string, unknown> = {};
+          for (let k = 0; k < extraAttrs.length; k += 2) {
+            const attrKey = extraAttrs[k];
+            const attrVal = extraAttrs[k + 1];
+            if (attrKey === 'timestamp') {
+              entity[attrKey] = Number(attrVal);
+            } else {
+              entity[attrKey] = attrVal;
+            }
+          }
+          items.push(entity as TelemetryEntity);
+        }
+      }
+    }
+
+    return { total, items };
+  }
+
+  private async searchFromQueue(
+    deviceId: string,
+    metricNames: string[],
+    startTs: number,
+    endTs: number,
+  ): Promise<ParsedTelemetryResult> {
+    let metricQuery = '';
+    const metricListStr = metricNames.join(' | ');
+    metricQuery = metricNames.length ? `@metricName:{${metricListStr}}` : '';
+    const query = `@deviceId:{${deviceId}} @timestamp:[${startTs} ${endTs}] ${metricQuery}`;
+    const result = await this.redisService.redisClient.call('FT.SEARCH', 'idx:telemetry', query);
+    return this.parseSearchResult(result);
   }
 
   /**
@@ -171,60 +246,24 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
     endTs: number,
     orderBy: OrderByEnum,
   ): Promise<TelemetryHistoryData> {
-    const redisTlKeys = await this.redisService.lget(this.TELEMETRY_REDIS_KEY, this.flushBatchSize, false);
-    const validKeys: string[] = [];
-    const existKeyObj: Record<string, boolean> = {};
-    keys.forEach((k) => (existKeyObj[k] = true));
-    redisTlKeys.forEach((redisKey) => {
-      const [dvId, key, tsStr] = this.getDataFromQueueRedisKey(redisKey);
-      const ts = Number(tsStr);
-      if (dvId === deviceId && startTs < ts && ts < endTs) {
-        if (keys.length) {
-          if (key in existKeyObj) {
-            validKeys.push(redisKey);
-          }
-        } else {
-          validKeys.push(redisKey);
-        }
-      }
-    });
-    const redisPipeline = this.redisService.redisClient.pipeline();
-    validKeys.forEach((key) => {
-      redisPipeline.get(key);
-    });
-    const results = await redisPipeline.exec();
-    if (!results || results.length === 0) {
-      return {};
-    }
+    const { total, items } = await this.searchFromQueue(deviceId, keys, startTs, endTs);
+    if (!total) return {};
     const records: TelemetryHistoryData = {};
-    try {
-      results.forEach((res) => {
-        const [err, data] = res;
-        if (err === null || data !== null) {
-          const parsedData = JSON.parse(data as string) as TelemetryQueueData;
-          if (!records[parsedData.metricName]) {
-            records[parsedData.metricName] = [];
-          }
-          records[parsedData.metricName].push({
-            timestamp: parsedData.timestamp,
-            value: parsedData.value,
-          });
-        } else {
-          this.logger.error(`get telemetry from redis failed with error2:${err}`);
-        }
+    items.forEach((i) => {
+      if (!records[i.metricName]) records[i.metricName] = [];
+      records[i.metricName].push({
+        timestamp: new Date(i.timestamp),
+        value: parseDataType(i.value, i.dataType),
       });
-      for (const [_key, val] of Object.entries(records)) {
-        if (orderBy === OrderByEnum.ASC) {
-          val.sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
-        } else {
-          val.sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime());
-        }
+    });
+    for (const val of Object.values(records)) {
+      if (orderBy === OrderByEnum.ASC) {
+        val.sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
+      } else {
+        val.sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime());
       }
-      return records;
-    } catch (error) {
-      this.logger.error('Error processing telemetry batch from Redis', error);
     }
-    return {};
+    return records;
   }
 
   /**
@@ -233,19 +272,21 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
    * @returns number
    */
   async saveData(deviceId: string, data: TelemetryBodyData, ts: Date): Promise<void> {
-    const now = ts;
+    const now = ts.getTime();
     const redisPipeline = this.redisService.redisClient.pipeline();
     const redisTimeout = this.flushIntervalSecond * 1.5 * 1000;
     for (const [key, val] of Object.entries(data)) {
-      const itemData: TelemetryQueueData = {
+      const dataType = getDataType(val);
+      const itemData: TelemetryEntity = {
         deviceId: deviceId,
         timestamp: now,
         metricName: key,
+        dataType,
         value: val,
       };
-      const itemDataStr = this.redisService.transfromData(itemData);
-      const redisKey = `tlqueue:${deviceId}:${key}:${now.getTime()}`;
-      redisPipeline.set(redisKey, itemDataStr, 'EX', redisTimeout);
+      const redisKey = `tlqueue:${deviceId}:${key}:${now}`;
+      redisPipeline.hset(redisKey, itemData);
+      redisPipeline.expire(redisKey, redisTimeout);
       redisPipeline.rpush(this.TELEMETRY_REDIS_KEY, redisKey);
     }
     const res = await redisPipeline.exec();
@@ -282,9 +323,14 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
     }
     const redisPipeline = this.redisService.redisClient.pipeline();
     tlKeys.forEach((tlKey) => {
-      redisPipeline.getdel(tlKey);
+      redisPipeline.hgetall(tlKey);
+      redisPipeline.del(tlKey);
     });
     const results = await redisPipeline.exec();
+    if (!results || results.length < 2) {
+      this.logger.error('get telemetry from redis buffer has error');
+      return;
+    }
     const [records, DeviceObj] = this.getFromPipelineRes(results);
     const deletedDeviceObj: TelemetryMetricObjType = {};
     const deletedEntities = await this.deviceLatestMetricRepository
@@ -331,7 +377,7 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
     }
     if (filtered.length > 0) {
       await this.saveProcessedBatchData(filtered, Object.values(filteredLatest));
-      this.logger.log(` Successfully processed batch of ${records.length} telemetry.`);
+      this.logger.log(`Complete processed batch of ${records.length} telemetry.`);
     }
     this.isFlushing = false;
   }

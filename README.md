@@ -20,3 +20,4 @@
 - rate limit API request by using token
 - implement refresh token for RESTful API and ws
 - limit devices number of a normal user role
+- soft delelte for users, devices, attributes. prevent race update

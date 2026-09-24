@@ -241,16 +241,21 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
     keys: string[],
     startTs: number,
     endTs: number,
+    dataDeletedAt: Record<string, Date>,
   ): Promise<TelemetryHistoryData> {
     const { total, items } = await this.searchFromQueue(deviceId, keys, startTs, endTs);
     if (!total) return {};
     const records: TelemetryHistoryData = {};
     items.forEach((i) => {
-      if (!records[i.metricName]) records[i.metricName] = [];
-      records[i.metricName].push({
-        timestamp: new Date(i.timestamp).getTime(),
-        value: parseDataType(i.value, i.dataType),
-      });
+      const timeDate = new Date(i.timestamp);
+      const deletedAt = dataDeletedAt[i.metricName];
+      if (!deletedAt || deletedAt < timeDate) {
+        if (!records[i.metricName]) records[i.metricName] = [];
+        records[i.metricName].push({
+          timestamp: timeDate.getTime(),
+          value: parseDataType(i.value, i.dataType),
+        });
+      }
     });
     return records;
   }

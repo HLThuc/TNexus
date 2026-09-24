@@ -125,11 +125,5 @@ export type TelemetryHistorySingleData = {
   value: MetricDataType;
 };
 
-export type TelemetryCachedSinglelData = TelemetryHistorySingleData & {
-  metricName: string;
-};
-
 export type TelemetryHistoryData = Record<string, TelemetryHistorySingleData[]>;
 export type TelemetryLatestData = Record<string, TelemetryHistorySingleData>;
-
-export type TelemetryCachedData = Record<string, TelemetryCachedSinglelData>;

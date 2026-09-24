@@ -9,13 +9,12 @@ import { processTelemetryRawData } from '@/shared/utils/process-telemetry-data.u
 import { BadRequestException, ForbiddenException, HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Between, In, Repository } from 'typeorm';
+import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
+import { Between, DataSource, In, LessThan, Repository } from 'typeorm';
 import { saveTelemetryType } from './constants/telemetry.data';
 import { DeviceLatestMetricCacheService } from './device-latest-metric-cache.service';
 import {
   GetTelemetryHistoryDto,
-  TelemetryCachedSinglelData,
   TelemetryHistoryData,
   TelemetryHistorySingleData,
   TelemetryLatestData,
@@ -40,6 +39,8 @@ export class TelemetryService {
     private readonly telemetryRepository: Repository<Telemetry>,
     @InjectRepository(DeviceLatestMetric)
     private readonly deviceLatestMetricRepository: Repository<DeviceLatestMetric>,
+    @InjectDataSource()
+    private readonly dataSource: DataSource,
   ) {}
 
   async checkFieldLimitNumber(payload: saveTelemetryType): Promise<boolean> {
@@ -106,7 +107,7 @@ export class TelemetryService {
       return;
     }
     const now = new Date();
-    const cacheData: TelemetryCachedSinglelData[] = [];
+    const cacheData: TelemetryLatestData = {};
     await this.telemetryBatchService.saveData(deviceId, data, now, currentUser !== undefined);
     this.eventEmitter.emit(
       DataActionEvent.EVENT,
@@ -124,11 +125,10 @@ export class TelemetryService {
       } catch (err) {
         this.logger.error(`check rule threshold failed with error: ${err}`);
       }
-      cacheData.push({
+      cacheData[key] = {
         timestamp: now.getTime(),
         value: value,
-        metricName: key,
-      });
+      };
     }
     await this.deviceLatestMetricCacheService.saveMulti(payload.deviceId, cacheData);
   }
@@ -139,29 +139,37 @@ export class TelemetryService {
     currentUser?: JwtPayload,
   ): Promise<TelemetryLatestData> {
     if (currentUser) await this.deviceService.validateDeviceOwnership(deviceId, currentUser);
-    const cachedData = await this.deviceLatestMetricCacheService.getMulti(deviceId, metricNames);
-    const restMeticNames = cachedData.rest;
-    // return cached data if cached full metricNames
-    if (metricNames.length && restMeticNames.length === 0) {
-      return cachedData.data;
-    }
+    const { data: cachedData, rest: restKeys } = await this.deviceLatestMetricCacheService.getMulti(
+      deviceId,
+      metricNames,
+    );
     const rawData: DeviceLatestMetric[] = await this.deviceLatestMetricRepository.find({
       where: {
         deviceId: deviceId,
-        ...(restMeticNames.length && { metricName: In(restMeticNames) }),
+        ...(restKeys.length && { metricName: In(restKeys) }),
       },
+      withDeleted: true,
     });
-    await this.deviceLatestMetricCacheService.saveMultiEntity(rawData);
-    const res = rawData.reduce((acc, item) => {
-      const key = item.metricName;
-      const val = processTelemetryRawData(item);
-      acc[key] = {
-        timestamp: item.timestamp.getTime(),
-        value: val,
-      };
-      return acc;
-    }, {} as TelemetryLatestData);
-    return { ...res, ...cachedData.data };
+    const result: TelemetryLatestData = {};
+    const notCachedRecord: Record<string, DeviceLatestMetric> = {};
+    rawData.forEach((data) => {
+      if (data.metricName in cachedData) {
+        if (data.deletedAt && data.deletedAt.getTime() >= cachedData[data.metricName].timestamp) {
+          // cached & deleted
+          delete cachedData[data.metricName];
+        }
+      } else if (!data.deletedAt) {
+        // not cached & existing
+        result[data.metricName] = {
+          timestamp: data.timestamp.getTime(),
+          value: processTelemetryRawData(data),
+        };
+        notCachedRecord[data.metricName] = data;
+      }
+    });
+    // cache data
+    await this.deviceLatestMetricCacheService.saveMultiEntity(Object.values(notCachedRecord));
+    return { ...result, ...cachedData };
   }
 
   async getTelemetryHistory(
@@ -182,7 +190,8 @@ export class TelemetryService {
     if (metricNames.length) {
       query.andWhere('metric_name IN (:...metricNames)', { metricNames });
     }
-    const res = await query.getMany();
+    const res = await query.withDeleted().getMany();
+    if (!res.length) return {};
     // object {[deviceId]: lastDeletedAt} used to remove the data older than lastDeletedAt time
     const dataDeletedAt: Record<string, Date> = {};
     metricNames = res.map((item) => {
@@ -200,32 +209,38 @@ export class TelemetryService {
       take: queryData.limit || 500,
     });
     // data in redis queue batch, has not yet flush to DB
+    const dbResults: TelemetryHistoryData = {};
+    dbData.forEach((data) => {
+      const hasDeletedAt = dataDeletedAt[data.metricName];
+      if (!hasDeletedAt || hasDeletedAt < data.timestamp) {
+        if (!dbResults[data.metricName]) dbResults[data.metricName] = [];
+        dbResults[data.metricName].push({
+          timestamp: data.timestamp.getTime(),
+          value: processTelemetryRawData(data),
+        });
+      }
+    });
     const historyData = await this.telemetryBatchService.getDataInQueue(
       deviceId,
       metricNames,
       queryData.startTs,
       queryData.endTs,
+      dataDeletedAt,
     );
-    dbData.forEach((data) => {
-      if (!historyData[data.metricName]) historyData[data.metricName] = [];
-      historyData[data.metricName].push({
-        timestamp: data.timestamp.getTime(),
-        value: processTelemetryRawData(data),
-      });
-    });
-    for (const [key, value] of Object.entries(historyData)) {
+    const results = { ...dbResults, ...historyData };
+    for (const [key, value] of Object.entries(results)) {
       const filterRes: Record<number, TelemetryHistorySingleData> = {};
       value.forEach((item) => {
         filterRes[item.timestamp] = item;
       });
-      historyData[key] = Object.values(filterRes);
+      results[key] = Object.values(filterRes);
       if (orderType === OrderByEnum.ASC) {
-        historyData[key].sort((a, b) => a.timestamp - b.timestamp);
+        results[key].sort((a, b) => a.timestamp - b.timestamp);
       } else {
-        historyData[key].sort((a, b) => b.timestamp - a.timestamp);
+        results[key].sort((a, b) => b.timestamp - a.timestamp);
       }
     }
-    return historyData;
+    return results;
   }
 
   async deleteTelemetryData(currentUser: JwtPayload, deviceId: string, metricNames: string[]): Promise<boolean> {
@@ -238,34 +253,79 @@ export class TelemetryService {
       .where('device_id = :deviceId', { deviceId })
       .andWhere('metric_name IN (:...metricNames)', { metricNames })
       .getRawMany<{ metricName: string }>();
-    if (!filteredMetricNames) return false;
-    const existingMetricNames = filteredMetricNames.map((item) => item.metricName);
-    const res = await this.deviceLatestMetricRepository.update(
-      {
-        deviceId: deviceId,
-        metricName: In(existingMetricNames),
-      },
-      {
-        deletedAt: now,
-        lastDeletedAt: now,
-      },
+    const { data } = await this.deviceLatestMetricCacheService.getMulti(deviceId, metricNames);
+    const MetricNames: Record<string, boolean> = {};
+    const oldMetricNames: string[] = [];
+    const newDeletedMetrics: string[] = [];
+    filteredMetricNames.forEach((item) => {
+      MetricNames[item.metricName] = true;
+      oldMetricNames.push(item.metricName);
+    });
+    Object.keys(data).forEach((metricName) => {
+      if (!(metricName in MetricNames)) {
+        newDeletedMetrics.push(metricName);
+      }
+    });
+    await this.dataSource.transaction(async (manager) => {
+      if (oldMetricNames.length) {
+        await manager.update(
+          DeviceLatestMetric,
+          {
+            deviceId: deviceId,
+            metricName: In(oldMetricNames),
+            timestamp: LessThan(now),
+          },
+          {
+            deletedAt: now,
+            lastDeletedAt: now,
+          },
+        );
+      }
+      if (newDeletedMetrics.length) {
+        await manager
+          .createQueryBuilder()
+          .insert()
+          .into(DeviceLatestMetric)
+          .values(
+            newDeletedMetrics.map((metricName) => {
+              return {
+                deviceId,
+                metricName,
+                timestamp: now,
+                deletedAt: now,
+                lastDeletedAt: now,
+              };
+            }),
+          )
+          .orUpdate(['timestamp', 'deleted_at', 'last_deleted_at'], ['device_id', 'metric_name'], {
+            overwriteCondition: {
+              // only override if this metric name has not deleted or data is newer than deleted time
+              where: `
+                EXCLUDED.deleted_at > device_latest_metrics.timestamp 
+                AND (
+                  device_latest_metrics.deleted_at IS NULL 
+                  OR EXCLUDED.deleted_at > device_latest_metrics.deleted_at
+                )
+              `,
+            },
+          })
+          .execute();
+      }
+    });
+    const deletedMetricNames = [...oldMetricNames, ...newDeletedMetrics];
+    await this.ruleService.checkDeleteThreshold(deviceId, TelemetryScopeEnum.TELEMETRY, deletedMetricNames);
+    await this.deviceLatestMetricCacheService.deleteMulti(deviceId, deletedMetricNames);
+    this.eventEmitter.emit(
+      DataActionEvent.EVENT,
+      new DataActionEvent({
+        deviceId,
+        scope: TelemetryScopeEnum.TELEMETRY,
+        action: 'DELETE',
+        data: deletedMetricNames,
+        timestamp: now.getTime(),
+      }),
     );
-    if (res.affected !== 0) {
-      await this.ruleService.checkDeleteThreshold(deviceId, TelemetryScopeEnum.TELEMETRY, metricNames);
-      await this.deviceLatestMetricCacheService.deleteMulti(deviceId, metricNames);
-      this.eventEmitter.emit(
-        DataActionEvent.EVENT,
-        new DataActionEvent({
-          deviceId,
-          scope: TelemetryScopeEnum.TELEMETRY,
-          action: 'DELETE',
-          data: existingMetricNames,
-          timestamp: now.getTime(),
-        }),
-      );
-      return true;
-    }
-    return false;
+    return true;
   }
 
   async compareWithValue(

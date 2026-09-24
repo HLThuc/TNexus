@@ -17,6 +17,7 @@ import {
   GetTelemetryHistoryDto,
   TelemetryCachedSinglelData,
   TelemetryHistoryData,
+  TelemetryHistorySingleData,
   TelemetryLatestData,
 } from './dto/telemetry.dto';
 import { DeviceLatestMetric } from './entities/device-latest-metric.entity';
@@ -134,7 +135,7 @@ export class TelemetryService {
         this.logger.error(`check rule threshold failed with error: ${err}`);
       }
       cacheData.push({
-        timestamp: now,
+        timestamp: now.getTime(),
         value: value,
         metricName: key,
       });
@@ -165,7 +166,7 @@ export class TelemetryService {
       const key = item.metricName;
       const val = processTelemetryRawData(item);
       acc[key] = {
-        timestamp: item.timestamp,
+        timestamp: item.timestamp.getTime(),
         value: val,
       };
       return acc;
@@ -200,54 +201,41 @@ export class TelemetryService {
       }
       return item.metricName;
     });
-    const rawData = await this.telemetryRepository.find({
+    const dbData = await this.telemetryRepository.find({
       where: {
         deviceId: deviceId,
         metricName: In(metricNames),
         timestamp: Between(new Date(queryData.startTs), new Date(queryData.endTs)),
       },
       take: queryData.limit || 500,
-      order: {
-        timestamp: orderType,
-      },
     });
     // data in redis queue batch, has not yet flush to DB
-    const notSavedData = await this.telemetryBatchService.getDataInQueue(
+    const historyData = await this.telemetryBatchService.getDataInQueue(
       deviceId,
       metricNames,
       queryData.startTs,
       queryData.endTs,
-      orderType,
     );
-    const dbData = rawData.reduce((acc, item) => {
-      const key = item.metricName;
-      //remove the data older than lastDeletedAt time
-      if (key in dataDeletedAt && dataDeletedAt[key] > item.timestamp) {
-        return acc;
-      }
-      const val = processTelemetryRawData(item);
-      if (!acc[key]) {
-        acc[key] = [];
-      }
-      acc[key].push({
-        timestamp: item.timestamp,
-        value: val,
+    dbData.forEach((data) => {
+      if (!historyData[data.metricName]) historyData[data.metricName] = [];
+      historyData[data.metricName].push({
+        timestamp: data.timestamp.getTime(),
+        value: processTelemetryRawData(data),
       });
-      return acc;
-    }, {} as TelemetryHistoryData);
-    if (!notSavedData) return dbData;
-    for (const [key, val] of Object.entries(notSavedData)) {
-      if (key in dbData) {
-        if (orderType === OrderByEnum.ASC) {
-          // if OrderBy ASC, data in redis queue will be first because this data is newest
-          notSavedData[key] = [...val, ...dbData[key]];
-        } else {
-          notSavedData[key] = [...dbData[key], ...val];
-        }
-        delete dbData[key];
+    });
+    for (const [key, value] of Object.entries(historyData)) {
+      const filterRes: Record<number, TelemetryHistorySingleData> = {};
+      value.forEach((item) => {
+        filterRes[item.timestamp] = item;
+      });
+      historyData[key] = Object.values(filterRes);
+      if (orderType === OrderByEnum.ASC) {
+        historyData[key].sort((a, b) => a.timestamp - b.timestamp);
+      } else {
+        historyData[key].sort((a, b) => b.timestamp - a.timestamp);
       }
     }
-    return { ...dbData, ...notSavedData };
+    return historyData;
   }
 
   async deleteTelemetryData(currentUser: JwtPayload, deviceId: string, metricNames: string[]): Promise<boolean> {

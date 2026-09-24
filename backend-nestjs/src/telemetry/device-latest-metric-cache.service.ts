@@ -46,7 +46,7 @@ export class DeviceLatestMetricCacheService implements OnModuleInit {
     const cacheData: TelemetryCachedData = {};
     for (const item of data) {
       const itemData: TelemetryCachedSinglelData = {
-        timestamp: item.timestamp,
+        timestamp: item.timestamp.getTime(),
         value: processTelemetryRawData(item),
         metricName: item.metricName,
       };

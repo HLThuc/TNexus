@@ -121,7 +121,7 @@ export class DeleteTelemetryDto {
 }
 
 export type TelemetryHistorySingleData = {
-  timestamp: Date;
+  timestamp: number;
   value: MetricDataType;
 };
 

@@ -1,5 +1,5 @@
 import { RedisService } from '@/redis/redis.service';
-import { DataTypeEnum, OrderByEnum } from '@/shared/data/common.enum';
+import { DataTypeEnum } from '@/shared/data/common.enum';
 import { getDataType, parseDataType } from '@/shared/utils/common.util';
 import { Injectable, InternalServerErrorException, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -128,8 +128,7 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
     const records: Partial<Telemetry>[] = [];
     const deviceObj: TelemetryMetricObjType = {};
     try {
-      for (let i = 0; i < results.length; i += 2) {
-        const [err, data] = results[i];
+      results.forEach(([err, data]) => {
         if (err === null || data !== null) {
           --this.currentBatchSize;
           if (this.currentBatchSize < 0) {
@@ -153,7 +152,7 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
         } else {
           this.logger.error(`get telemetry from redis failed with error1:${err}`);
         }
-      }
+      });
       return [records, deviceObj];
     } catch (error) {
       this.logger.error('Error processing telemetry batch from Redis', error);
@@ -181,7 +180,7 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
     if (!total) return { total, items };
     for (let i = 0; i < rawResults.length; ++i) {
       const current = rawResults[i];
-      for (let j = 0; j < current.length; ++j) {
+      for (let j = 0; j < current.length; j += 2) {
         if (current[j] === 'extra_attributes') {
           const extraAttrs = current[j + 1];
           const entity: Record<string, unknown> = {};
@@ -233,7 +232,6 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
     keys: string[],
     startTs: number,
     endTs: number,
-    orderBy: OrderByEnum,
   ): Promise<TelemetryHistoryData> {
     const { total, items } = await this.searchFromQueue(deviceId, keys, startTs, endTs);
     if (!total) return {};
@@ -241,17 +239,10 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
     items.forEach((i) => {
       if (!records[i.metricName]) records[i.metricName] = [];
       records[i.metricName].push({
-        timestamp: new Date(i.timestamp),
+        timestamp: new Date(i.timestamp).getTime(),
         value: parseDataType(i.value, i.dataType),
       });
     });
-    for (const val of Object.values(records)) {
-      if (orderBy === OrderByEnum.ASC) {
-        val.sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
-      } else {
-        val.sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime());
-      }
-    }
     return records;
   }
 
@@ -263,7 +254,7 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
   async saveData(deviceId: string, data: TelemetryBodyData, ts: Date): Promise<void> {
     const now = ts.getTime();
     const redisPipeline = this.redisService.redisClient.pipeline();
-    const redisTimeout = this.flushIntervalSecond * 1.5 * 1000;
+    const redisTimeout = this.flushIntervalSecond * 2 * 1000;
     for (const [key, val] of Object.entries(data)) {
       const dataType = getDataType(val);
       const itemData: TelemetryEntity = {
@@ -313,7 +304,6 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
     const redisPipeline = this.redisService.redisClient.pipeline();
     tlKeys.forEach((tlKey) => {
       redisPipeline.hgetall(tlKey);
-      redisPipeline.del(tlKey);
     });
     const results = await redisPipeline.exec();
     if (!results || results.length < 2) {
@@ -366,6 +356,8 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
     }
     if (filtered.length > 0) {
       await this.saveProcessedBatchData(filtered, Object.values(filteredLatest));
+      tlKeys.forEach((tlKey) => redisPipeline.del(tlKey));
+      await redisPipeline.exec();
       this.logger.log(`Complete processed batch of ${records.length} telemetry.`);
     }
     this.isFlushing = false;

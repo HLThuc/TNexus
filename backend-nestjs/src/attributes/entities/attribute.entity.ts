@@ -1,7 +1,8 @@
 import { Device } from '@/devices/entities/device.entity';
 import type { MetricDataType } from '@/shared/data/common.data';
+import { DataTypeEnum } from '@/shared/data/common.enum';
 import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, PrimaryColumn, UpdateDateColumn } from 'typeorm';
-import { AttributeScopeEnum, AttributeTypeEnum } from '../constants/attribute.data';
+import { AttributeScopeEnum } from '../constants/attribute.data';
 
 @Entity('attributes')
 export class Attribute {
@@ -14,8 +15,8 @@ export class Attribute {
   @PrimaryColumn({ type: 'text' })
   key!: string;
 
-  @Column({ name: 'value_type', type: 'enum', enum: AttributeTypeEnum })
-  valueType!: AttributeTypeEnum;
+  @Column({ name: 'value_type', type: 'enum', enum: DataTypeEnum })
+  valueType!: DataTypeEnum;
 
   @Column({ type: 'jsonb' })
   value!: MetricDataType;

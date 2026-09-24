@@ -34,8 +34,8 @@ export const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve
 
 export function getDataType(data: unknown): DataTypeEnum {
   const dataType = typeof data;
-  if (dataType === 'boolean') return DataTypeEnum.BOOL;
-  if (dataType === 'string') return DataTypeEnum.STR;
+  if (dataType === 'boolean') return DataTypeEnum.BOOLEAN;
+  if (dataType === 'string') return DataTypeEnum.STRING;
   if (dataType === 'number') {
     if (Number.isInteger(data)) return DataTypeEnum.INT;
     return DataTypeEnum.DOUBLE;
@@ -45,8 +45,8 @@ export function getDataType(data: unknown): DataTypeEnum {
 }
 
 export function parseDataType(data: unknown, dataType: DataTypeEnum): MetricDataType {
-  if (dataType === DataTypeEnum.STR) return data as string;
-  if (dataType === DataTypeEnum.BOOL) return data === 'true';
+  if (dataType === DataTypeEnum.STRING) return data as string;
+  if (dataType === DataTypeEnum.BOOLEAN) return data === 'true' || data === true;
   if (dataType === DataTypeEnum.DOUBLE || dataType === DataTypeEnum.INT) return Number(data);
   if (dataType === DataTypeEnum.JSON) {
     try {

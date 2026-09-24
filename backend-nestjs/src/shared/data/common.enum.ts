@@ -20,9 +20,9 @@ export enum CompareOperatorEnum {
 }
 
 export enum DataTypeEnum {
-  STR = 'STR',
-  BOOL = 'BOOL',
   INT = 'INT',
   DOUBLE = 'DOUBLE',
+  STRING = 'STRING',
+  BOOLEAN = 'BOOLEAN',
   JSON = 'JSON',
 }

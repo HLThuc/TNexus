@@ -25,7 +25,7 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
   private maxBatchSize: number = 2500;
   private flushIntervalSecond: number = 5;
   private isFlushing: boolean = false;
-  private currentBufferLength: number = 0;
+  private currentBatchSize: number = 0;
   private flushRetryTime: number = 0;
   constructor(
     private readonly configService: ConfigService,
@@ -42,10 +42,10 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
     this.flushRetryTime = +this.configService.get<number>('TELEMETRY_FLUSH_RETRY_TIME', 3);
     if (this.flushRetryTime <= 0) this.flushRetryTime = 1;
 
-    this.maxBatchSize = this.flushBatchSize * 5;
+    this.maxBatchSize = this.flushBatchSize * 50;
 
     this.timer = setInterval(() => {
-      this.flushTelemetryBatch().catch((err) => {
+      this.processTelemetryBatch().catch((err) => {
         this.logger.error('Error occurred during telemetry batch flush', err);
       });
     }, this.flushIntervalSecond * 1000);
@@ -131,10 +131,10 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
       for (let i = 0; i < results.length; i += 2) {
         const [err, data] = results[i];
         if (err === null || data !== null) {
-          --this.currentBufferLength;
-          if (this.currentBufferLength < 0) {
-            this.currentBufferLength = 0;
-            this.logger.error(`this.currentBufferLength is negative: ${this.currentBufferLength}`);
+          --this.currentBatchSize;
+          if (this.currentBatchSize < 0) {
+            this.currentBatchSize = 0;
+            this.logger.error(`this.currentBatchSize is negative: ${this.currentBatchSize}`);
           }
           const { dataType, deviceId, metricName, timestamp, value } = data as TelemetryEntity;
           const parsedVal = parseDataType(value, dataType);
@@ -146,8 +146,8 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
           };
           if (dataType === DataTypeEnum.INT) record.valInt = parsedVal as number;
           else if (dataType === DataTypeEnum.DOUBLE) record.valDouble = parsedVal as number;
-          else if (dataType === DataTypeEnum.BOOL) record.valBoolean = parsedVal as boolean;
-          else if (dataType === DataTypeEnum.STR) record.valString = parsedVal as string;
+          else if (dataType === DataTypeEnum.BOOLEAN) record.valBoolean = parsedVal as boolean;
+          else if (dataType === DataTypeEnum.STRING) record.valString = parsedVal as string;
           else if (dataType === DataTypeEnum.JSON) record.valJson = parsedVal as object;
           records.push(record);
         } else {
@@ -159,17 +159,6 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
       this.logger.error('Error processing telemetry batch from Redis', error);
       return [[], {}];
     }
-  }
-
-  private splitQueueRedisKey(redisKey: string): [string, string, string] {
-    const firstColon = redisKey.indexOf(':');
-    const secondColon = redisKey.indexOf(':', firstColon + 1);
-    const lastColon = redisKey.lastIndexOf(':');
-
-    const deviceId = redisKey.slice(firstColon + 1, secondColon);
-    const key = redisKey.slice(secondColon + 1, lastColon);
-    const tsStr = redisKey.slice(lastColon + 1);
-    return [deviceId, key, tsStr];
   }
 
   private parseSearchResult(result: unknown): ParsedTelemetryResult {
@@ -233,7 +222,7 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
    * @returns true if can save, otherwise return false
    */
   checkQueueNumber(insertingCount: number): boolean {
-    if (this.currentBufferLength + insertingCount > this.maxBatchSize) {
+    if (this.currentBatchSize + insertingCount > this.maxBatchSize) {
       return false;
     }
     return true;
@@ -282,7 +271,7 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
         timestamp: now,
         metricName: key,
         dataType,
-        value: val,
+        value: dataType === DataTypeEnum.JSON ? JSON.stringify(val) : val,
       };
       const redisKey = `tlqueue:${deviceId}:${key}:${now}`;
       redisPipeline.hset(redisKey, itemData);
@@ -303,10 +292,10 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
     if (!len) {
       throw new InternalServerErrorException('System busy, failed to buffer data');
     }
-    this.currentBufferLength = len;
+    this.currentBatchSize = len;
     if (len >= this.flushBatchSize) {
       // not using await to improve response time
-      this.flushTelemetryBatch().catch((err) => {
+      this.processTelemetryBatch().catch((err) => {
         this.logger.error('Background batch flush failed', err);
       });
     }
@@ -380,5 +369,12 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
       this.logger.log(`Complete processed batch of ${records.length} telemetry.`);
     }
     this.isFlushing = false;
+  }
+
+  async processTelemetryBatch(): Promise<void> {
+    await this.flushTelemetryBatch();
+    while (this.currentBatchSize > this.flushBatchSize) {
+      await this.flushTelemetryBatch();
+    }
   }
 }

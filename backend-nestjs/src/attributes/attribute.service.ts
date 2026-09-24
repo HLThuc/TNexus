@@ -3,7 +3,7 @@ import { DeviceService } from '@/devices/device.service';
 import { Device } from '@/devices/entities/device.entity';
 import { RedisService } from '@/redis/redis.service';
 import { RuleService } from '@/rules/rule.service';
-import { CompareOperatorEnum } from '@/shared/data/common.enum';
+import { CompareOperatorEnum, DataTypeEnum } from '@/shared/data/common.enum';
 import { DataActionEvent } from '@/shared/events/telemetry-action.event';
 import { compareTelemetryData } from '@/shared/utils/compare.util';
 import { BadRequestException, Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
@@ -11,7 +11,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { DataSource } from 'typeorm/browser';
-import { AttributeData, AttributeScopeEnum, AttributeTypeEnum, SaveAttributeType } from './constants/attribute.data';
+import { AttributeData, AttributeScopeEnum, SaveAttributeType } from './constants/attribute.data';
 import { DeleteAttributeDto, GetAttributeDto } from './dto/attribute.dto';
 import { Attribute } from './entities/attribute.entity';
 import { SharedAttributeUpdateEvent } from './events/shared-attribute-update.event';
@@ -35,22 +35,22 @@ export class AttributeService {
   /**
    * analize and return type of input attribute value
    * @param value input value
-   * @returns AttributeTypeEnum enum
+   * @returns DataTypeEnum enum
    */
-  private getValueType(value: any): AttributeTypeEnum {
+  private getValueType(value: any): DataTypeEnum {
     const valueType = typeof value;
     if (valueType === 'number') {
       if (Number.isInteger(value)) {
-        return AttributeTypeEnum.INT;
+        return DataTypeEnum.INT;
       } else {
-        return AttributeTypeEnum.DOUBLE;
+        return DataTypeEnum.DOUBLE;
       }
     } else if (valueType === 'boolean') {
-      return AttributeTypeEnum.BOOLEAN;
+      return DataTypeEnum.BOOLEAN;
     } else if (valueType === 'string') {
-      return AttributeTypeEnum.STRING;
+      return DataTypeEnum.STRING;
     } else if (valueType === 'object') {
-      return AttributeTypeEnum.JSON;
+      return DataTypeEnum.JSON;
     }
     throw new InternalServerErrorException(`invalid attribute type: ${valueType}`);
   }

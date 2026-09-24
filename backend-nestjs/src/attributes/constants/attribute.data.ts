@@ -8,14 +8,6 @@ export enum AttributeScopeEnum {
   SHARED = 'SHARED',
 }
 
-export enum AttributeTypeEnum {
-  INT = 'INT',
-  DOUBLE = 'DOUBLE',
-  STRING = 'STRING',
-  BOOLEAN = 'BOOLEAN',
-  JSON = 'JSON',
-}
-
 export class AttributeSingleData {
   value!: any;
   createdAt!: Date;

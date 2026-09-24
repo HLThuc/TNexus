@@ -1,7 +1,15 @@
 import { RedisService } from '@/redis/redis.service';
 import { DataTypeEnum } from '@/shared/data/common.enum';
 import { getDataType, parseDataType } from '@/shared/utils/common.util';
-import { Injectable, InternalServerErrorException, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import {
+  HttpException,
+  HttpStatus,
+  Injectable,
+  InternalServerErrorException,
+  Logger,
+  OnModuleDestroy,
+  OnModuleInit,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm/browser';
@@ -19,14 +27,15 @@ import { Telemetry } from './entities/telemetry.entity';
 @Injectable()
 export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
   private readonly TELEMETRY_REDIS_KEY = 'telemetry:queue';
+  private readonly TELEMETRY_COUNTER_KEY = 'telemetry:counter';
   private logger = new Logger(TelemetryBatchService.name);
   private timer?: NodeJS.Timeout;
   private flushBatchSize: number = 500;
   private maxBatchSize: number = 2500;
   private flushIntervalSecond: number = 5;
   private isFlushing: boolean = false;
-  private currentBatchSize: number = 0;
   private flushRetryTime: number = 0;
+  private thresholdLuaScript: string = '';
   constructor(
     private readonly configService: ConfigService,
     private readonly redisService: RedisService,
@@ -49,6 +58,23 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
         this.logger.error('Error occurred during telemetry batch flush', err);
       });
     }, this.flushIntervalSecond * 1000);
+    this.thresholdLuaScript = `
+      local counterKey = '${this.TELEMETRY_COUNTER_KEY}'
+      local maxLimit = ${this.maxBatchSize}
+      local addCount = tonumber(ARGV[1])
+
+      -- get current counter val
+      local current = tonumber(redis.call('GET', counterKey) or '0')
+
+      -- check threshold
+      if (current + addCount) > maxLimit then
+          return 0 -- exceed
+      end
+
+      -- counterKey += addCount
+      redis.call('INCRBY', counterKey, addCount)
+    return 1 -- success
+    `;
 
     try {
       // prettier-ignore
@@ -130,11 +156,6 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
     try {
       results.forEach(([err, data]) => {
         if (err === null || data !== null) {
-          --this.currentBatchSize;
-          if (this.currentBatchSize < 0) {
-            this.currentBatchSize = 0;
-            this.logger.error(`this.currentBatchSize is negative: ${this.currentBatchSize}`);
-          }
           const { dataType, deviceId, metricName, timestamp, value } = data as TelemetryEntity;
           const parsedVal = parseDataType(value, dataType);
           if (!deviceObj[deviceId]) deviceObj[deviceId] = {};
@@ -215,18 +236,6 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
     return this.parseSearchResult(result);
   }
 
-  /**
-   * @description Check whether it is possible to continue saving the `insertingCount` in this instance.
-   * @param insertingCount the amount of data intended for continued storage
-   * @returns true if can save, otherwise return false
-   */
-  checkQueueNumber(insertingCount: number): boolean {
-    if (this.currentBatchSize + insertingCount > this.maxBatchSize) {
-      return false;
-    }
-    return true;
-  }
-
   async getDataInQueue(
     deviceId: string,
     keys: string[],
@@ -251,7 +260,22 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
    * @param data record of saving data
    * @returns number
    */
-  async saveData(deviceId: string, data: TelemetryBodyData, ts: Date): Promise<void> {
+  async saveData(deviceId: string, data: TelemetryBodyData, ts: Date, shouldThrow: boolean): Promise<void> {
+    const dataCount = Object.keys(data).length;
+    const isAllowed = await this.redisService.redisClient.eval(
+      this.thresholdLuaScript,
+      0, // numKeys = 0
+      dataCount, // ARGV[1]
+    );
+    if (!isAllowed) {
+      if (shouldThrow) {
+        throw new HttpException(
+          'System is currently experiencing high load. Please retry later.',
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
+      return;
+    }
     const now = ts.getTime();
     const redisPipeline = this.redisService.redisClient.pipeline();
     const redisTimeout = this.flushIntervalSecond * 2 * 1000;
@@ -269,21 +293,25 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
       redisPipeline.expire(redisKey, redisTimeout);
       redisPipeline.rpush(this.TELEMETRY_REDIS_KEY, redisKey);
     }
-    const res = await redisPipeline.exec();
     let len = 0;
-    if (!res || res.length === 0) {
-      len = 0;
-    } else {
-      const [err, length] = res[res.length - 1];
-      if (err) {
-        throw err;
+    try {
+      const res = await redisPipeline.exec();
+      if (!res || res.length === 0) {
+        len = 0;
+      } else {
+        const [err, length] = res[res.length - 1];
+        if (err) {
+          throw err;
+        }
+        len = length as number;
       }
-      len = length as number;
+    } catch (err) {
+      this.logger.error(`error when saving telemetry data to buffer: ${err}`);
+      await this.redisService.redisClient.decrby(this.TELEMETRY_COUNTER_KEY, dataCount);
     }
     if (!len) {
       throw new InternalServerErrorException('System busy, failed to buffer data');
     }
-    this.currentBatchSize = len;
     if (len >= this.flushBatchSize) {
       // not using await to improve response time
       this.processTelemetryBatch().catch((err) => {
@@ -357,6 +385,7 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
     if (filtered.length > 0) {
       await this.saveProcessedBatchData(filtered, Object.values(filteredLatest));
       tlKeys.forEach((tlKey) => redisPipeline.del(tlKey));
+      redisPipeline.decrby(this.TELEMETRY_COUNTER_KEY, tlKeys.length);
       await redisPipeline.exec();
       this.logger.log(`Complete processed batch of ${records.length} telemetry.`);
     }
@@ -365,8 +394,8 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
 
   async processTelemetryBatch(): Promise<void> {
     await this.flushTelemetryBatch();
-    while (this.currentBatchSize > this.flushBatchSize) {
-      await this.flushTelemetryBatch();
-    }
+    // while (false) {
+    //   await this.flushTelemetryBatch();
+    // }
   }
 }

@@ -105,19 +105,9 @@ export class TelemetryService {
       }
       return;
     }
-    const satifyQueueLimit = this.telemetryBatchService.checkQueueNumber(Object.keys(payload.data).length);
-    if (!satifyQueueLimit) {
-      if (currentUser) {
-        throw new HttpException(
-          'System is currently experiencing high load. Please retry later.',
-          HttpStatus.TOO_MANY_REQUESTS,
-        );
-      }
-      return;
-    }
     const now = new Date();
     const cacheData: TelemetryCachedSinglelData[] = [];
-    await this.telemetryBatchService.saveData(deviceId, data, now);
+    await this.telemetryBatchService.saveData(deviceId, data, now, currentUser !== undefined);
     this.eventEmitter.emit(
       DataActionEvent.EVENT,
       new DataActionEvent({

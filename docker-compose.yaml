@@ -18,6 +18,8 @@ services:
     depends_on:
       - postgres
       - redis
+      - mosquitto
+      - worker
     volumes:
       - ./backend-nestjs:/app
       - /app/node_modules
@@ -86,6 +88,29 @@ services:
     volumes:
       - mosquitto_data:/mosquitto/data
       - mosquitto_log:/mosquitto/log
+    networks:
+      - t-iot-network
+
+  worker:
+    build:
+      context: ./backend-nestjs
+      dockerfile: Dockerfile.worker
+    environment:
+      - NODE_ENV=production
+    depends_on:
+      - redis
+      - postgres
+    volumes:
+      - ./backend-nestjs/src:/app/src
+      - ./backend-nestjs/.env:/app/.env
+    # deploy:
+    #   resources:
+    #     limits:
+    #       cpus: "0.5"
+    #       memory: 256M
+    #     reservations:
+    #       cpus: "0.1"
+    #       memory: 64M
     networks:
       - t-iot-network
 

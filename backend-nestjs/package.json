@@ -22,7 +22,8 @@
     "migration:create": "typeorm-ts-node-commonjs migration:create",
     "migration:generate": "yarn build && yarn typeorm migration:generate",
     "migration:run": "yarn build && yarn typeorm migration:run",
-    "migration:revert": "yarn build && yarn typeorm migration:revert"
+    "migration:revert": "yarn build && yarn typeorm migration:revert",
+    "start:worker:dev": "node --max-old-space-size=4096 ./node_modules/@nestjs/cli/bin/nest.js start --watch --entryFile worker"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.1",

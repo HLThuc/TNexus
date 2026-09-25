@@ -3,10 +3,11 @@ import { DeviceService } from '@/devices/device.service';
 import { Device } from '@/devices/entities/device.entity';
 import { RedisService } from '@/redis/redis.service';
 import { RuleService } from '@/rules/rule.service';
-import { CompareOperatorEnum, DataTypeEnum } from '@/shared/data/common.enum';
+import { CompareOperatorEnum } from '@/shared/data/common.enum';
 import { DataActionEvent } from '@/shared/events/telemetry-action.event';
+import { getDataType } from '@/shared/utils/common.util';
 import { compareTelemetryData } from '@/shared/utils/compare.util';
-import { BadRequestException, Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
@@ -32,29 +33,6 @@ export class AttributeService {
     private readonly redisService: RedisService,
   ) {}
 
-  /**
-   * analize and return type of input attribute value
-   * @param value input value
-   * @returns DataTypeEnum enum
-   */
-  private getValueType(value: any): DataTypeEnum {
-    const valueType = typeof value;
-    if (valueType === 'number') {
-      if (Number.isInteger(value)) {
-        return DataTypeEnum.INT;
-      } else {
-        return DataTypeEnum.DOUBLE;
-      }
-    } else if (valueType === 'boolean') {
-      return DataTypeEnum.BOOLEAN;
-    } else if (valueType === 'string') {
-      return DataTypeEnum.STRING;
-    } else if (valueType === 'object') {
-      return DataTypeEnum.JSON;
-    }
-    throw new InternalServerErrorException(`invalid attribute type: ${valueType}`);
-  }
-
   async checkFieldLimitNumber(payload: SaveAttributeType): Promise<boolean> {
     const { deviceId, scope, data } = payload;
     const hashKey = `att-limit-${deviceId}-${scope}`;
@@ -67,6 +45,7 @@ export class AttributeService {
         .select('att.key', 'key')
         .where('att.device_id = :deviceId', { deviceId })
         .andWhere('att.scope = :scope', { scope })
+        .withDeleted()
         .getRawMany<{ key: string }>();
       const metricNameMap: Record<string, boolean> = {};
       metricNames.forEach((item) => {
@@ -123,21 +102,38 @@ export class AttributeService {
       return;
     }
     const { data, deviceId, scope } = payload;
-    const records: Partial<Attribute>[] = [];
-    for (const [key, value] of Object.entries(data)) {
-      const dataType = this.getValueType(value);
-      const newData = this.attributeRepository.create({
-        deviceId: deviceId,
-        scope: scope,
-        key: key,
-        valueType: dataType,
-        value: value,
-      });
-      records.push(newData);
-    }
-    if (!records.length) return;
+    const dataPairs = Object.entries(data);
+    const now = new Date();
+    if (!dataPairs.length) return;
     await this.dataSource.transaction(async (manager) => {
-      await manager.save(Attribute, records);
+      await manager
+        .createQueryBuilder()
+        .insert()
+        .into(Attribute)
+        .values(
+          dataPairs.map(([key, value]) => {
+            const valueType = getDataType(value);
+            return {
+              deviceId,
+              scope,
+              key,
+              valueType,
+              value,
+              updatedAt: now,
+            };
+          }),
+        )
+        .orUpdate(['value_type', 'value'], ['device_id', 'scope', 'key'], {
+          overwriteCondition: {
+            where: `
+              EXCLUDED.timestamp > attributes.timestamp 
+              AND (
+                attributes.deleted_at IS NULL 
+                OR EXCLUDED.timestamp > attributes.deleted_at
+              )`,
+          },
+        })
+        .execute();
     });
     this.eventEmitter.emit(
       DataActionEvent.EVENT,
@@ -158,7 +154,7 @@ export class AttributeService {
         }),
       );
     }
-    for (const [key, value] of Object.entries(data)) {
+    for (const [key, value] of dataPairs) {
       try {
         await this.ruleService.checkThresholdAndProcess(payload.deviceId, payload.scope, key, value);
       } catch (err) {
@@ -198,6 +194,7 @@ export class AttributeService {
       .where('at.deviceId = :deviceId', { deviceId })
       .andWhere('at.scope = :scope', { scope })
       .andWhere('at.key IN (:...keys)', { keys })
+      .andWhere('at.updated_at < NOW()')
       .getRawMany<{ key: string }>();
     if (!filterdKeys.length) return false;
     const existingKeys = filterdKeys.map((item) => item.key);

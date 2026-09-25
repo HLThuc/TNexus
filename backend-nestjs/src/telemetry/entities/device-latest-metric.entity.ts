@@ -1,5 +1,5 @@
 import { Device } from '@/devices/entities/device.entity';
-import { Column, DeleteDateColumn, Entity, JoinColumn, ManyToOne, PrimaryColumn } from 'typeorm';
+import { Column, DeleteDateColumn, Entity, Index, JoinColumn, ManyToOne, PrimaryColumn } from 'typeorm';
 
 @Entity('device_latest_metrics')
 export class DeviceLatestMetric {
@@ -28,6 +28,7 @@ export class DeviceLatestMetric {
   valJson!: Record<string, any> | null;
 
   @DeleteDateColumn({ name: 'deleted_at', type: 'timestamptz' })
+  @Index({ nullFiltered: true })
   deletedAt!: Date | null;
 
   @Column({ name: 'last_deleted_at', type: 'timestamptz', nullable: true })

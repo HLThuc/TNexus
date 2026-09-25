@@ -1,6 +1,5 @@
 import { RedisService } from '@/redis/redis.service';
-import { DataTypeEnum } from '@/shared/data/common.enum';
-import { getDataType, parseDataType } from '@/shared/utils/common.util';
+import { MetricDataType } from '@/shared/data/common.data';
 import {
   HttpException,
   HttpStatus,
@@ -151,7 +150,7 @@ export class TelemetryBatchService implements OnModuleInit {
         if (!records[i.metricName]) records[i.metricName] = [];
         records[i.metricName].push({
           timestamp: timeDate.getTime(),
-          value: parseDataType(i.value, i.dataType),
+          value: JSON.parse(i.value) as MetricDataType,
         });
       }
     });
@@ -164,7 +163,8 @@ export class TelemetryBatchService implements OnModuleInit {
    * @returns number
    */
   async saveData(deviceId: string, data: TelemetryBodyData, ts: Date, shouldThrow: boolean): Promise<void> {
-    const dataCount = Object.keys(data).length;
+    const pairs = Object.entries(data);
+    const dataCount = pairs.length;
     const isAllowed = await this.redisService.redisClient.eval(
       this.thresholdLuaScript,
       0, // numKeys = 0
@@ -182,14 +182,12 @@ export class TelemetryBatchService implements OnModuleInit {
     const now = ts.getTime();
     const redisPipeline = this.redisService.redisClient.pipeline();
     const redisTimeout = this.flushIntervalSecond * 2 * 1000;
-    for (const [key, val] of Object.entries(data)) {
-      const dataType = getDataType(val);
+    for (const [key, val] of pairs) {
       const itemData: TelemetryEntity = {
         deviceId: deviceId,
         timestamp: now,
         metricName: key,
-        dataType,
-        value: dataType === DataTypeEnum.JSON ? JSON.stringify(val) : val,
+        value: JSON.stringify(val),
       };
       const redisKey = `tlqueue:${deviceId}:${key}:${now}`;
       redisPipeline.hset(redisKey, itemData);

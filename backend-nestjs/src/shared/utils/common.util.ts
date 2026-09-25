@@ -41,7 +41,7 @@ export function getDataType(data: unknown): DataTypeEnum {
     return DataTypeEnum.DOUBLE;
   }
   if (isPlainObject(data)) return DataTypeEnum.JSON;
-  throw new InternalServerErrorException('invalid data type');
+  throw new InternalServerErrorException(`invalid data type: ${String(data)}`);
 }
 
 export function parseDataType(data: unknown, dataType: DataTypeEnum): MetricDataType {

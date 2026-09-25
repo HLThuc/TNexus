@@ -1,7 +1,16 @@
 import { Device } from '@/devices/entities/device.entity';
 import type { MetricDataType } from '@/shared/data/common.data';
 import { DataTypeEnum } from '@/shared/data/common.enum';
-import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, PrimaryColumn, UpdateDateColumn } from 'typeorm';
+import {
+  Column,
+  CreateDateColumn,
+  DeleteDateColumn,
+  Entity,
+  JoinColumn,
+  ManyToOne,
+  PrimaryColumn,
+  UpdateDateColumn,
+} from 'typeorm';
 import { AttributeScopeEnum } from '../constants/attribute.data';
 
 @Entity('attributes')
@@ -24,8 +33,11 @@ export class Attribute {
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;
 
-  @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
-  updatedAt!: Date;
+  @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz', nullable: true })
+  updatedAt!: Date | null;
+
+  @DeleteDateColumn({ name: 'deleted_at', type: 'timestamptz', nullable: true })
+  deletedAt!: Date | null;
 
   @ManyToOne(() => Device, (device) => device.attributes, {
     onDelete: 'CASCADE',

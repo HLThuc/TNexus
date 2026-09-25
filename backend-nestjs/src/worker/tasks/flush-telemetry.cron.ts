@@ -1,6 +1,7 @@
 import { RedisService } from '@/redis/redis.service';
+import { MetricDataType } from '@/shared/data/common.data';
 import { DataTypeEnum } from '@/shared/data/common.enum';
-import { parseDataType } from '@/shared/utils/common.util';
+import { getDataType } from '@/shared/utils/common.util';
 import {
   DeviceLatestMetricRawType,
   TelemetryEntity,
@@ -14,11 +15,11 @@ import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm/browser';
 
 @Injectable()
-export class TelemetryCronService implements OnModuleInit, OnModuleDestroy {
+export class FlushTelemetryCron implements OnModuleInit, OnModuleDestroy {
   private readonly TELEMETRY_REDIS_KEY = 'telemetry:queue';
   private readonly TELEMETRY_COUNTER_KEY = 'telemetry:counter';
   private readonly FLUSH_TELEMTRY_CHANEL = 'flush-telemetry-chanel';
-  private logger = new Logger(TelemetryCronService.name);
+  private logger = new Logger(FlushTelemetryCron.name);
   private timer?: NodeJS.Timeout;
   private flushBatchSize: number = 500;
   private flushIntervalSecond: number = 5;
@@ -115,14 +116,15 @@ export class TelemetryCronService implements OnModuleInit, OnModuleDestroy {
     try {
       results.forEach(([err, data]) => {
         if (err === null || data !== null) {
-          const { dataType, deviceId, metricName, timestamp, value } = data as TelemetryEntity;
-          const parsedVal = parseDataType(value, dataType);
+          const { deviceId, metricName, timestamp, value } = data as TelemetryEntity;
           if (!deviceObj[deviceId]) deviceObj[deviceId] = {};
           const record: Partial<Telemetry> = {
             timestamp: new Date(Number(timestamp)),
             deviceId,
             metricName,
           };
+          const parsedVal = JSON.parse(value) as MetricDataType;
+          const dataType = getDataType(parsedVal);
           if (dataType === DataTypeEnum.INT) record.valInt = parsedVal as number;
           else if (dataType === DataTypeEnum.DOUBLE) record.valDouble = parsedVal as number;
           else if (dataType === DataTypeEnum.BOOLEAN) record.valBoolean = parsedVal as boolean;

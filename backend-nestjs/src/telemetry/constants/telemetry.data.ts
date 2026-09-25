@@ -1,5 +1,4 @@
 import { MetricDataType } from '@/shared/data/common.data';
-import { DataTypeEnum } from '@/shared/data/common.enum';
 import { saveTelemetryDto } from '../dto/telemetry.dto';
 
 export type TelemetryQueueData = {
@@ -40,8 +39,7 @@ export type TelemetryEntity = {
   deviceId: string;
   timestamp: number;
   metricName: string;
-  dataType: DataTypeEnum;
-  value: MetricDataType;
+  value: string;
 };
 
 export type ParsedTelemetryResult = {

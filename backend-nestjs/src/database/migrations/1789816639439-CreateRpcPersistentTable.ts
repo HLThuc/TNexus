@@ -17,7 +17,7 @@ export class CreateRpcPersistentTable1789816639439 implements MigrationInterface
             "request" jsonb NOT NULL,
             "response" jsonb,
             "created_at" TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
-            "updated_at" TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+            "updated_at" TIMESTAMP WITH TIME ZONE DEFAULT NULL,
             CONSTRAINT "FK_rpc_persistent_device_id" FOREIGN KEY ("device_id")
                 REFERENCES "devices"("id")
                 ON DELETE CASCADE ON UPDATE NO ACTION

@@ -16,14 +16,13 @@ export class CreateAttributeTable1788326832055 implements MigrationInterface {
                 "value_type" "public"."attribute_value_type_enum" NOT NULL,
                 "value" jsonb NOT NULL,
                 "created_at" TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
-                "updated_at" TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
-                CONSTRAINT "PK_attributes_device_scope_key" PRIMARY KEY ("device_id", "scope", "key")
+                "updated_at" TIMESTAMP WITH TIME ZONE DEFAULT NULL,
+                "deleted_at" TIMESTAMP WITH TIME ZONE DEFAULT NULL,
+                CONSTRAINT "PK_attributes_device_scope_key" PRIMARY KEY ("device_id", "scope", "key"),
+                CONSTRAINT "FK_attributes_device_id"
+                  FOREIGN KEY ("device_id") REFERENCES "devices"("id")
+                  ON DELETE NO ACTION ON UPDATE NO ACTION
             )
-        `);
-    await queryRunner.query(`
-            ALTER TABLE "attributes" ADD CONSTRAINT "FK_attributes_device_id"
-            FOREIGN KEY ("device_id") REFERENCES "devices"("id")
-            ON DELETE NO ACTION ON UPDATE NO ACTION
         `);
   }
 

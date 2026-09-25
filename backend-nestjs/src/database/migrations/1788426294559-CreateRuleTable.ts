@@ -11,7 +11,7 @@ export class CreateRuleTable1788426294559 implements MigrationInterface {
                 "condition" jsonb,
                 "min_interval" int NOT NULL,
                 "created_at" TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
-                "updated_at" TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+                "updated_at" TIMESTAMP WITH TIME ZONE DEFAULT NULL,
                 CONSTRAINT "PK_rules_id" PRIMARY KEY ("id"),
                 CONSTRAINT "FK_rules_user_id" FOREIGN KEY ("user_id")
                     REFERENCES "users"("id")

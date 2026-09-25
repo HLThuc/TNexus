@@ -40,8 +40,8 @@ export class RpcPersistent {
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;
 
-  @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz' })
-  updatedAt!: Date;
+  @UpdateDateColumn({ name: 'updated_at', type: 'timestamptz', nullable: true })
+  updatedAt!: Date | null;
 
   @ManyToOne(() => Device, (device) => device.rpcPersistents, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'device_id' })

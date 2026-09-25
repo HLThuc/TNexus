@@ -11,17 +11,16 @@ export class CreateDeviceTable1788233570875 implements MigrationInterface {
                 "token" character varying NOT NULL,
                 "status" "public"."devices_status_enum" NOT NULL DEFAULT 'offline',
                 "created_at" TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
-                "updated_at" TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+                "updated_at" TIMESTAMP WITH TIME ZONE DEFAULT NULL,
+                "deleted_at" TIMESTAMP WITH TIME ZONE DEFAULT NULL,
                 CONSTRAINT "UQ_devices_token" UNIQUE ("token"),
-                CONSTRAINT "PK_devices_id" PRIMARY KEY ("id")
+                CONSTRAINT "PK_devices_id" PRIMARY KEY ("id"),
+                CONSTRAINT "FK_devices_user_id"
+                  FOREIGN KEY ("user_id") REFERENCES "users"("id")
+                  ON DELETE CASCADE ON UPDATE NO ACTION
             )
         `);
-    await queryRunner.query(`
-            ALTER TABLE "devices"
-            ADD CONSTRAINT "FK_devices_user_id"
-            FOREIGN KEY ("user_id") REFERENCES "users"("id")
-            ON DELETE CASCADE ON UPDATE NO ACTION
-        `);
+    await queryRunner.query(`CREATE INDEX "IDX_devices_user_id" ON "devices" ("user_id")`);
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {

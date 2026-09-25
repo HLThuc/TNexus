@@ -8,7 +8,6 @@ import { compareTelemetryData } from '@/shared/utils/compare.util';
 import { processTelemetryRawData } from '@/shared/utils/process-telemetry-data.util';
 import { BadRequestException, ForbiddenException, HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { Between, DataSource, In, LessThan, Repository } from 'typeorm';
 import { saveTelemetryType } from './constants/telemetry.data';
@@ -54,6 +53,7 @@ export class TelemetryService {
         .createQueryBuilder('tl')
         .select('tl.metric_name', 'key')
         .where('tl.device_id = :deviceId', { deviceId })
+        .withDeleted()
         .getRawMany<{ key: string }>();
       const metricNameMap: Record<string, boolean> = {};
       metricNames.forEach((item) => {
@@ -339,28 +339,5 @@ export class TelemetryService {
       return false;
     }
     return compareTelemetryData(latestTelmetry[metricName].value, value, operator);
-  }
-
-  /**
-   * delete deleted data in device_latest_metric tables every day at 3 am
-   */
-  @Cron(CronExpression.EVERY_DAY_AT_3AM)
-  async handlePurgeDeletedLatestMetrics(): Promise<void> {
-    const PURGE_THRESHOLD_DAYS = 30; // Soft-deleted 30 days ago.
-    const thresholdDate = new Date();
-    thresholdDate.setDate(thresholdDate.getDate() - PURGE_THRESHOLD_DAYS);
-
-    // Hard delete from DB
-    const result = await this.deviceLatestMetricRepository
-      .createQueryBuilder()
-      .delete()
-      .from(DeviceLatestMetric)
-      .where('deleted_at IS NOT NULL')
-      .andWhere('deleted_at < :thresholdDate', { thresholdDate })
-      .execute();
-
-    if (result.affected) {
-      this.logger.log(`Purged ${result.affected} soft-deleted metrics from device_latest_metrics.`);
-    }
   }
 }

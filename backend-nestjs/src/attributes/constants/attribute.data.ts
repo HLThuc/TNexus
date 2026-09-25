@@ -11,7 +11,7 @@ export enum AttributeScopeEnum {
 export class AttributeSingleData {
   value!: any;
   createdAt!: Date;
-  updatedAt!: Date;
+  updatedAt!: Date | null;
 }
 
 export type AttributeData = Record<string, AttributeSingleData>;

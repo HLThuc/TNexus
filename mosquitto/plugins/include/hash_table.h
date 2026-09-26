@@ -26,6 +26,8 @@ void hset(linked_list** hash_table, const char* key, const char* val);
 
 char* hget(linked_list** hash_table, const char* key);
 
+int hexist(linked_list** hash_table, const char* key);
+
 void hdel(linked_list** hash_table, const char*key);
 
 void free_hash_table(linked_list** hash_table);

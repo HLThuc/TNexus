@@ -18,10 +18,17 @@ unsigned long hash_string(const char *str) {
 
 linked_list* create_new_ll(const char* key, const char* val) {
     linked_list* new_item = (linked_list*) malloc(sizeof(linked_list));
+    if (new_item == NULL) return NULL;
     new_item->prev = NULL;
     new_item->next = NULL;
     new_item->key = strdup(key);
     new_item->val = strdup(val);
+    if (new_item->key == NULL || new_item->val == NULL) {
+        free(new_item->key);
+        free(new_item->val);
+        free(new_item);
+        return NULL;
+    }
     return new_item;
 }
 
@@ -37,12 +44,20 @@ void hset(linked_list** hash_table, const char* key, const char* val) {
     for(linked_list* current = hash_table[index]; ;current = current->next) {
         if (strcmp(current->key, key) == 0) {
             char* save_val = strdup(val);
+            if (save_val == NULL) {
+                pthread_rwlock_unlock(&rwlock);
+                return;
+            }
             free(current->val);
             current->val = save_val;
             break;
         }
         if (current->next == NULL) {
             linked_list* new_tail = create_new_ll(key,val);
+            if (new_tail == NULL) {
+                pthread_rwlock_unlock(&rwlock);
+                return;
+            }
             new_tail->prev = current;
             current->next = new_tail;
             break;
@@ -67,6 +82,19 @@ char* hget(linked_list** hash_table, const char* key) {
     }
     pthread_rwlock_unlock(&rwlock);
     return NULL;
+}
+
+int hexist(linked_list** hash_table, const char* key) {
+    const unsigned long index = hash_string(key);
+    pthread_rwlock_rdlock(&rwlock);
+    for(linked_list* current = hash_table[index]; current != NULL; current = current->next) {
+        if (strcmp(current->key, key) == 0) {
+            pthread_rwlock_unlock(&rwlock);
+            return 1;
+        }
+    }
+    pthread_rwlock_unlock(&rwlock);
+    return 0;
 }
 
 void hdel(linked_list** hash_table, const char* key) {

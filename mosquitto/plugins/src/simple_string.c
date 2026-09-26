@@ -4,7 +4,12 @@ simple_string* ss_create(const char* content) {
     if (content == NULL) return NULL;
     unsigned int length = strlen(content);
     simple_string* new_ss = (simple_string*) malloc(sizeof(simple_string));
+    if (new_ss == NULL) return NULL;
     new_ss->value = (char*) malloc(sizeof(char) * (length + 1));
+    if (new_ss->value == NULL) {
+        free(new_ss);
+        return NULL;
+    }
     new_ss->length = length;
     strcpy(new_ss->value, content);
     return new_ss;
@@ -33,6 +38,7 @@ void ss_cat_str(simple_string* first, const char* second) {
 }
 
 void ss_cat_vars(simple_string* first, const char *format, ...) {
+    if (first == NULL) return;
     va_list args;
     va_start(args, format);
     va_list args_copy;
@@ -45,6 +51,10 @@ void ss_cat_vars(simple_string* first, const char *format, ...) {
     }
     
     char* formated_str = (char*) malloc(sizeof(char) * (required_len + 1));
+    if (formated_str == NULL) {
+        va_end(args);
+        return;
+    }
     vsnprintf(formated_str, required_len + 1, format, args);
     ss_cat_str(first, formated_str);
     free(formated_str);

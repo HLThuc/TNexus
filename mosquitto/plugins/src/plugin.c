@@ -28,34 +28,43 @@ static int status_message_event_callback(int event_type, void *event_data, void 
         char* rq_id = extract_topic_field(cfg->device_status_topic_request, ed->topic, "{rq_id}");
         if (client_id && strcmp(client_id, cfg->client_backend_id) == 0 && rq_id != NULL) {
             simple_string* response_payload = ss_create("");
-            const cJSON* parsed = cJSON_ParseWithLength(payload, payloadlen);
+            cJSON* parsed = cJSON_ParseWithLength(payload, payloadlen);
             if (cJSON_IsArray(parsed)) {
-                const int size = cJSON_GetArraySize(parsed);
-                cJSON* current = parsed->child;
-                for (int i = 0; i < size ; ++i, current = current->next) {
-                    char* is_online = hget(cfg->hashtable, current->valuestring) == NULL ? "false" : "true";
+                cJSON* current = NULL;
+                int i = 0;
+                cJSON_ArrayForEach(current, parsed) {
+                    if (!cJSON_IsString(current) || current->valuestring == NULL) {
+                        continue; 
+                    }
+                    char* is_online = hexist(cfg->hashtable, current->valuestring) ? "true" : "false";
                     if (i == 0) {
                         ss_cat_vars(response_payload, "{\"%s\":%s", current->valuestring, is_online);
                     } else {
                         ss_cat_vars(response_payload, ",\"%s\":%s", current->valuestring, is_online);
                     }
+                    ++i;
                 }
-                if (response_payload->length) {
+                if (i > 0 && response_payload->length) {
                     ss_cat_str(response_payload, "}");
                 }
+            } else {
+                ss_cat_str(response_payload, "{}");
             }
             char* response_url = str_replace_and_return_new(cfg->device_status_topic_response, "{rq_id}", rq_id);
-            mosquitto_broker_publish_copy(
-                client_id,                  // Send directly to this client_id (do not broadcast)
-                response_url,                      // Topic that Device A is listening to (subscribed to)
-                response_payload->length,   // Data length
-                response_payload->value,           // Response content
-                1,                          // QoS (choose 1 or 0 as desired)
-                0,                          // Retain (false)
-                NULL
-            );
-            cJSON_free(parsed);
+            if (response_url != NULL) {
+                mosquitto_broker_publish_copy(
+                    client_id,                  // Send directly to this client_id (do not broadcast)
+                    response_url,                      // Topic that Device A is listening to (subscribed to)
+                    response_payload->length,   // Data length
+                    response_payload->value,           // Response content
+                    1,                          // QoS (choose 1 or 0 as desired)
+                    0,                          // Retain (false)
+                    NULL
+                );
+            }
+            cJSON_Delete(parsed);
             ss_free(response_payload);
+            free(response_url);
         }
         free(rq_id);
     }

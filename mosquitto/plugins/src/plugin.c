@@ -5,12 +5,15 @@
 #include <curl/curl.h>
 #include "hash_table.h"
 #include "extract_topic.h"
+#include "cJSON.h"
+#include "simple_string.h"
 
 // Structure to store configuration options read from config file
 struct plugin_config {
-    char webhook_url[512];
+    char offline_url[512];
     char client_backend_id[255];
-    char device_status_topic[255];
+    char device_status_topic_request[255];
+    char device_status_topic_response[255];
     linked_list** hashtable;
 };
 
@@ -20,33 +23,41 @@ static int status_message_event_callback(int event_type, void *event_data, void 
         struct plugin_config *cfg = (struct plugin_config *)user_data;
         
         const char *client_id = mosquitto_client_id(ed->client);
-        const char *topic = strdup(ed->topic);
         const void *payload = ed->payload;
-        int payloadlen = ed->payloadlen;
-        const char* rq_client_id = extract_topic_field(cfg->device_status_topic, topic, "{client_id}");
-        if (client_id && strcmp(client_id, cfg->client_backend_id) == 0 && rq_client_id != NULL) {
-            
-            char* onl_str = hget(cfg->hashtable, rq_client_id);
-            free(rq_client_id);
-            char *response_payload = NULL;
-            if (onl_str == NULL) {
-                response_payload = "offline";
-            } else {
-                response_payload = "online";
+        const uint32_t payloadlen = ed->payloadlen;
+        char* rq_id = extract_topic_field(cfg->device_status_topic_request, ed->topic, "{rq_id}");
+        if (client_id && strcmp(client_id, cfg->client_backend_id) == 0 && rq_id != NULL) {
+            simple_string* response_payload = ss_create("");
+            const cJSON* parsed = cJSON_ParseWithLength(payload, payloadlen);
+            if (cJSON_IsArray(parsed)) {
+                const int size = cJSON_GetArraySize(parsed);
+                cJSON* current = parsed->child;
+                for (int i = 0; i < size ; ++i, current = current->next) {
+                    char* is_online = hget(cfg->hashtable, current->valuestring) == NULL ? "false" : "true";
+                    if (i == 0) {
+                        ss_cat_vars(response_payload, "{\"%s\":%s", current->valuestring, is_online);
+                    } else {
+                        ss_cat_vars(response_payload, ",\"%s\":%s", current->valuestring, is_online);
+                    }
+                }
+                if (response_payload->length) {
+                    ss_cat_str(response_payload, "}");
+                }
             }
-            free(onl_str);
-            
+            char* response_url = str_replace_and_return_new(cfg->device_status_topic_response, "{rq_id}", rq_id);
             mosquitto_broker_publish_copy(
                 client_id,                  // Send directly to this client_id (do not broadcast)
-                topic,                      // Topic that Device A is listening to (subscribed to)
-                strlen(response_payload),   // Data length
-                response_payload,           // Response content
+                response_url,                      // Topic that Device A is listening to (subscribed to)
+                response_payload->length,   // Data length
+                response_payload->value,           // Response content
                 1,                          // QoS (choose 1 or 0 as desired)
                 0,                          // Retain (false)
                 NULL
             );
+            cJSON_free(parsed);
+            ss_free(response_payload);
         }
-        free(topic);
+        free(rq_id);
     }
     return MOSQ_ERR_SUCCESS;
 }
@@ -73,7 +84,7 @@ static int dc_event_callback(int event_type, void *event_data, void *user_data) 
                 snprintf(post_data, sizeof(post_data), "{\"clientId\":\"%s\",\"username\":\"%s\"}", client_id, username);
 
                 // Use URL from config file instead of hardcoded value
-                curl_easy_setopt(curl, CURLOPT_URL, cfg->webhook_url);
+                curl_easy_setopt(curl, CURLOPT_URL, cfg->offline_url);
                 curl_easy_setopt(curl, CURLOPT_POSTFIELDS, post_data);
                 curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 2L);
                 curl_easy_setopt(curl, CURLOPT_TIMEOUT, 3L);
@@ -105,7 +116,7 @@ static int connect_event_callback(int event_type, void *event_data, void *user_d
         const char *client_id = mosquitto_client_id(ed->client);
         const char *username = mosquitto_client_username(ed->client);
         if (client_id) {
-            hset(cfg->hashtable, client_id, "onl");
+            hset(cfg->hashtable, client_id, "t");
             printf("new device connected: %s\n", client_id);
         }
         return MOSQ_ERR_PLUGIN_DEFER;
@@ -126,24 +137,28 @@ int mosquitto_plugin_init(mosquitto_plugin_id_t *identifier, void **user_data, s
     cfg->hashtable = (linked_list**) calloc(MAX_HASH_LEN, sizeof(linked_list*));
     
     // Default values in case not specified in config
-    strcpy(cfg->webhook_url, "http://backend:3456/api/devices/offline");
+    strcpy(cfg->offline_url, "http://backend:3456/api/devices/offline");
     strcpy(cfg->client_backend_id, "backendAdmin");
 
     // Read configuration options passed from mosquitto.conf
     for (int i = 0; i < auth_opt_count; i++) {
         printf("[Config Debug] Key: %s, Value: %s\n", auth_opts[i].key, auth_opts[i].value);
         if (strcmp(auth_opts[i].key, "offline_url") == 0) {
-            strncpy(cfg->webhook_url, auth_opts[i].value, sizeof(cfg->webhook_url) - 1);
-            cfg->webhook_url[sizeof(cfg->webhook_url) - 1] = '\0';
-            cfg->webhook_url[strcspn(cfg->webhook_url, "\r\n")] = 0;
+            strncpy(cfg->offline_url, auth_opts[i].value, sizeof(cfg->offline_url) - 1);
+            cfg->offline_url[sizeof(cfg->offline_url) - 1] = '\0';
+            cfg->offline_url[strcspn(cfg->offline_url, "\r\n")] = 0;
         } else if (strcmp(auth_opts[i].key, "client_backend_id") == 0) {
             strncpy(cfg->client_backend_id, auth_opts[i].value, sizeof(cfg->client_backend_id) - 1);
             cfg->client_backend_id[sizeof(cfg->client_backend_id) - 1] = '\0';
             cfg->client_backend_id[strcspn(cfg->client_backend_id, "\r\n")] = 0;
-        } else if (strcmp(auth_opts[i].key, "device_status_topic") == 0) {
-            strncpy(cfg->device_status_topic, auth_opts[i].value, sizeof(cfg->device_status_topic) - 1);
-            cfg->device_status_topic[sizeof(cfg->device_status_topic) - 1] = '\0';
-            cfg->device_status_topic[strcspn(cfg->device_status_topic, "\r\n")] = 0;
+        } else if (strcmp(auth_opts[i].key, "device_status_topic_request") == 0) {
+            strncpy(cfg->device_status_topic_request, auth_opts[i].value, sizeof(cfg->device_status_topic_request) - 1);
+            cfg->device_status_topic_request[sizeof(cfg->device_status_topic_request) - 1] = '\0';
+            cfg->device_status_topic_request[strcspn(cfg->device_status_topic_request, "\r\n")] = 0;
+        } else if (strcmp(auth_opts[i].key, "device_status_topic_response") == 0) {
+            strncpy(cfg->device_status_topic_response, auth_opts[i].value, sizeof(cfg->device_status_topic_response) - 1);
+            cfg->device_status_topic_response[sizeof(cfg->device_status_topic_response) - 1] = '\0';
+            cfg->device_status_topic_response[strcspn(cfg->device_status_topic_response, "\r\n")] = 0;
         }
     }
 
@@ -177,7 +192,7 @@ int mosquitto_plugin_init(mosquitto_plugin_id_t *identifier, void **user_data, s
         return rc;
     }
 
-    printf("[Mosquitto Plugin] Initialized with Webhook URL: %s\n", cfg->webhook_url);
+    printf("[Mosquitto Plugin] Initialized with Webhook URL: %s\n", cfg->offline_url);
     return MOSQ_ERR_SUCCESS;
 }
 

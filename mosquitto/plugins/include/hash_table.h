@@ -1,8 +1,7 @@
-#ifndef STRING_MALLOC
-#define STRING_MALLOC
+#ifndef HASH_TABLE
+#define HASH_TABLE
 #include <malloc.h>
 #include <string.h>
-#endif
 #include <pthread.h>
 #define MAX_HASH_LEN 65537L
 
@@ -32,3 +31,5 @@ void hdel(linked_list** hash_table, const char*key);
 void free_hash_table(linked_list** hash_table);
 
 void free_lock();
+
+#endif

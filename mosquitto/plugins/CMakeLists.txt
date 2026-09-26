@@ -10,7 +10,8 @@ pkg_check_modules(LIBMOSQUITTO REQUIRED libmosquitto)
 pkg_check_modules(LIBCURL REQUIRED libcurl)
 
 # complile to Shared Library (.so)
-add_library(mosquitto_bridge MODULE plugin.c hash_table.c extract_topic.c)
+file(GLOB SRC_FILES "src/*.c")
+add_library(mosquitto_bridge MODULE ${SRC_FILES})
 
 # Include header
 target_include_directories(mosquitto_bridge PRIVATE 

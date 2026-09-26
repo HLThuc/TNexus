@@ -4,7 +4,12 @@ export enum DeviceStatusEnum {
 }
 
 export type DeviceStatusRq = {
-  resolve: (isOnline: boolean) => void;
-  reject: (reason: any) => void;
+  resolve: (isOnline: DeviceStatusRp) => void;
+  reject: (reason: unknown) => void;
   timer: NodeJS.Timeout;
 };
+
+/**
+ * [deviceToken/clientId]: isOnline
+ */
+export type DeviceStatusRp = Record<string, boolean>;

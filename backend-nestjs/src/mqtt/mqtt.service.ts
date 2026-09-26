@@ -36,6 +36,7 @@ export class MqttService implements OnModuleInit {
       const topics: string[] = [
         `${MqttPrefixUrl}/+/${mqttScopeEnum.telemetry}`,
         `${MqttPrefixUrl}/+/${mqttScopeEnum.rpc}/response/#`,
+        `${MqttPrefixUrl}/status/response/+`,
       ];
       topics.forEach((topic) => {
         this.client?.subscribe(topic, { qos: 1 }, (err) => {
@@ -66,12 +67,13 @@ export class MqttService implements OnModuleInit {
   async handleIncomingMessage(topic: string, payload: Buffer): Promise<void> {
     try {
       const splitedTopic = topic.split('/');
+      const messageStr: string = payload.toString();
       if (splitedTopic.length < 4) {
-        this.logger.error(`invalid topic: ${topic}, ${payload.toString()}`);
+        this.logger.error(`invalid topic: ${topic}, ${messageStr}`);
         return;
       }
-      if (splitedTopic[2] === 'status' && splitedTopic.length > 5) {
-        this.deviceService.handleStatusResponse(splitedTopic[5], payload.toString() === 'online');
+      if (splitedTopic[2] === 'status' && splitedTopic.length > 4) {
+        this.deviceService.handleStatusResponse(splitedTopic[4], messageStr);
         return;
       }
       const deviceId = await this.deviceService.getIdFromToken(splitedTopic[2]);
@@ -83,7 +85,6 @@ export class MqttService implements OnModuleInit {
         this.logger.error(`invalid scope: ${scope}`);
         return;
       }
-      const messageStr: string = payload.toString();
       const message = JSON.parse(messageStr) as unknown;
       const scopeEnum = scope as mqttScopeEnum;
       if (scopeEnum === mqttScopeEnum.telemetry) {

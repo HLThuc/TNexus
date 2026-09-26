@@ -11,7 +11,7 @@ export class DeviceStatusListener {
   @OnEvent(DeviceStatusEvent.EVENT)
   async telemetryActionEvent(event: DeviceStatusEvent) {
     const data = event.data;
-    const topic = `${MqttPrefixUrl}/status/${data.deviceToken}/request/${data.requestId}`;
-    await this.mqttService.publish(topic, 'status');
+    const topic = `${MqttPrefixUrl}/status/request/${data.requestId}`;
+    await this.mqttService.publish(topic, JSON.stringify(data.deviceTokens));
   }
 }

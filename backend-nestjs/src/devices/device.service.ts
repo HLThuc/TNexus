@@ -1,6 +1,7 @@
 import { JwtFullData, JwtPayload } from '@/auth/constants/auth.data';
 import { RedisService } from '@/redis/redis.service';
 import { PaginationResponse } from '@/shared/dtos/pagination.dto';
+import { isPlainObject } from '@/shared/utils/common.util';
 import { UserRoleEnum } from '@/users/constants/user.data';
 import { UserService } from '@/users/user.service';
 import {
@@ -18,7 +19,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'crypto';
 import { clearTimeout, setTimeout } from 'timers';
 import { Repository } from 'typeorm';
-import { DeviceStatusEnum, DeviceStatusRq } from './constants/device.data';
+import { DeviceStatusEnum, DeviceStatusRp, DeviceStatusRq } from './constants/device.data';
 import { CreateDeviceDto, UpdateDeviceDto } from './dto/device.dto';
 import { Device } from './entities/device.entity';
 import { DeviceStatusEvent } from './events/device-status.event';
@@ -110,12 +111,8 @@ export class DeviceService {
           .skip(offset)
           .orderBy('device.id', 'ASC')
           .getMany();
-    await Promise.all(
-      devices.map(async (device) => {
-        device.status = await this.getStatus(device.id, device.token);
-        return device;
-      }),
-    );
+    const deviceStatus = await this.getStatusMultiDevices(devices.map((dv) => dv.token));
+    devices.forEach((dv) => (dv.status = deviceStatus[dv.token] ? DeviceStatusEnum.ONLINE : DeviceStatusEnum.OFFLINE));
     return {
       data: devices,
       pagination: {
@@ -208,6 +205,26 @@ export class DeviceService {
     return cachedToken;
   }
 
+  async getStatusMultiDevices(deviceTokens: string[]): Promise<DeviceStatusRp> {
+    const currentRqId = this.rqtatusId;
+    this.rqtatusId = (this.rqtatusId % 65535) + 1;
+    const result = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.deviceStatusMap.delete(currentRqId);
+        reject(new RequestTimeoutException(`get device status timed out!`));
+      }, 300);
+      this.deviceStatusMap.set(currentRqId, { resolve, reject, timer });
+      this.eventEmitter.emit(
+        DeviceStatusEvent.EVENT,
+        new DeviceStatusEvent({
+          deviceTokens: deviceTokens,
+          requestId: currentRqId.toString(),
+        }),
+      );
+    });
+    return isPlainObject(result) ? (result as DeviceStatusRp) : {};
+  }
+
   async getStatus(deviceId: string, deviceToken?: string): Promise<DeviceStatusEnum> {
     const currentRqId = this.rqtatusId;
     this.rqtatusId = (this.rqtatusId % 65535) + 1;
@@ -224,22 +241,27 @@ export class DeviceService {
       this.eventEmitter.emit(
         DeviceStatusEvent.EVENT,
         new DeviceStatusEvent({
-          deviceToken: token,
+          deviceTokens: [token],
           requestId: currentRqId.toString(),
         }),
       );
     });
-    if (result === true) {
+    if (isPlainObject(result) && result[token]) {
       return DeviceStatusEnum.ONLINE;
     }
     return DeviceStatusEnum.OFFLINE;
   }
 
-  handleStatusResponse(requestId: string, isOnline: boolean): void {
+  handleStatusResponse(requestId: string, strPayload: string): void {
     const statusData = this.deviceStatusMap.get(Number(requestId));
     if (statusData) {
       clearTimeout(statusData.timer);
-      statusData.resolve(isOnline);
+    }
+    try {
+      const results = JSON.parse(strPayload) as DeviceStatusRp;
+      if (statusData) statusData.resolve(results);
+    } catch {
+      this.logger.error(`failed when parse device status response: ${strPayload}`);
     }
   }
 }

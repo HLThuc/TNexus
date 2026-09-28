@@ -1,4 +1,5 @@
 import { Attribute } from '@/attributes/entities/attribute.entity';
+import { DeviceEvent } from '@/device-events/entities/device-event.entity';
 import { RpcPersistent } from '@/rpc/entities/rpc-persistent.entity';
 import { DeviceLatestMetric } from '@/telemetry/entities/device-latest-metric.entity';
 import { User } from '@/users/entities/user.entity';
@@ -59,4 +60,7 @@ export class Device {
 
   @OneToMany(() => RpcPersistent, (rpcPersistent) => rpcPersistent.device)
   rpcPersistents!: RpcPersistent[];
+
+  @OneToMany(() => DeviceEvent, (deviceEvent) => deviceEvent.device)
+  deviceEvents!: DeviceEvent[];
 }

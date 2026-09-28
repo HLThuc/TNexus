@@ -7,16 +7,17 @@ import { AttributesModule } from './attributes/attribute.module';
 import { AuthModule } from './auth/auth.module';
 import { AppDataSource } from './database/data-source';
 import { SeedModule } from './database/seed.module';
+import { DeviceEventsModule } from './device-events/device-event.module';
 import { DeviceModule } from './devices/device.module';
 import { EmailModule } from './email/email.module';
+import { MqttModule } from './mqtt/mqtt.module';
 import { QueueModule } from './queue/queue.module';
 import { RedisModule } from './redis/redis.module';
+import { RpcModule } from './rpc/rpc.module';
 import { RulesModule } from './rules/rule.module';
 import { TelemetryModule } from './telemetry/telemetry.module';
 import { UserModule } from './users/user.module';
 import { WebsocketModule } from './websockets/websocket.module';
-import { MqttModule } from './mqtt/mqtt.module';
-import { RpcModule } from './rpc/rpc.module';
 
 @Module({
   imports: [
@@ -40,6 +41,7 @@ import { RpcModule } from './rpc/rpc.module';
     WebsocketModule,
     MqttModule,
     RpcModule,
+    DeviceEventsModule,
   ],
   controllers: [],
   providers: [],

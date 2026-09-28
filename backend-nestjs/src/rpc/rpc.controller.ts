@@ -4,11 +4,12 @@ import { PaginationQueryDto, PaginationResponse } from '@/shared/dtos/pagination
 import { CurrentUserDto } from '@/users/dto/user.dto';
 import { Body, Controller, Delete, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
-import { ApiBearerAuth, ApiOperation, ApiQuery } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { rpcRequestDto } from './dto/rpc.dto';
 import { RpcPersistent } from './entities/rpc-persistent.entity';
 import { RpcService } from './rpc.service';
 
+@ApiTags('7. Rpc')
 @Controller('rpc')
 @ApiBearerAuth('JWT-auth')
 @UseGuards(AuthGuard('jwt'), RolesGuard)

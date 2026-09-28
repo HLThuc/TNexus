@@ -1,4 +1,5 @@
 import { JwtFullData, JwtPayload } from '@/auth/constants/auth.data';
+import { DeviceEventService } from '@/device-events/device-event.service';
 import { RedisService } from '@/redis/redis.service';
 import { PaginationResponse } from '@/shared/dtos/pagination.dto';
 import { isPlainObject } from '@/shared/utils/common.util';
@@ -35,6 +36,7 @@ export class DeviceService {
     private readonly userService: UserService,
     private readonly redisService: RedisService,
     private readonly eventEmitter: EventEmitter2,
+    private readonly deviceEventService: DeviceEventService,
   ) {}
 
   async createDevice(payload: CreateDeviceDto, currentUser: JwtPayload): Promise<Device> {
@@ -263,5 +265,9 @@ export class DeviceService {
     } catch {
       this.logger.error(`failed when parse device status response: ${strPayload}`);
     }
+  }
+
+  async handleDeviceStatusEvent(deviceId: string, isOnline: boolean) {
+    await this.deviceEventService.pushEventStatusEvent(deviceId, isOnline);
   }
 }

@@ -50,6 +50,9 @@ export class MqttController implements OnModuleInit {
     if (!deviceId) {
       throw new UnauthorizedException('invalid Device Token');
     }
+    this.deviceService
+      .handleDeviceStatusEvent(deviceId, true)
+      .catch((reason) => this.logger.error(`handle device online event failed: ${reason}`));
     this.rpcService
       .sendRpcPersistentAfterOnline(deviceId)
       .catch((reason) => this.logger.error(`send rpc persistent request after device wakeup error: ${reason}`));
@@ -103,7 +106,12 @@ export class MqttController implements OnModuleInit {
   }
 
   @Post('devices/offline')
-  deviceOfflineNotify(@Body() body: MqttClientOfflineData) {
-    // TODO implement logic here
+  async deviceOfflineNotify(@Body() body: MqttClientOfflineData) {
+    const deviceId = await this.deviceService.getIdFromToken(body.clientId);
+    if (deviceId) {
+      this.deviceService
+        .handleDeviceStatusEvent(deviceId, false)
+        .catch((reason) => this.logger.error(`handle device online event failed: ${reason}`));
+    }
   }
 }

@@ -201,8 +201,8 @@ export class UserService {
   }
 
   async validateUserManager(currentUser: JwtPayload, validatingUserId: string): Promise<void> {
-    const validatingUser = await this.validateAndGetUser(validatingUserId);
     if (currentUser.id === validatingUserId || currentUser.role === UserRoleEnum.SUPER_ADMIN) return;
+    const validatingUser = await this.validateAndGetUser(validatingUserId);
     if (validatingUser.parentId !== currentUser.id) {
       throw new ForbiddenException('You do not have the authority to perform this action for this userId.');
     }

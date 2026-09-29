@@ -1,3 +1,4 @@
+import { UserDeviceEvent } from '@/device-events/entities/user-device-event.entity';
 import { Device } from '@/devices/entities/device.entity';
 import { Rule } from '@/rules/entities/rule.entity';
 import { Exclude } from 'class-transformer';
@@ -69,4 +70,7 @@ export class User {
 
   @OneToMany(() => Rule, (rule) => rule.user)
   rules!: Rule[];
+
+  @OneToMany(() => UserDeviceEvent, (userDeviceEvent) => userDeviceEvent.user)
+  userDeviceEvents!: UserDeviceEvent[];
 }

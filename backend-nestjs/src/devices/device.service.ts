@@ -20,7 +20,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'crypto';
 import { clearTimeout, setTimeout } from 'timers';
 import { Repository } from 'typeorm';
-import { DeviceStatusEnum, DeviceStatusRp, DeviceStatusRq } from './constants/device.data';
+import { DeviceCacheData, DeviceStatusEnum, DeviceStatusRp, DeviceStatusRq } from './constants/device.data';
 import { CreateDeviceDto, UpdateDeviceDto } from './dto/device.dto';
 import { Device } from './entities/device.entity';
 import { DeviceStatusEvent } from './events/device-status.event';
@@ -30,6 +30,28 @@ export class DeviceService {
   private logger = new Logger(DeviceService.name);
   private deviceStatusMap = new Map<number, DeviceStatusRq>();
   private rqtatusId: number = 0;
+  private readonly deviceCacheTimeout = 300; //second
+  private readonly luaGetdeviceByToken = `
+    local hashKey = redis.call('GET', KEYS[1])
+    if not hashKey then
+      return nil
+    end
+    
+    local deviceData = redis.call('HGETALL', hashKey)
+    
+    if #deviceData == 0 then
+      return nil
+    end
+
+    local ttlSeconds = tonumber(ARGV[1])
+    if ttlSeconds and ttlSeconds > 0 then
+      redis.call('EXPIRE', KEYS[1], ttlSeconds)
+      redis.call('EXPIRE', hashKey, ttlSeconds)
+    end
+
+    return deviceData
+  `;
+
   constructor(
     @InjectRepository(Device)
     private readonly deviceRepository: Repository<Device>,
@@ -66,6 +88,9 @@ export class DeviceService {
     data: Device[];
     pagination: PaginationResponse;
   }> {
+    // await this.cacheDeviceById('1');
+    await this.getDeviceCacheById('1');
+    await this.getDeviceCacheByToken('f7c217d6-d4f5-4e17-b2b7-6fd3d6bbc595');
     if (userId && currentUser.id !== userId) {
       await this.userService.validateUserManager(currentUser, userId);
     }
@@ -180,9 +205,94 @@ export class DeviceService {
     return device;
   }
 
+  async cacheDeviceById(id: string): Promise<DeviceCacheData> {
+    const device = await this.validateAndGetDevice(id);
+    const cacheData: DeviceCacheData = {
+      id: device.id,
+      name: device.name,
+      token: device.token,
+    };
+    const hkey = `dvid:${device.id}`;
+    const token2idKey = `dvtk:${device.token}`;
+    await this.redisService.redisClient
+      .pipeline()
+      .hset(hkey, cacheData)
+      .expire(hkey, 300)
+      .setex(token2idKey, 300, hkey)
+      .exec();
+    return cacheData;
+  }
+
+  async cacheDeviceByToken(token: string): Promise<DeviceCacheData> {
+    const device = await this.deviceRepository.findOne({
+      where: {
+        token,
+      },
+    });
+    if (!device) throw new NotFoundException('device token is not available');
+    const cacheData: DeviceCacheData = {
+      id: device.id,
+      name: device.name,
+      token: device.token,
+    };
+    const hkey = `dvid:${device.id}`;
+    const token2idKey = `dvtk:${device.token}`;
+    await this.redisService.redisClient
+      .pipeline()
+      .hset(hkey, cacheData)
+      .expire(hkey, 300)
+      .setex(token2idKey, 300, hkey)
+      .exec();
+    return cacheData;
+  }
+
+  async getDeviceCacheByToken(token: string): Promise<DeviceCacheData> {
+    const redisKey = `dvtk:${token}`;
+    const result = await this.redisService.redisClient.eval(
+      this.luaGetdeviceByToken,
+      1,
+      redisKey,
+      this.deviceCacheTimeout.toString(),
+    );
+    if (result && Array.isArray(result)) {
+      const data: DeviceCacheData = {
+        id: '',
+        token: '',
+        name: '',
+      };
+      for (let i = 0; i < result.length; i += 2) {
+        if (result[i] == 'id') {
+          data.id = result[i + 1] as string;
+        } else if (result[i] === 'token') {
+          data.token = result[i + 1] as string;
+        } else if (result[i] === 'name') {
+          data.name = result[i + 1] as string;
+        }
+      }
+      if (data.id || data.token || data.name) return data;
+    }
+    return this.cacheDeviceByToken(token);
+  }
+
+  async getDeviceCacheById(id: string): Promise<DeviceCacheData> {
+    const redisKey = `dvid:${id}`;
+    const result = await this.redisService.redisClient.pipeline().hgetall(redisKey).expire(redisKey, 300).exec();
+    if (
+      !result ||
+      result.length < 2 ||
+      result[0].length < 2 ||
+      result[0][0] !== null ||
+      !isPlainObject(result[0][1]) ||
+      !result[0][1]['id']
+    ) {
+      return this.cacheDeviceById(id);
+    }
+    return result[0][1] as DeviceCacheData;
+  }
+
   async getIdFromToken(token: string): Promise<string | null> {
     const token2IdKey = `dv-id-${token}`;
-    const deviceIdCached = await this.redisService.get(token2IdKey);
+    const deviceIdCached = await this.redisService.redisClient.getex(token2IdKey, 'EX', 300);
     if (deviceIdCached) return deviceIdCached;
     const deviceIdDb = await this.deviceRepository
       .createQueryBuilder('d')
@@ -198,7 +308,7 @@ export class DeviceService {
 
   async getTokenCached(deviceId: string): Promise<string> {
     const redisKey = `dv-token-${deviceId}`;
-    const cachedToken = await this.redisService.get(redisKey);
+    const cachedToken = await this.redisService.redisClient.getex(redisKey, 'EX', 300);
     if (!cachedToken) {
       const device = await this.validateAndGetDevice(deviceId);
       await this.redisService.set(redisKey, device.token, 300);

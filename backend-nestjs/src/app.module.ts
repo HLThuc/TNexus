@@ -6,7 +6,6 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AttributesModule } from './attributes/attribute.module';
 import { AuthModule } from './auth/auth.module';
 import { AppDataSource } from './database/data-source';
-import { SeedModule } from './database/seed.module';
 import { DeviceEventsModule } from './device-events/device-event.module';
 import { DeviceModule } from './devices/device.module';
 import { EmailModule } from './email/email.module';
@@ -22,7 +21,6 @@ import { WebsocketModule } from './websockets/websocket.module';
 @Module({
   imports: [
     UserModule,
-    SeedModule,
     TypeOrmModule.forRoot({
       ...AppDataSource.options,
       autoLoadEntities: true,

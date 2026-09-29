@@ -16,9 +16,9 @@ async function test() {
   const subscribePayload = {
     event: 'subscribe',
     data: {
-      channel: 'SHARED-ATTRIBUTE',
+      channel: 'DEVICE-EVENT',
       topic: TARGET_DEVICE_ID,
-      jwt: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJlbWFpbCI6ImFkbWluQGV4YW1wbGUuY29tIiwiaWQiOiIxIiwicm9sZSI6IlNVUEVSX0FETUlOIiwic3RhdHVzIjoiRk9SQ0VfQ0hBTkdFIiwiaWF0IjoxNzg5Nzk1MDAzLCJleHAiOjE3OTAzOTk4MDN9.BMkZcPFxjnpJsBo84FXnzpdAJpiDOuLq1t_Bbk6-muw',
+      jwt: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJlbWFpbCI6ImFkbWluQGV4YW1wbGUuY29tIiwiaWQiOiIxIiwicm9sZSI6IlNVUEVSX0FETUlOIiwic3RhdHVzIjoiRk9SQ0VfQ0hBTkdFIiwiaWF0IjoxNzkwNjU2MjEwLCJleHAiOjE3OTEyNjEwMTB9.2_34-sL7SBw6dQPgccXOMs9EkqOmOKxc4ur94FmWK_c',
     },
   };
 

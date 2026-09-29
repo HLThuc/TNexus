@@ -1,7 +1,7 @@
 import { JwtPayload } from '@/auth/constants/auth.data';
 import { SafeUser } from '@/auth/dto/auth.dto';
 import { PaginationResponse } from '@/shared/dtos/pagination.dto';
-import { ForbiddenException, HttpException, HttpStatus, Injectable } from '@nestjs/common';
+import { ForbiddenException, HttpException, HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
 import { Repository } from 'typeorm';
@@ -11,10 +11,28 @@ import { User } from './entities/user.entity';
 
 @Injectable()
 export class UserService {
+  private superAdminId: string | null = null;
   constructor(
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
   ) {}
+
+  async getSuperAdminId(): Promise<string> {
+    if (this.superAdminId) {
+      return this.superAdminId;
+    }
+    const admin = await this.userRepository
+      .createQueryBuilder('u')
+      .select('u.id', 'id')
+      .where('u.role = :role', { rolle: UserRoleEnum.SUPER_ADMIN })
+      .getRawOne<{ id: string }>();
+
+    if (!admin) {
+      throw new NotFoundException('Super Admin not found');
+    }
+    this.superAdminId = admin.id;
+    return this.superAdminId;
+  }
 
   async findByEmail(email: string): Promise<User | null> {
     return this.userRepository.findOne({ where: { email } });

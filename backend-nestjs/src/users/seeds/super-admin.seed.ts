@@ -7,8 +7,8 @@ import * as bcrypt from 'bcrypt';
 import { Repository } from 'typeorm';
 
 @Injectable()
-export class SeedService implements OnModuleInit {
-  private logger = new Logger(SeedService.name);
+export class SuperAdminSeed implements OnModuleInit {
+  private logger = new Logger(SuperAdminSeed.name);
   constructor(
     private readonly configService: ConfigService,
     @InjectRepository(User)
@@ -33,7 +33,7 @@ export class SeedService implements OnModuleInit {
           role: UserRoleEnum.SUPER_ADMIN,
           status: UserStatusEnum.FORCE_CHANGE,
         });
-        this.userRepository.save(adminObj);
+        await this.userRepository.save(adminObj);
       }
     } catch (error) {
       this.logger.error('cannot run seeder' + error);

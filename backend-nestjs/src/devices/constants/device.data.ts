@@ -13,3 +13,9 @@ export type DeviceStatusRq = {
  * [deviceToken/clientId]: isOnline
  */
 export type DeviceStatusRp = Record<string, boolean>;
+
+export type DeviceCacheData = {
+  id: string;
+  token: string;
+  name: string;
+};

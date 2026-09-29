@@ -1,6 +1,6 @@
 import { JwtPayload } from '@/auth/constants/auth.data';
+import { DeviceData } from '@/devices/constants/device.data';
 import { DeviceService } from '@/devices/device.service';
-import { Device } from '@/devices/entities/device.entity';
 import { RedisService } from '@/redis/redis.service';
 import { RuleService } from '@/rules/rule.service';
 import { CompareOperatorEnum } from '@/shared/data/common.enum';
@@ -86,7 +86,7 @@ export class AttributeService {
   }
 
   async saveAttribute(payload: SaveAttributeType, currentUser?: JwtPayload): Promise<void> {
-    let device: Device;
+    let device: DeviceData;
     if (currentUser) {
       device = await this.deviceService.validateDeviceOwnership(payload.deviceId, currentUser);
     } else {

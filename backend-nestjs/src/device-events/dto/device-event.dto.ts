@@ -16,6 +16,6 @@ export class GetDeviceEventDto {
 
   @IsOptional()
   @Type(() => String)
-  @IsNumber()
+  @IsString()
   lastId?: string;
 }

@@ -14,8 +14,10 @@ export type DeviceStatusRq = {
  */
 export type DeviceStatusRp = Record<string, boolean>;
 
-export type DeviceCacheData = {
+export type DeviceData = {
   id: string;
-  token: string;
+  userId: string;
   name: string;
+  token: string;
+  status: DeviceStatusEnum;
 };

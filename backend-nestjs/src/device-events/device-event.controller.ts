@@ -1,14 +1,15 @@
 import { CurrentUser } from '@/auth/decorators/current-user.decorator';
 import { RolesGuard } from '@/auth/guards/roles.guard';
 import { CurrentUserDto } from '@/users/dto/user.dto';
-import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, Patch, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { ApiBearerAuth, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { DeviceEventService } from './device-event.service';
 import { GetDeviceEventDto } from './dto/device-event.dto';
+import { DeviceEvent } from './entities/device-event.entity';
 
 @ApiTags('8. DeviceEvents')
-@Controller('device_events')
+@Controller('device-events')
 @ApiBearerAuth('JWT-auth')
 @UseGuards(AuthGuard('jwt'), RolesGuard)
 export class DeviceEventController {
@@ -30,10 +31,20 @@ export class DeviceEventController {
   @ApiQuery({
     name: 'lastId',
     required: false,
-    type: Number,
+    type: String,
     description: 'last device event id got in last request, use for lazy loading',
   })
-  async getDeviceEvents(@CurrentUser() currentUser: CurrentUserDto, @Query() query: GetDeviceEventDto) {
-    return await this.deviceEventService.getEventsOfUsers(query, currentUser);
+  async getDeviceEvents(
+    @CurrentUser() currentUser: CurrentUserDto,
+    @Query() query: GetDeviceEventDto,
+  ): Promise<{ success: boolean; data: DeviceEvent[] }> {
+    const data = await this.deviceEventService.getEventsOfUsers(query, currentUser);
+    return { success: true, data };
+  }
+
+  @Patch(':id')
+  async setRead(@CurrentUser() currentUser: CurrentUserDto, @Param('id') id: string): Promise<{ success: boolean }> {
+    const success = await this.deviceEventService.setEventToRead(currentUser.id, id);
+    return { success };
   }
 }

@@ -24,7 +24,7 @@ export class UserService {
     const admin = await this.userRepository
       .createQueryBuilder('u')
       .select('u.id', 'id')
-      .where('u.role = :role', { rolle: UserRoleEnum.SUPER_ADMIN })
+      .where('u.role = :role', { role: UserRoleEnum.SUPER_ADMIN })
       .getRawOne<{ id: string }>();
 
     if (!admin) {
@@ -224,5 +224,17 @@ export class UserService {
     if (validatingUser.parentId !== currentUser.id) {
       throw new ForbiddenException('You do not have the authority to perform this action for this userId.');
     }
+  }
+
+  async getManagerIds(id: string): Promise<string[]> {
+    const user = await this.validateAndGetUser(id);
+    const superAdminId = await this.getSuperAdminId();
+    if (user.role === UserRoleEnum.SUPER_ADMIN) {
+      return [superAdminId];
+    }
+    if (!user.parentId || user.parentId === superAdminId) {
+      return [superAdminId, user.id];
+    }
+    return [superAdminId, user.parentId, user.id];
   }
 }

@@ -20,7 +20,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'crypto';
 import { clearTimeout, setTimeout } from 'timers';
 import { Repository } from 'typeorm';
-import { DeviceCacheData, DeviceStatusEnum, DeviceStatusRp, DeviceStatusRq } from './constants/device.data';
+import { DeviceData, DeviceStatusEnum, DeviceStatusRp, DeviceStatusRq } from './constants/device.data';
 import { CreateDeviceDto, UpdateDeviceDto } from './dto/device.dto';
 import { Device } from './entities/device.entity';
 import { DeviceStatusEvent } from './events/device-status.event';
@@ -85,12 +85,9 @@ export class DeviceService {
     page: number,
     limit: number,
   ): Promise<{
-    data: Device[];
+    data: DeviceData[];
     pagination: PaginationResponse;
   }> {
-    // await this.cacheDeviceById('1');
-    await this.getDeviceCacheById('1');
-    await this.getDeviceCacheByToken('f7c217d6-d4f5-4e17-b2b7-6fd3d6bbc595');
     if (userId && currentUser.id !== userId) {
       await this.userService.validateUserManager(currentUser, userId);
     }
@@ -124,19 +121,22 @@ export class DeviceService {
       throw new HttpException(`Page ${page} is out of range. Total pages: ${totalPage}`, HttpStatus.BAD_REQUEST);
     }
     const devices = findAll
-      ? await this.deviceRepository.find({
-          take: limit,
-          skip: offset,
-          order: { id: 'ASC' },
-        })
+      ? await this.deviceRepository
+          .createQueryBuilder('d')
+          .select(['d.id', 'd.userId', 'd.name', 'd.token', 'd.status'])
+          .take(limit)
+          .skip(offset)
+          .orderBy('d.id', 'ASC')
+          .getMany()
       : await this.deviceRepository
-          .createQueryBuilder('device')
-          .innerJoin('device.user', 'user')
+          .createQueryBuilder('d')
+          .select(['d.id', 'd.userId', 'd.name', 'd.token', 'd.status'])
+          .innerJoin('d.user', 'user')
           .where('user.id = :userId', { userId })
           .orWhere('user.parent_id = :userId', { userId })
           .take(limit)
           .skip(offset)
-          .orderBy('device.id', 'ASC')
+          .orderBy('d.id', 'ASC')
           .getMany();
     const deviceStatus = await this.getStatusMultiDevices(devices.map((dv) => dv.token));
     devices.forEach((dv) => (dv.status = deviceStatus[dv.token] ? DeviceStatusEnum.ONLINE : DeviceStatusEnum.OFFLINE));
@@ -153,45 +153,52 @@ export class DeviceService {
     };
   }
 
-  async getDeviceById(id: string, currentUser: JwtPayload): Promise<Device> {
+  async getDeviceById(id: string, currentUser: JwtPayload): Promise<DeviceData> {
     const device = await this.validateDeviceOwnership(id, currentUser);
     return device;
   }
 
-  async updateDevice(id: string, payload: UpdateDeviceDto, currentUser: JwtPayload): Promise<Device> {
+  async deleteCache(device: DeviceData): Promise<void> {
+    await this.redisService.redisClient.pipeline().del(`dvid:${device.id}`).del(`dvtk:${device.token}`).exec();
+  }
+
+  async updateDevice(id: string, payload: UpdateDeviceDto, currentUser: JwtPayload): Promise<DeviceData> {
     if (!payload || !Object.keys(payload).length) {
       throw new BadRequestException('At least one field must be provided to update');
     }
     const device = await this.validateDeviceOwnership(id, currentUser);
     device.name = payload.name || device.name;
     device.userId = payload.userId || device.userId;
-    return await this.deviceRepository.save(device);
+    await this.deviceRepository.save(device);
+    await this.deleteCache(device);
+    return device;
   }
 
   async deleteDevice(currentUser: JwtPayload, id: string): Promise<void> {
-    await this.validateDeviceOwnership(id, currentUser);
+    const device = await this.validateDeviceOwnership(id, currentUser);
     const res = await this.deviceRepository.delete({
       id: id,
     });
     if (res.affected === 0) {
       throw new HttpException('delete device failed', HttpStatus.BAD_REQUEST);
     }
+    await this.deleteCache(device);
   }
 
-  async validateAndGetDevice(deviceId: string): Promise<Device> {
-    const device = await this.deviceRepository.findOne({
-      where: {
-        id: deviceId,
-      },
-    });
-    if (!device) {
-      throw new NotFoundException('device not found');
-    }
+  async validateAndGetDevice(deviceId: string): Promise<DeviceData> {
+    const device = await this.getDeviceCacheById(deviceId);
     device.status = await this.getStatus(device.id, device.token);
-    return device;
+    const deviceData: DeviceData = {
+      id: device.id,
+      name: device.name,
+      status: device.status,
+      token: device.token,
+      userId: device.userId,
+    };
+    return deviceData;
   }
 
-  async validateDeviceOwnership(deviceId: string, currentUser: JwtPayload | JwtFullData): Promise<Device> {
+  async validateDeviceOwnership(deviceId: string, currentUser: JwtPayload | JwtFullData): Promise<DeviceData> {
     const device = await this.validateAndGetDevice(deviceId);
     if (device.userId === currentUser.id || currentUser.role === UserRoleEnum.SUPER_ADMIN) return device;
     if (currentUser.role === UserRoleEnum.USER) {
@@ -205,48 +212,59 @@ export class DeviceService {
     return device;
   }
 
-  async cacheDeviceById(id: string): Promise<DeviceCacheData> {
-    const device = await this.validateAndGetDevice(id);
-    const cacheData: DeviceCacheData = {
+  async cacheDeviceById(id: string): Promise<DeviceData> {
+    const device = await this.deviceRepository.findOne({
+      where: {
+        id,
+      },
+    });
+    if (!device) {
+      throw new NotFoundException('device not found');
+    }
+    const deviceData: DeviceData = {
       id: device.id,
+      userId: device.userId,
       name: device.name,
+      status: device.status,
       token: device.token,
     };
-    const hkey = `dvid:${device.id}`;
+    const hkey = `dvid:${id}`;
     const token2idKey = `dvtk:${device.token}`;
     await this.redisService.redisClient
       .pipeline()
-      .hset(hkey, cacheData)
-      .expire(hkey, 300)
-      .setex(token2idKey, 300, hkey)
+      .hset(hkey, deviceData)
+      .expire(hkey, this.deviceCacheTimeout)
+      .setex(token2idKey, this.deviceCacheTimeout, hkey)
       .exec();
-    return cacheData;
+    return deviceData;
   }
 
-  async cacheDeviceByToken(token: string): Promise<DeviceCacheData> {
+  async cacheDeviceByToken(token: string): Promise<DeviceData> {
     const device = await this.deviceRepository.findOne({
       where: {
         token,
       },
     });
     if (!device) throw new NotFoundException('device token is not available');
-    const cacheData: DeviceCacheData = {
+    const deviceData: DeviceData = {
       id: device.id,
-      name: device.name,
       token: device.token,
+      userId: device.userId,
+      name: device.name,
+      status: device.status,
     };
     const hkey = `dvid:${device.id}`;
-    const token2idKey = `dvtk:${device.token}`;
+    const token2idKey = `dvtk:${token}`;
     await this.redisService.redisClient
       .pipeline()
-      .hset(hkey, cacheData)
-      .expire(hkey, 300)
-      .setex(token2idKey, 300, hkey)
+      .hset(hkey, deviceData)
+      .expire(hkey, this.deviceCacheTimeout)
+      .setex(token2idKey, this.deviceCacheTimeout, hkey)
       .exec();
-    return cacheData;
+    return deviceData;
   }
 
-  async getDeviceCacheByToken(token: string): Promise<DeviceCacheData> {
+  async getDeviceCacheByToken(token: string): Promise<DeviceData> {
     const redisKey = `dvtk:${token}`;
     const result = await this.redisService.redisClient.eval(
       this.luaGetdeviceByToken,
@@ -255,28 +273,40 @@ export class DeviceService {
       this.deviceCacheTimeout.toString(),
     );
     if (result && Array.isArray(result)) {
-      const data: DeviceCacheData = {
+      const data: DeviceData = {
         id: '',
-        token: '',
+        userId: '',
         name: '',
+        status: DeviceStatusEnum.OFFLINE,
+        token: '',
       };
       for (let i = 0; i < result.length; i += 2) {
-        if (result[i] == 'id') {
-          data.id = result[i + 1] as string;
-        } else if (result[i] === 'token') {
-          data.token = result[i + 1] as string;
-        } else if (result[i] === 'name') {
-          data.name = result[i + 1] as string;
+        const key = result[i] as string;
+        const value = result[i + 1] as unknown;
+        if (key == 'id') {
+          data.id = value as string;
+        } else if (key === 'userId') {
+          data.userId = value as string;
+        } else if (key === 'token') {
+          data.token = value as string;
+        } else if (key === 'name') {
+          data.name = value as string;
+        } else if (key === 'status') {
+          data.status = value as DeviceStatusEnum;
         }
       }
-      if (data.id || data.token || data.name) return data;
+      if (data.id || data.userId || data.token || data.name) return data;
     }
     return this.cacheDeviceByToken(token);
   }
 
-  async getDeviceCacheById(id: string): Promise<DeviceCacheData> {
+  async getDeviceCacheById(id: string): Promise<DeviceData> {
     const redisKey = `dvid:${id}`;
-    const result = await this.redisService.redisClient.pipeline().hgetall(redisKey).expire(redisKey, 300).exec();
+    const result = await this.redisService.redisClient
+      .pipeline()
+      .hgetall(redisKey)
+      .expire(redisKey, this.deviceCacheTimeout)
+      .exec();
     if (
       !result ||
       result.length < 2 ||
@@ -287,34 +317,7 @@ export class DeviceService {
     ) {
       return this.cacheDeviceById(id);
     }
-    return result[0][1] as DeviceCacheData;
-  }
-
-  async getIdFromToken(token: string): Promise<string | null> {
-    const token2IdKey = `dv-id-${token}`;
-    const deviceIdCached = await this.redisService.redisClient.getex(token2IdKey, 'EX', 300);
-    if (deviceIdCached) return deviceIdCached;
-    const deviceIdDb = await this.deviceRepository
-      .createQueryBuilder('d')
-      .select('d.id', 'id')
-      .where('d.token = :token', { token })
-      .getRawOne<{ id: string }>();
-    if (deviceIdDb) {
-      await this.redisService.set(token2IdKey, deviceIdDb.id, 300);
-      return deviceIdDb.id;
-    }
-    return null;
-  }
-
-  async getTokenCached(deviceId: string): Promise<string> {
-    const redisKey = `dv-token-${deviceId}`;
-    const cachedToken = await this.redisService.redisClient.getex(redisKey, 'EX', 300);
-    if (!cachedToken) {
-      const device = await this.validateAndGetDevice(deviceId);
-      await this.redisService.set(redisKey, device.token, 300);
-      return device.token;
-    }
-    return cachedToken;
+    return result[0][1] as DeviceData;
   }
 
   async getStatusMultiDevices(deviceTokens: string[]): Promise<DeviceStatusRp> {
@@ -342,7 +345,8 @@ export class DeviceService {
     this.rqtatusId = (this.rqtatusId % 65535) + 1;
     let token: string | undefined = deviceToken;
     if (!token) {
-      token = await this.getTokenCached(deviceId);
+      const device = await this.getDeviceCacheById(deviceId);
+      token = device.id;
     }
     const result = await new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -377,7 +381,7 @@ export class DeviceService {
     }
   }
 
-  async handleDeviceStatusEvent(deviceId: string, isOnline: boolean) {
-    await this.deviceEventService.pushEventStatusEvent(deviceId, isOnline);
+  async handleDeviceStatusEvent(deviceInfo: DeviceData, isOnline: boolean) {
+    await this.deviceEventService.pushEventStatusEvent(deviceInfo, isOnline);
   }
 }

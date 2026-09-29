@@ -76,8 +76,8 @@ export class MqttService implements OnModuleInit {
         this.deviceService.handleStatusResponse(splitedTopic[4], messageStr);
         return;
       }
-      const deviceId = await this.deviceService.getIdFromToken(splitedTopic[2]);
-      if (!deviceId) {
+      const device = await this.deviceService.getDeviceCacheByToken(splitedTopic[2]);
+      if (!device) {
         return;
       }
       const scope = splitedTopic[3];
@@ -90,13 +90,13 @@ export class MqttService implements OnModuleInit {
       if (scopeEnum === mqttScopeEnum.telemetry) {
         if (!isPlainObject(message)) return;
         await this.telemetryService.saveData({
-          deviceId,
+          deviceId: device.id,
           data: message,
         });
       } else if (scopeEnum === mqttScopeEnum.rpc && splitedTopic.length > 5) {
         let isPersistent = false;
         if (splitedTopic.length > 6 && splitedTopic[6] === 'persistent') isPersistent = true;
-        await this.rpcService.handleResponse(deviceId, splitedTopic[5], message, isPersistent);
+        await this.rpcService.handleResponse(device.id, splitedTopic[5], message, isPersistent);
       }
     } catch (error) {
       this.logger.error(`Error parsing MQTT message from topic ${topic}:`, error);

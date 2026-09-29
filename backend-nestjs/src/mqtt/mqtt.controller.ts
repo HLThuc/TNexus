@@ -46,15 +46,15 @@ export class MqttController implements OnModuleInit {
     if (username !== clientid) {
       throw new UnauthorizedException('username must be identical to clientid');
     }
-    const deviceId = await this.deviceService.getIdFromToken(username);
-    if (!deviceId) {
+    const device = await this.deviceService.getDeviceCacheByToken(username);
+    if (!device) {
       throw new UnauthorizedException('invalid Device Token');
     }
     this.deviceService
-      .handleDeviceStatusEvent(deviceId, true)
+      .handleDeviceStatusEvent(device, true)
       .catch((reason) => this.logger.error(`handle device online event failed: ${reason}`));
     this.rpcService
-      .sendRpcPersistentAfterOnline(deviceId)
+      .sendRpcPersistentAfterOnline(device.id)
       .catch((reason) => this.logger.error(`send rpc persistent request after device wakeup error: ${reason}`));
   }
 
@@ -74,8 +74,8 @@ export class MqttController implements OnModuleInit {
       throw new UnauthorizedException('Forbidden Topic');
     }
     const deviceToken = splitedTopic[2];
-    const deviceId = await this.deviceService.getIdFromToken(deviceToken);
-    if (!deviceId || deviceToken !== clientid) {
+    const device = await this.deviceService.getDeviceCacheByToken(deviceToken);
+    if (!device || deviceToken !== clientid) {
       throw new UnauthorizedException('Forbidden Topic');
     }
     if (
@@ -107,10 +107,10 @@ export class MqttController implements OnModuleInit {
 
   @Post('devices/offline')
   async deviceOfflineNotify(@Body() body: MqttClientOfflineData) {
-    const deviceId = await this.deviceService.getIdFromToken(body.clientId);
-    if (deviceId) {
+    const device = await this.deviceService.getDeviceCacheByToken(body.clientId);
+    if (device) {
       this.deviceService
-        .handleDeviceStatusEvent(deviceId, false)
+        .handleDeviceStatusEvent(device, false)
         .catch((reason) => this.logger.error(`handle device online event failed: ${reason}`));
     }
   }

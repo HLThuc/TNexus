@@ -1,4 +1,5 @@
 import { JwtPayload } from '@/auth/constants/auth.data';
+import { DeviceData } from '@/devices/constants/device.data';
 import { UserService } from '@/users/user.service';
 import { Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -23,22 +24,54 @@ export class DeviceEventService {
   async getEventsOfUsers(queryData: GetDeviceEvent, currentUser: JwtPayload): Promise<DeviceEvent[]> {
     if (queryData.userId) await this.userService.validateUserManager(currentUser, queryData.userId);
     const userId = queryData.userId || currentUser.id;
+    const lastId = queryData.lastId || '0';
+    const limit = queryData.limit || 30;
     const result = await this.deviceEventRepository
       .createQueryBuilder('de')
-      .innerJoin('de.device', 'dv')
-      .leftJoin('dv.user', 'usr')
-      .where('usr.id = :userId OR usr.parent_id = :userId', { userId })
+      .innerJoin('de.userDeviceEvents', 'ude')
+      .where('ude.user_id = :userId', { userId })
+      .andWhere('ude.is_read = FALSE')
+      .andWhere('de.id > :lastId', { lastId })
+      .orderBy('de.id', 'ASC')
+      .limit(limit)
       .getMany();
     return result;
   }
 
-  async pushEventStatusEvent(deviceId: string, isOnline: boolean): Promise<void> {
+  async setEventToRead(userId: string, deviceEventId: string): Promise<boolean> {
+    const result = await this.userDeviceEventRepository.update(
+      {
+        userId,
+        deviceEventId,
+        isRead: false,
+      },
+      {
+        isRead: true,
+      },
+    );
+    if (result.affected === 1) {
+      return true;
+    }
+    return false;
+  }
+
+  async pushEventStatusEvent(deviceInfo: DeviceData, isOnline: boolean): Promise<void> {
     const deviceEvent = await this.deviceEventRepository.save({
-      deviceId,
+      deviceId: deviceInfo.id,
       type: isOnline ? DeviceEventTypeEnum.DEVICE_ONLINE : DeviceEventTypeEnum.DEVICE_OFFLINE,
       status: DeviceEventStatusEnum.ACTIVE,
-      message: isOnline ? `device ${deviceId} is now online` : `device ${deviceId} is offline`,
+      message: isOnline ? `device ${deviceInfo.name} is now online` : `device ${deviceInfo.name} is offline`,
     });
+    const userIds = await this.userService.getManagerIds(deviceInfo.userId);
+    const now = new Date();
+    const userDeviceEvents: Partial<UserDeviceEvent>[] = userIds.map((userId) =>
+      this.userDeviceEventRepository.create({
+        userId,
+        deviceEventId: deviceEvent.id,
+        timestamp: now,
+      }),
+    );
+    await this.userDeviceEventRepository.save(userDeviceEvents);
     this.eventEmitter.emit(DeviceEventEvent.EVENT, new DeviceEventEvent(deviceEvent));
   }
 }

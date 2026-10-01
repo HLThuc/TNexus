@@ -1,5 +1,5 @@
 import { JwtPayload } from '@/auth/constants/auth.data';
-import { DeviceData } from '@/devices/constants/device.data';
+import { DeviceData, DeviceStatusEnum } from '@/devices/constants/device.data';
 import { UserService } from '@/users/user.service';
 import { Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -55,7 +55,8 @@ export class DeviceEventService {
     return false;
   }
 
-  async pushEventStatusEvent(deviceInfo: DeviceData, isOnline: boolean): Promise<void> {
+  async pushEventStatusEvent(deviceInfo: DeviceData): Promise<void> {
+    const isOnline = deviceInfo.status === DeviceStatusEnum.ONLINE;
     const deviceEvent = await this.deviceEventRepository.save({
       deviceId: deviceInfo.id,
       type: isOnline ? DeviceEventTypeEnum.DEVICE_ONLINE : DeviceEventTypeEnum.DEVICE_OFFLINE,

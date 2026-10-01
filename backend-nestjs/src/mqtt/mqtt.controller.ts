@@ -1,3 +1,4 @@
+import { DeviceStatusEnum } from '@/devices/constants/device.data';
 import { DeviceService } from '@/devices/device.service';
 import { RpcService } from '@/rpc/rpc.service';
 import { ApiV1Prefix, MqttPrefixUrl } from '@/shared/configs/api-prefix.config';
@@ -50,9 +51,8 @@ export class MqttController implements OnModuleInit {
     if (!device) {
       throw new UnauthorizedException('invalid Device Token');
     }
-    this.deviceService
-      .handleDeviceStatusEvent(device, true)
-      .catch((reason) => this.logger.error(`handle device online event failed: ${reason}`));
+    device.status = DeviceStatusEnum.ONLINE;
+    this.deviceService.handleDeviceStatusEvent(device);
     this.rpcService
       .sendRpcPersistentAfterOnline(device.id)
       .catch((reason) => this.logger.error(`send rpc persistent request after device wakeup error: ${reason}`));
@@ -109,9 +109,8 @@ export class MqttController implements OnModuleInit {
   async deviceOfflineNotify(@Body() body: MqttClientOfflineData) {
     const device = await this.deviceService.getDeviceCacheByToken(body.clientId);
     if (device) {
-      this.deviceService
-        .handleDeviceStatusEvent(device, false)
-        .catch((reason) => this.logger.error(`handle device online event failed: ${reason}`));
+      device.status = DeviceStatusEnum.OFFLINE;
+      this.deviceService.handleDeviceStatusEvent(device);
     }
   }
 }

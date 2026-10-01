@@ -2,6 +2,7 @@ import { JwtFullData, JwtPayload } from '@/auth/constants/auth.data';
 import { DeviceEventService } from '@/device-events/device-event.service';
 import { RedisService } from '@/redis/redis.service';
 import { PaginationResponse } from '@/shared/dtos/pagination.dto';
+import { CommonJobEvent } from '@/shared/events/common-queue.event';
 import { isPlainObject } from '@/shared/utils/common.util';
 import { UserRoleEnum } from '@/users/constants/user.data';
 import { UserService } from '@/users/user.service';
@@ -17,6 +18,7 @@ import {
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
+import { Queue } from 'bullmq';
 import { randomUUID } from 'crypto';
 import { clearTimeout, setTimeout } from 'timers';
 import { Repository } from 'typeorm';
@@ -381,7 +383,48 @@ export class DeviceService {
     }
   }
 
-  async handleDeviceStatusEvent(deviceInfo: DeviceData, isOnline: boolean) {
-    await this.deviceEventService.pushEventStatusEvent(deviceInfo, isOnline);
+  async handleStatusJob(deviceInfo: DeviceData): Promise<void> {
+    await this.deviceEventService.pushEventStatusEvent(deviceInfo);
+  }
+
+  handleDeviceStatusEvent(deviceInfo: DeviceData): void {
+    const jobId = `device:status:${deviceInfo.id}`;
+    const jobName = 'device:status';
+    if (deviceInfo.status === DeviceStatusEnum.OFFLINE) {
+      this.eventEmitter.emit(
+        CommonJobEvent.EVENT,
+        new CommonJobEvent({
+          name: jobName,
+          data: deviceInfo,
+          opts: { jobId, removeOnComplete: true, delay: 30_000 },
+          callback: async (queue: Queue) => {
+            const existingJob = await queue.getJob(jobId);
+            if (existingJob) {
+              const status = (existingJob?.data as DeviceData).status;
+              if (status === DeviceStatusEnum.OFFLINE) return false; // skip create a new job
+            }
+            return true;
+          },
+        }),
+      );
+    } else {
+      this.eventEmitter.emit(
+        CommonJobEvent.EVENT,
+        new CommonJobEvent({
+          name: jobName,
+          data: deviceInfo,
+          opts: { jobId, removeOnComplete: true },
+          callback: async (queue: Queue) => {
+            const existingJob = await queue.getJob(jobId);
+            if (existingJob) {
+              const status = (existingJob?.data as DeviceData).status;
+              if (status === DeviceStatusEnum.OFFLINE) await queue.remove(jobId);
+              return false;
+            }
+            return true;
+          },
+        }),
+      );
+    }
   }
 }

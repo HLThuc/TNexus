@@ -126,10 +126,10 @@ export class AttributeService {
         .orUpdate(['value_type', 'value'], ['device_id', 'scope', 'key'], {
           overwriteCondition: {
             where: `
-              EXCLUDED.timestamp > attributes.timestamp 
+              EXCLUDED.updated_at > attributes.updated_at 
               AND (
                 attributes.deleted_at IS NULL 
-                OR EXCLUDED.timestamp > attributes.deleted_at
+                OR EXCLUDED.updated_at > attributes.deleted_at
               )`,
           },
         })

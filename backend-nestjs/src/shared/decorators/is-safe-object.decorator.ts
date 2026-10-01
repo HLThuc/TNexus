@@ -1,6 +1,12 @@
 import { registerDecorator, ValidationArguments, ValidationOptions } from 'class-validator';
 
-export function IsSafeObject(maxDepth = 5, maxKeys = 200, maxKB = 7, validationOptions?: ValidationOptions) {
+export function IsSafeObject(
+  maxDepth = 5,
+  maxKeys = 200,
+  maxKB = 7,
+  maxKeyLength = 64,
+  validationOptions?: ValidationOptions,
+) {
   return function (object: object, propertyName: string) {
     registerDecorator({
       name: 'isSafeObject',
@@ -37,6 +43,7 @@ export function IsSafeObject(maxDepth = 5, maxKeys = 200, maxKB = 7, validationO
             for (const key of keys) {
               const val = current[key];
 
+              if (key.length > maxKeyLength) return false;
               if (typeof val === 'object' && val !== null) {
                 if (!check(val as Record<string, unknown>, depth + 1)) {
                   return false;
@@ -49,7 +56,7 @@ export function IsSafeObject(maxDepth = 5, maxKeys = 200, maxKB = 7, validationO
           return check(value as Record<string, unknown>, 1);
         },
         defaultMessage(args: ValidationArguments) {
-          return `Property '${args.property}' violates safety limits (Max: ${maxKB}KB, ${maxKeys} keys, ${maxDepth} levels).`;
+          return `Property '${args.property}' violates safety limits (Max: ${maxKB}KB, ${maxKeys} keys, ${maxDepth} levels, Each key has a maximum length of ${maxKeyLength} characters.).`;
         },
       },
     });

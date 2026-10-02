@@ -7,6 +7,7 @@ import { CompareOperatorEnum } from '@/shared/data/common.enum';
 import { DataActionEvent } from '@/shared/events/telemetry-action.event';
 import { getDataType } from '@/shared/utils/common.util';
 import { compareTelemetryData } from '@/shared/utils/compare.util';
+import { singleFlightLock } from '@/shared/utils/distributed-lock.util';
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
@@ -20,7 +21,7 @@ import { SharedAttributeUpdateEvent } from './events/shared-attribute-update.eve
 @Injectable()
 export class AttributeService {
   private logger = new Logger(AttributeService.name);
-  private readonly maxFieldNumber = 30;
+  private readonly maxFieldNumber = 3;
   private readonly cacheFieldTimeout = 3600;
   constructor(
     private readonly deviceService: DeviceService,
@@ -35,37 +36,46 @@ export class AttributeService {
 
   async checkFieldLimitNumber(payload: SaveAttributeType): Promise<boolean> {
     const { deviceId, scope, data } = payload;
-    const hashKey = `att-limit-${deviceId}-${scope}`;
+    const hashKey = `attlm:${deviceId}:${scope}`;
     const redisClient = this.redisService.redisClient;
     const cachedMetric = await redisClient.hgetall(hashKey);
     const newMetricNames = Object.keys(data);
-    if (Object.keys(cachedMetric).length === 0) {
-      const metricNames = await this.attributeRepository
-        .createQueryBuilder('att')
-        .select('att.key', 'key')
-        .where('att.device_id = :deviceId', { deviceId })
-        .andWhere('att.scope = :scope', { scope })
-        .withDeleted()
-        .getRawMany<{ key: string }>();
-      const metricNameMap: Record<string, boolean> = {};
-      metricNames.forEach((item) => {
-        metricNameMap[item.key] = true;
+    if (!Object.keys(cachedMetric).length) {
+      let canContinue: boolean = false;
+      await singleFlightLock(this.redisService, hashKey, async () => {
+        const metricNames = await this.attributeRepository
+          .createQueryBuilder('att')
+          .select('att.key', 'key')
+          .where('att.device_id = :deviceId', { deviceId })
+          .andWhere('att.scope = :scope', { scope })
+          .withDeleted()
+          .getRawMany<{ key: string }>();
+        if (!metricNames.length) {
+          canContinue = true;
+          return;
+        }
+        const metricNameMap: Record<string, boolean> = {};
+        metricNames.forEach((item) => {
+          metricNameMap[item.key] = true;
+        });
+        const metricNameMapAfter = { ...metricNameMap };
+        for (const key of newMetricNames) {
+          metricNameMapAfter[key] = true;
+        }
+        const redisPipeline = redisClient.pipeline();
+        if (Object.keys(metricNameMapAfter).length <= this.maxFieldNumber) {
+          redisPipeline.hset(hashKey, metricNameMapAfter);
+          redisPipeline.expire(hashKey, this.cacheFieldTimeout);
+          await redisPipeline.exec();
+          canContinue = true;
+        } else {
+          redisPipeline.hset(hashKey, metricNameMap);
+          redisPipeline.expire(hashKey, this.cacheFieldTimeout);
+          await redisPipeline.exec();
+          canContinue = false;
+        }
       });
-      const metricNameMapAfter = { ...metricNameMap };
-      for (const key of newMetricNames) {
-        metricNameMapAfter[key] = true;
-      }
-      const redisPipeline = redisClient.pipeline();
-      if (Object.keys(metricNameMapAfter).length <= this.maxFieldNumber) {
-        redisPipeline.hset(hashKey, metricNameMapAfter);
-        redisPipeline.expire(hashKey, this.cacheFieldTimeout);
-        await redisPipeline.exec();
-        return true;
-      }
-      redisPipeline.hset(hashKey, metricNameMap);
-      redisPipeline.expire(hashKey, this.cacheFieldTimeout);
-      await redisPipeline.exec();
-      return false;
+      return canContinue;
     }
     let hasNewKey: boolean = false;
     newMetricNames.forEach((key) => {
@@ -123,13 +133,15 @@ export class AttributeService {
             };
           }),
         )
-        .orUpdate(['value_type', 'value'], ['device_id', 'scope', 'key'], {
+        .orUpdate(['value_type', 'value', 'updated_at'], ['device_id', 'scope', 'key'], {
           overwriteCondition: {
             where: `
-              EXCLUDED.updated_at > attributes.updated_at 
-              AND (
-                attributes.deleted_at IS NULL 
-                OR EXCLUDED.updated_at > attributes.deleted_at
+              attributes.updated_at IS NULL OR (
+                EXCLUDED.updated_at > attributes.updated_at 
+                AND (
+                  attributes.deleted_at IS NULL 
+                  OR EXCLUDED.updated_at > attributes.deleted_at
+                )
               )`,
           },
         })

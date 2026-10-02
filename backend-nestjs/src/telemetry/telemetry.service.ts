@@ -5,6 +5,7 @@ import { RuleService } from '@/rules/rule.service';
 import { CompareOperatorEnum, OrderByEnum, TelemetryScopeEnum } from '@/shared/data/common.enum';
 import { DataActionEvent } from '@/shared/events/telemetry-action.event';
 import { compareTelemetryData } from '@/shared/utils/compare.util';
+import { singleFlightLock } from '@/shared/utils/distributed-lock.util';
 import { processTelemetryRawData } from '@/shared/utils/process-telemetry-data.util';
 import { BadRequestException, ForbiddenException, HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -44,36 +45,45 @@ export class TelemetryService {
 
   async checkFieldLimitNumber(payload: saveTelemetryType): Promise<boolean> {
     const { deviceId, data } = payload;
-    const hashKey = `tl-limit-${deviceId}`;
+    const hashKey = `tllm:${deviceId}`;
     const redisClient = this.redisService.redisClient;
     const cachedMetric = await redisClient.hgetall(hashKey);
     const newMetricNames = Object.keys(data);
     if (Object.keys(cachedMetric).length === 0) {
-      const metricNames = await this.deviceLatestMetricRepository
-        .createQueryBuilder('tl')
-        .select('tl.metric_name', 'key')
-        .where('tl.device_id = :deviceId', { deviceId })
-        .withDeleted()
-        .getRawMany<{ key: string }>();
-      const metricNameMap: Record<string, boolean> = {};
-      metricNames.forEach((item) => {
-        metricNameMap[item.key] = true;
+      let canContinue: boolean = false;
+      await singleFlightLock(this.redisService, hashKey, async () => {
+        const metricNames = await this.deviceLatestMetricRepository
+          .createQueryBuilder('tl')
+          .select('tl.metric_name', 'key')
+          .where('tl.device_id = :deviceId', { deviceId })
+          .withDeleted()
+          .getRawMany<{ key: string }>();
+        if (!metricNames.length) {
+          canContinue = true;
+          return;
+        }
+        const metricNameMap: Record<string, boolean> = {};
+        metricNames.forEach((item) => {
+          metricNameMap[item.key] = true;
+        });
+        const metricNameMapAfter = { ...metricNameMap };
+        for (const key of newMetricNames) {
+          metricNameMapAfter[key] = true;
+        }
+        const redisPipeline = redisClient.pipeline();
+        if (Object.keys(metricNameMapAfter).length <= this.maxFieldNumber) {
+          redisPipeline.hset(hashKey, metricNameMapAfter);
+          redisPipeline.expire(hashKey, this.cacheFieldTimeout);
+          await redisPipeline.exec();
+          canContinue = true;
+        } else {
+          redisPipeline.hset(hashKey, metricNameMap);
+          redisPipeline.expire(hashKey, this.cacheFieldTimeout);
+          await redisPipeline.exec();
+          canContinue = false;
+        }
       });
-      const metricNameMapAfter = { ...metricNameMap };
-      for (const key of newMetricNames) {
-        metricNameMapAfter[key] = true;
-      }
-      const redisPipeline = redisClient.pipeline();
-      if (Object.keys(metricNameMapAfter).length <= this.maxFieldNumber) {
-        redisPipeline.hset(hashKey, metricNameMapAfter);
-        redisPipeline.expire(hashKey, this.cacheFieldTimeout);
-        await redisPipeline.exec();
-        return true;
-      }
-      redisPipeline.hset(hashKey, metricNameMap);
-      redisPipeline.expire(hashKey, this.cacheFieldTimeout);
-      await redisPipeline.exec();
-      return false;
+      return canContinue;
     }
     let hasNewKey: boolean = false;
     newMetricNames.forEach((key) => {

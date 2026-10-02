@@ -21,3 +21,4 @@
 - implement refresh token for RESTful API and ws
 - limit devices number of a normal user role
 - soft delelte for users, devices, attributes. prevent race update
+- delete all cached data when flush/save telemetry failed

@@ -1,17 +1,29 @@
 import { getRedisConfig } from '@/shared/configs/redis.config';
 import { Injectable, InternalServerErrorException, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { randomUUID } from 'crypto';
 import Redis from 'ioredis';
+import { RedisPubSubOnMsgCb } from './constants/redis.data';
 
 @Injectable()
 export class RedisService implements OnModuleInit, OnModuleDestroy {
   private logger = new Logger(RedisService.name);
   private client!: Redis;
+  private pubSubClient!: Redis;
+  private mapPubSubOnMsg: Map<string, Map<string, RedisPubSubOnMsgCb>> = new Map<
+    string,
+    Map<string, RedisPubSubOnMsgCb>
+  >();
 
   constructor(private readonly configService: ConfigService) {}
 
   async onModuleInit() {
     this.client = new Redis(getRedisConfig());
+    this.pubSubClient = new Redis(getRedisConfig());
+    this.pubSubClient.on('message', (c, m) => {
+      this.onMessage(c, m).catch((reason) => this.logger.error(`redis on message error: ${reason}`));
+    });
+    this.pubSubClient.on('error', (err) => this.logger.error(`redis pubsub error: ${err}`));
     if (this.configService.get<string>('ENVIRONMENT') !== 'development') return;
     try {
       // FLUSHDB: delete all key of current database
@@ -25,6 +37,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
 
   async onModuleDestroy(): Promise<void> {
     await this.client.quit();
+    await this.pubSubClient.quit();
   }
 
   transfromData(data: unknown): string | number {
@@ -35,6 +48,41 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
 
   get redisClient(): Redis {
     return this.client;
+  }
+
+  private async onMessage(chanel: string, message: string): Promise<void> {
+    const clients = this.mapPubSubOnMsg.get(chanel);
+    if (!clients) {
+      await this.pubSubClient.unsubscribe(chanel);
+      return;
+    }
+    for (const client of clients.values()) {
+      await client(chanel, message);
+    }
+  }
+
+  async subsrribe(chanel: string, onMsgCb: RedisPubSubOnMsgCb): Promise<string> {
+    const clientId = randomUUID();
+    if (!this.mapPubSubOnMsg.get(chanel)) {
+      this.mapPubSubOnMsg.set(chanel, new Map<string, RedisPubSubOnMsgCb>());
+      await this.pubSubClient.subscribe(chanel);
+    }
+    this.mapPubSubOnMsg.get(chanel)?.set(clientId, onMsgCb);
+    return clientId;
+  }
+
+  async unsubscribe(chanel: string, clientId: string): Promise<void> {
+    const clients = this.mapPubSubOnMsg.get(chanel);
+    if (!clients || !clients.get(clientId)) return;
+    clients.delete(clientId);
+    if (clients.size === 0) {
+      this.mapPubSubOnMsg.delete(chanel);
+      await this.pubSubClient.unsubscribe(chanel);
+    }
+  }
+
+  async publish(chanel: string, message: string): Promise<void> {
+    await this.pubSubClient.publish(chanel, message);
   }
 
   async set(key: string, value: unknown, seconds?: number): Promise<void> {

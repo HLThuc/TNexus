@@ -14,7 +14,6 @@
 ## TODO
 
 - verify email domain
-- force change super admin password after init server
 - rate limit API request per second
 - rate limit API request by using token
 - implement refresh token for RESTful API and ws

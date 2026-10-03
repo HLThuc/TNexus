@@ -2,6 +2,7 @@
 import { EmailForgotPassword, EmailOtp, EmailTemplateTypeEnum } from '@/email/constants/email.data';
 import { EmailQueueService } from '@/queue/email-queues/email-queue.service';
 import { RedisService } from '@/redis/redis.service';
+import { UserStatusEnum } from '@/users/constants/user.data';
 import { User } from '@/users/entities/user.entity';
 import { UserService } from '@/users/user.service';
 import { BadRequestException, HttpException, HttpStatus, Injectable } from '@nestjs/common';
@@ -49,6 +50,11 @@ export class AuthService {
       throw new HttpException('wrong email or password', HttpStatus.UNAUTHORIZED);
     }
     if (bcrypt.compareSync(password, user.passwordHash)) {
+      if (user.status === UserStatusEnum.FORCE_CHANGE) {
+        throw new BadRequestException(
+          'You should change your password after the account is initialized for the first time.',
+        );
+      }
       const payload: JwtPayload = {
         email: user.email,
         id: user.id,

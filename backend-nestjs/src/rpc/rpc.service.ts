@@ -1,7 +1,6 @@
 import { JwtPayload } from '@/auth/constants/auth.data';
 import { DeviceStatusEnum } from '@/devices/constants/device.data';
 import { DeviceService } from '@/devices/device.service';
-import { RedisService } from '@/redis/redis.service';
 import { MqttPrefixUrl } from '@/shared/configs/api-prefix.config';
 import { PaginationResponse } from '@/shared/dtos/pagination.dto';
 import { isNullableJsonb, isPlainObject } from '@/shared/utils/common.util';
@@ -14,10 +13,9 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { InjectRepository } from '@nestjs/typeorm';
-import { MoreThan, Repository } from 'typeorm';
+import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
+import { DataSource, MoreThan, Repository } from 'typeorm';
 import {
-  NewestRpcPersistent,
   RpcPendingRequest,
   RpcPersistentStatusEnum,
   RpcPersistentUpdateReturn,
@@ -37,56 +35,14 @@ export class RpcService implements OnModuleInit {
     private readonly configService: ConfigService,
     private readonly eventEmitter: EventEmitter2,
     private readonly deviceService: DeviceService,
-    private readonly redisService: RedisService,
     @InjectRepository(RpcPersistent)
     private readonly rpcPersistentRepository: Repository<RpcPersistent>,
+    @InjectDataSource()
+    private readonly dataSource: DataSource,
   ) {}
 
   onModuleInit() {
     this.maxQueued = +this.configService.get<number>('RPC_PERSISTENT_MAX_QUEUED', 5);
-  }
-
-  private async canPersistentQueue(deviceId: string): Promise<boolean> {
-    const now = new Date();
-    const redisKey = `rpc-persist-limit:${deviceId}`;
-    const cached = await this.redisService.get(redisKey);
-    let isExpiredCached = false;
-    if (cached) {
-      const parsedCache = JSON.parse(cached) as NewestRpcPersistent;
-      isExpiredCached = parsedCache.exp <= now.getTime();
-      if (!isExpiredCached) {
-        // cached data is usually save before to save a new persistent
-        if (parsedCache.count + 1 < this.maxQueued) {
-          await this.redisService.del(redisKey);
-          return true;
-        } else {
-          return false;
-        }
-      }
-    }
-    if (!cached || isExpiredCached) {
-      const [newestExp, count] = await Promise.all([
-        this.rpcPersistentRepository
-          .createQueryBuilder('rp')
-          .select('rp.expires_at', 'expiresAt')
-          .where('rp.device_id = :deviceId', { deviceId })
-          .andWhere('rp.expires_at > NOW()')
-          .andWhere('rp.status = :status', { status: RpcPersistentStatusEnum.QUEUED })
-          .orderBy('rp.created_at', 'ASC')
-          .getRawOne<{ expiresAt: Date }>(),
-        this.rpcPersistentRepository
-          .createQueryBuilder()
-          .where('device_id = :deviceId', { deviceId })
-          .andWhere('expires_at > NOW()')
-          .andWhere('status = :status', { status: RpcPersistentStatusEnum.QUEUED })
-          .getCount(),
-      ]);
-      if (!newestExp) return true; //empty
-      const newdata: NewestRpcPersistent = { exp: new Date(newestExp.expiresAt).getTime(), count: count };
-      await this.redisService.set(redisKey, newdata, 300);
-      if (count >= this.maxQueued) return false; // max count
-    }
-    return true;
   }
 
   async sendRpcRequest(deviceId: string, rpcRequest: RpcRequest, currentUser: JwtPayload): Promise<undefined | string> {
@@ -110,12 +66,21 @@ export class RpcService implements OnModuleInit {
       const deviceStatus = await this.deviceService.getStatus(deviceId);
       // if device offline, queue this rpc request
       if (deviceStatus === DeviceStatusEnum.OFFLINE) {
-        const canSave = await this.canPersistentQueue(deviceId);
-        if (!canSave) {
-          throw new BadRequestException('The device command queue is full; please wait for the device to respond.');
-        }
         rpcPersistent.status = RpcPersistentStatusEnum.QUEUED;
-        const res = await this.rpcPersistentRepository.save(rpcPersistent);
+        const res = await this.dataSource.transaction(async (manager) => {
+          const count = await manager.count(RpcPersistent, {
+            where: {
+              deviceId,
+              expiresAt: MoreThan(new Date()),
+              status: RpcPersistentStatusEnum.QUEUED,
+            },
+            lock: { mode: 'pessimistic_write' },
+          });
+          if (count >= this.maxQueued) {
+            throw new BadRequestException('The device command queue is full; please wait for the device to respond.');
+          }
+          return await manager.save(RpcPersistent, rpcPersistent);
+        });
         return res.id;
       }
       const res = await this.rpcPersistentRepository.save(rpcPersistent);

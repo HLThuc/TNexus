@@ -14,22 +14,26 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  OnModuleInit,
   RequestTimeoutException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { InjectRepository } from '@nestjs/typeorm';
+import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { Queue } from 'bullmq';
 import { randomUUID } from 'crypto';
 import { clearTimeout, setTimeout } from 'timers';
 import { Repository } from 'typeorm';
+import { DataSource } from 'typeorm/browser';
 import { DeviceData, DeviceStatusEnum, DeviceStatusRp, DeviceStatusRq } from './constants/device.data';
 import { CreateDeviceDto, UpdateDeviceDto } from './dto/device.dto';
 import { Device } from './entities/device.entity';
 import { DeviceStatusEvent } from './events/device-status.event';
 
 @Injectable()
-export class DeviceService {
+export class DeviceService implements OnModuleInit {
   private logger = new Logger(DeviceService.name);
+  private userMaxDevice = 2;
   private deviceStatusMap = new Map<number, DeviceStatusRq>();
   private rqtatusId: number = 0;
   private readonly deviceCacheTimeout = 300; //second
@@ -61,7 +65,14 @@ export class DeviceService {
     private readonly redisService: RedisService,
     private readonly eventEmitter: EventEmitter2,
     private readonly deviceEventService: DeviceEventService,
+    private readonly configService: ConfigService,
+    @InjectDataSource()
+    private readonly dataSource: DataSource,
   ) {}
+
+  onModuleInit() {
+    this.userMaxDevice = +this.configService.get<number>('NORMAL_USER_MAX_DEVICE', 2);
+  }
 
   async createDevice(payload: CreateDeviceDto, currentUser: JwtPayload): Promise<Device> {
     // if userId in query param and this userId different to current user id
@@ -74,7 +85,18 @@ export class DeviceService {
       userId: userId,
       token: randomUUID(),
     });
-    const res = await this.deviceRepository.save(newDevice);
+    const res = await this.dataSource.transaction(async (manager) => {
+      if (userId === currentUser.id && currentUser.role === UserRoleEnum.USER) {
+        const deviceCount = await manager.count(Device, {
+          where: { userId: userId },
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (deviceCount >= this.userMaxDevice) {
+          throw new BadRequestException('You have reached the maximum allowed devices for your account.');
+        }
+      }
+      return await manager.save(Device, newDevice);
+    });
     if (!res) {
       throw new HttpException('create new device failed', HttpStatus.BAD_REQUEST);
     }

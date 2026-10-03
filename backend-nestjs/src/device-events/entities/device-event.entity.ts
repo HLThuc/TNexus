@@ -1,6 +1,15 @@
 import { Device } from '@/devices/entities/device.entity';
 import type { Jsonb } from '@/shared/data/common.data';
-import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, OneToMany, PrimaryGeneratedColumn } from 'typeorm';
+import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  Index,
+  JoinColumn,
+  ManyToOne,
+  OneToMany,
+  PrimaryGeneratedColumn,
+} from 'typeorm';
 import { DeviceEventStatusEnum, DeviceEventTypeEnum } from '../constants/device-event.data';
 import { UserDeviceEvent } from './user-device-event.entity';
 
@@ -25,6 +34,7 @@ export class DeviceEvent {
   detail!: Jsonb | null;
 
   @CreateDateColumn({ type: 'timestamptz' })
+  @Index()
   timestamp!: Date;
 
   @ManyToOne(() => Device, (device) => device.deviceEvents, { onDelete: 'CASCADE' })

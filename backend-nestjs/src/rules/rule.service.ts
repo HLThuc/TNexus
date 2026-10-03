@@ -15,6 +15,7 @@ import {
   NotFoundException,
   OnApplicationBootstrap,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -31,6 +32,7 @@ import { RuleUpdatedEvent } from './events/rule-updated.event';
 @Injectable()
 export class RuleService implements OnApplicationBootstrap {
   private logger = new Logger(RuleService.name);
+  private maxRulePerUser: number = 10;
   constructor(
     @InjectRepository(Rule)
     private readonly ruleRepository: Repository<Rule>,
@@ -42,10 +44,12 @@ export class RuleService implements OnApplicationBootstrap {
     private readonly userService: UserService,
     private readonly redisService: RedisService,
     private readonly eventEmitter: EventEmitter2,
+    private readonly configService: ConfigService,
   ) {}
 
   async onApplicationBootstrap() {
     this.logger.log('Server started! Reloading active rules sequentially...');
+    this.maxRulePerUser = +this.configService.get<number>('MAX_RULE_PER_USER', 10);
     await this.flushAllAndRecreate();
   }
 
@@ -87,30 +91,39 @@ export class RuleService implements OnApplicationBootstrap {
 
   async createNewRule(payload: CreateRuleDto, currentUser: JwtPayload): Promise<Rule> {
     await this.userService.validateUserManager(currentUser, payload.userId);
-    return await this.dataSource.transaction(async (manager) => {
-      if (payload.condition.type === RuleConditionTypeEnum.THRESHOLD) {
-        const ruleCondition = payload.condition;
-        await this.deviceService.validateDeviceOwnership(ruleCondition.deviceId, currentUser);
+    if (payload.condition.type === RuleConditionTypeEnum.THRESHOLD) {
+      const ruleCondition = payload.condition;
+      await this.deviceService.validateDeviceOwnership(ruleCondition.deviceId, currentUser);
+    }
+    payload.ruleActions.sort((a, b) => a.executionOrder - b.executionOrder);
+    for (const [index, action] of payload.ruleActions.entries()) {
+      if (action.executionOrder !== index) {
+        throw new BadRequestException('executionOrder must start at 0 and increment.');
       }
-      payload.ruleActions.sort((a, b) => a.executionOrder - b.executionOrder);
-      for (const [index, action] of payload.ruleActions.entries()) {
-        if (action.executionOrder !== index) {
-          throw new BadRequestException('executionOrder must start at 0 and increment.');
-        }
+    }
+    for (const action of payload.ruleActions) {
+      if (action.actionType === RuleActionTypeEnum.SET_DATA) {
+        const actionConfig = action.actionConfig;
+        await this.deviceService.validateDeviceOwnership(actionConfig.deviceId, currentUser);
       }
-      for (const action of payload.ruleActions) {
-        if (action.actionType === RuleActionTypeEnum.SET_DATA) {
-          const actionConfig = action.actionConfig;
-          await this.deviceService.validateDeviceOwnership(actionConfig.deviceId, currentUser);
-        }
-      }
-      const newRule = manager.create(Rule, {
-        userId: payload.userId,
-        name: payload.name,
-        condition: payload.condition,
-        minInterval: payload.minInterval,
-        isActive: payload.isActive,
+    }
+    const newRule = this.ruleRepository.create({
+      userId: payload.userId,
+      name: payload.name,
+      condition: payload.condition,
+      minInterval: payload.minInterval,
+      isActive: payload.isActive,
+    });
+    return this.dataSource.transaction(async (manager) => {
+      const currentCount = await manager.count(Rule, {
+        where: {
+          userId: payload.userId,
+        },
+        lock: { mode: 'pessimistic_write' },
       });
+      if (currentCount >= this.maxRulePerUser) {
+        throw new BadRequestException(`Device has reached the maximum limit of ${this.maxRulePerUser} rules`);
+      }
       const ruleActionRecords = payload.ruleActions.map((ruleAction, index) => {
         return manager.create(RuleAction, {
           actionType: ruleAction.actionType,

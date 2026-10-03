@@ -23,6 +23,7 @@ export class CreateDeviceEventTable1790607027727 implements MigrationInterface {
                 ON DELETE CASCADE ON UPDATE NO ACTION
         )
     `);
+    await queryRunner.query(`CREATE INDEX "IDX_device_events_timestamp" ON "device_events" ("timestamp")`);
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {

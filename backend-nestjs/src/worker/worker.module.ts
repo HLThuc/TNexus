@@ -1,5 +1,6 @@
 import { Attribute } from '@/attributes/entities/attribute.entity';
 import { AppDataSource } from '@/database/data-source';
+import { DeviceEvent } from '@/device-events/entities/device-event.entity';
 import { Device } from '@/devices/entities/device.entity';
 import { RedisModule } from '@/redis/redis.module';
 import { Rule } from '@/rules/entities/rule.entity';
@@ -16,7 +17,7 @@ import { FlushTelemetryCron } from './tasks/flush-telemetry.cron';
   imports: [
     RedisModule,
     TypeOrmModule.forRoot({ ...AppDataSource.options, autoLoadEntities: true }),
-    TypeOrmModule.forFeature([Telemetry, DeviceLatestMetric, User, Device, Attribute, Rule]),
+    TypeOrmModule.forFeature([Telemetry, DeviceLatestMetric, User, Device, Attribute, Rule, DeviceEvent]),
     ConfigModule.forRoot({
       isGlobal: true,
     }),

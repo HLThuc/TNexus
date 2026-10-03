@@ -1,4 +1,5 @@
 import { Attribute } from '@/attributes/entities/attribute.entity';
+import { DeviceEvent } from '@/device-events/entities/device-event.entity';
 import { Device } from '@/devices/entities/device.entity';
 import { DeviceLatestMetric } from '@/telemetry/entities/device-latest-metric.entity';
 import { User } from '@/users/entities/user.entity';
@@ -19,7 +20,38 @@ export class CleanDatabaseCron {
     private readonly deviceRepository: Repository<Device>,
     @InjectRepository(Attribute)
     private readonly attributeRepository: Repository<Attribute>,
+    @InjectRepository(DeviceEvent)
+    private readonly deviceEventRepository: Repository<DeviceEvent>,
   ) {}
+
+  async cleanDeviceEvents() {
+    const PURGE_THRESHOLD_DAYS = 14;
+    const thresholdDate = new Date();
+    thresholdDate.setDate(thresholdDate.getDate() - PURGE_THRESHOLD_DAYS);
+
+    let totalDeleted = 0;
+    let affected = 0;
+
+    do {
+      const result = await this.deviceEventRepository
+        .createQueryBuilder()
+        .delete()
+        .from(DeviceEvent)
+        .where('id IN (SELECT id FROM device_events WHERE timestamp < :thresholdDate LIMIT 2000)', { thresholdDate })
+        .execute();
+
+      affected = result.affected || 0;
+      totalDeleted += affected;
+
+      if (affected > 0) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+    } while (affected > 0);
+
+    if (totalDeleted > 0) {
+      this.logger.log(`Purged total ${totalDeleted} events from device_events in batches.`);
+    }
+  }
 
   async cleanDeviceLatestMetric() {
     const PURGE_THRESHOLD_DAYS = 30; // Soft-deleted 30 days ago.

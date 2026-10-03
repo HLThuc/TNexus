@@ -8,7 +8,7 @@ import { DataActionEvent } from '@/shared/events/telemetry-action.event';
 import { getDataType } from '@/shared/utils/common.util';
 import { compareTelemetryData } from '@/shared/utils/compare.util';
 import { singleFlightLock } from '@/shared/utils/distributed-lock.util';
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { BadGatewayException, BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
@@ -23,6 +23,38 @@ export class AttributeService {
   private logger = new Logger(AttributeService.name);
   private readonly maxFieldNumber = 3;
   private readonly cacheFieldTimeout = 3600;
+  private readonly luaCheckLimit = `
+    local hkey = KEYS[1]
+    local limit = ${this.maxFieldNumber}
+    local currentFields = redis.call('HKEYS', hkey)
+    local currentCount = #currentFields
+    if currentCount == 0 then return 2 end
+    if currentCount > limit then return 0 end
+    
+    local existingMap = {}
+    for i = 1, currentCount do
+        existingMap[currentFields[i]] = true
+    end
+
+    local newKeysCount = 0
+    local keysToAdd = {hkey}
+    for i = 1, #ARGV do
+        local field = ARGV[i]
+        if not existingMap[field] then
+            existingMap[field] = true
+            newKeysCount = newKeysCount + 1
+            table.insert(keysToAdd, field)
+            table.insert(keysToAdd, true)
+        end
+    end
+
+    if currentCount + newKeysCount > limit then return 0 end
+
+    if #keysToAdd > 1 then
+        redis.call('HSET', unpack(keysToAdd))
+    end
+    return 1
+  `;
   constructor(
     private readonly deviceService: DeviceService,
     @InjectDataSource()
@@ -34,13 +66,17 @@ export class AttributeService {
     private readonly redisService: RedisService,
   ) {}
 
+  private genLimitHkey(deviceId: string, scope: AttributeScopeEnum): string {
+    return `attlm:${deviceId}:${scope}`;
+  }
+
   async checkFieldLimitNumber(payload: SaveAttributeType): Promise<boolean> {
     const { deviceId, scope, data } = payload;
-    const hashKey = `attlm:${deviceId}:${scope}`;
+    const hashKey = this.genLimitHkey(deviceId, scope);
     const redisClient = this.redisService.redisClient;
-    const cachedMetric = await redisClient.hgetall(hashKey);
     const newMetricNames = Object.keys(data);
-    if (!Object.keys(cachedMetric).length) {
+    const cachedStatus = await this.redisService.redisClient.eval(this.luaCheckLimit, 1, hashKey, ...newMetricNames);
+    if (cachedStatus === 2) {
       let canContinue: boolean = false;
       await singleFlightLock(this.redisService, hashKey, async () => {
         const metricNames = await this.attributeRepository
@@ -77,17 +113,7 @@ export class AttributeService {
       });
       return canContinue;
     }
-    let hasNewKey: boolean = false;
-    newMetricNames.forEach((key) => {
-      if (!(key in cachedMetric)) {
-        cachedMetric[key] = '';
-        hasNewKey = true;
-      }
-    });
-    if (hasNewKey) {
-      await this.redisService.del(hashKey);
-    }
-    return Object.keys(cachedMetric).length <= this.maxFieldNumber;
+    return cachedStatus === 1;
   }
 
   async deleteCacheMetrics(deviceId: string, scope: AttributeScopeEnum): Promise<void> {
@@ -115,38 +141,43 @@ export class AttributeService {
     const dataPairs = Object.entries(data);
     const now = new Date();
     if (!dataPairs.length) return;
-    await this.dataSource.transaction(async (manager) => {
-      await manager
-        .createQueryBuilder()
-        .insert()
-        .into(Attribute)
-        .values(
-          dataPairs.map(([key, value]) => {
-            const valueType = getDataType(value);
-            return {
-              deviceId,
-              scope,
-              key,
-              valueType,
-              value,
-              updatedAt: now,
-            };
-          }),
-        )
-        .orUpdate(['value_type', 'value', 'updated_at'], ['device_id', 'scope', 'key'], {
-          overwriteCondition: {
-            where: `
-              attributes.updated_at IS NULL OR (
-                EXCLUDED.updated_at > attributes.updated_at 
-                AND (
-                  attributes.deleted_at IS NULL 
-                  OR EXCLUDED.updated_at > attributes.deleted_at
-                )
-              )`,
-          },
-        })
-        .execute();
-    });
+    try {
+      await this.dataSource.transaction(async (manager) => {
+        await manager
+          .createQueryBuilder()
+          .insert()
+          .into(Attribute)
+          .values(
+            dataPairs.map(([key, value]) => {
+              const valueType = getDataType(value);
+              return {
+                deviceId,
+                scope,
+                key,
+                valueType,
+                value,
+                updatedAt: now,
+              };
+            }),
+          )
+          .orUpdate(['value_type', 'value', 'updated_at'], ['device_id', 'scope', 'key'], {
+            overwriteCondition: {
+              where: `
+                attributes.updated_at IS NULL OR (
+                  EXCLUDED.updated_at > attributes.updated_at 
+                  AND (
+                    attributes.deleted_at IS NULL 
+                    OR EXCLUDED.updated_at > attributes.deleted_at
+                  )
+                )`,
+            },
+          })
+          .execute();
+      });
+    } catch (err) {
+      await this.redisService.del(this.genLimitHkey(deviceId, scope));
+      throw new BadGatewayException(`save attribute to DB failed: ${err}`);
+    }
     this.eventEmitter.emit(
       DataActionEvent.EVENT,
       new DataActionEvent({

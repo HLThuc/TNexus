@@ -67,8 +67,9 @@ export class FlushTelemetryCron implements OnModuleInit, OnModuleDestroy {
   private async saveProcessedBatchData(
     records: Partial<Telemetry>[],
     latestRecordsOnly: Partial<Telemetry>[],
-  ): Promise<void> {
-    if (!records.length) return;
+  ): Promise<boolean> {
+    if (!records.length) return true;
+    let success = true;
 
     for (let i = 0; i < this.flushRetryTime; ++i) {
       try {
@@ -97,12 +98,14 @@ export class FlushTelemetryCron implements OnModuleInit, OnModuleDestroy {
             )
             .execute();
         });
-        return;
+        return true;
       } catch (err) {
         const retryMsg = i && i < this.flushRetryTime + 1 ? `(retry after ${i} second) ` : '';
         this.logger.error(retryMsg + `error when flushing telemetry data to DB: ${err}`);
+        if (i === this.flushRetryTime - 1) success = false;
       }
     }
+    return success;
   }
 
   private getFromPipelineRes(
@@ -180,6 +183,7 @@ export class FlushTelemetryCron implements OnModuleInit, OnModuleDestroy {
     });
     const filteredLatest: Record<string, Partial<Telemetry>> = {};
     const filtered: Partial<Telemetry>[] = [];
+    const deviceIds: Record<string, boolean> = {};
     for (const rc of records) {
       // make sure there data is not undefined
       if (!rc.deviceId || !rc.metricName || !rc.timestamp) {
@@ -195,6 +199,7 @@ export class FlushTelemetryCron implements OnModuleInit, OnModuleDestroy {
         }
       }
       filtered.push(rc);
+      deviceIds[rc.deviceId] = true;
       const key = `${rc.deviceId}_${rc.metricName}`;
       // get newest data only and save to filteredLatestRecords
       if (
@@ -205,7 +210,11 @@ export class FlushTelemetryCron implements OnModuleInit, OnModuleDestroy {
       }
     }
     if (filtered.length > 0) {
-      await this.saveProcessedBatchData(filtered, Object.values(filteredLatest));
+      const flushSuccess = await this.saveProcessedBatchData(filtered, Object.values(filteredLatest));
+      if (!flushSuccess) {
+        // delete cache field limit
+        Object.keys(deviceIds).forEach((deviceId) => redisPipeline.del(`tllm:${deviceId}`));
+      }
       tlKeys.forEach((tlKey) => redisPipeline.del(tlKey));
       redisPipeline.decrby(this.TELEMETRY_COUNTER_KEY, tlKeys.length);
       await redisPipeline.exec();

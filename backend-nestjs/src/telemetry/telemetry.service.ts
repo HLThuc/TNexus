@@ -28,6 +28,38 @@ export class TelemetryService {
   private logger = new Logger(TelemetryService.name);
   private readonly maxFieldNumber = 50;
   private readonly cacheFieldTimeout = 3600;
+  private readonly luaCheckLimit = `
+    local hkey = KEYS[1]
+    local limit = ${this.maxFieldNumber}
+    local currentFields = redis.call('HKEYS', hkey)
+    local currentCount = #currentFields
+    if currentCount == 0 then return 2 end
+    if currentCount > limit then return 0 end
+    
+    local existingMap = {}
+    for i = 1, currentCount do
+        existingMap[currentFields[i]] = true
+    end
+
+    local newKeysCount = 0
+    local keysToAdd = {hkey}
+    for i = 1, #ARGV do
+        local field = ARGV[i]
+        if not existingMap[field] then
+            existingMap[field] = true
+            newKeysCount = newKeysCount + 1
+            table.insert(keysToAdd, field)
+            table.insert(keysToAdd, true)
+        end
+    end
+
+    if currentCount + newKeysCount > limit then return 0 end
+
+    if #keysToAdd > 1 then
+        redis.call('HSET', unpack(keysToAdd))
+    end
+    return 1
+  `;
   constructor(
     private readonly deviceService: DeviceService,
     private readonly ruleService: RuleService,
@@ -47,9 +79,9 @@ export class TelemetryService {
     const { deviceId, data } = payload;
     const hashKey = `tllm:${deviceId}`;
     const redisClient = this.redisService.redisClient;
-    const cachedMetric = await redisClient.hgetall(hashKey);
     const newMetricNames = Object.keys(data);
-    if (Object.keys(cachedMetric).length === 0) {
+    const cachedStatus = await this.redisService.redisClient.eval(this.luaCheckLimit, 1, hashKey, ...newMetricNames);
+    if (cachedStatus === 2) {
       let canContinue: boolean = false;
       await singleFlightLock(this.redisService, hashKey, async () => {
         const metricNames = await this.deviceLatestMetricRepository
@@ -85,17 +117,7 @@ export class TelemetryService {
       });
       return canContinue;
     }
-    let hasNewKey: boolean = false;
-    newMetricNames.forEach((key) => {
-      if (!(key in cachedMetric)) {
-        cachedMetric[key] = '';
-        hasNewKey = true;
-      }
-    });
-    if (hasNewKey) {
-      await this.redisService.del(hashKey);
-    }
-    return Object.keys(cachedMetric).length <= this.maxFieldNumber;
+    return cachedStatus === 1;
   }
 
   async deleteCacheMetrics(deviceId: string): Promise<void> {

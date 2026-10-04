@@ -1,5 +1,12 @@
 import { getRedisConfig } from '@/shared/configs/redis.config';
-import { Injectable, InternalServerErrorException, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import {
+  BadGatewayException,
+  Injectable,
+  InternalServerErrorException,
+  Logger,
+  OnModuleDestroy,
+  OnModuleInit,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'crypto';
 import Redis from 'ioredis';
@@ -50,39 +57,52 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     return this.client;
   }
 
-  private async onMessage(chanel: string, message: string): Promise<void> {
-    const clients = this.mapPubSubOnMsg.get(chanel);
+  private async onMessage(channel: string, message: string): Promise<void> {
+    const clients = this.mapPubSubOnMsg.get(channel);
     if (!clients) {
-      await this.pubSubClient.unsubscribe(chanel);
+      await this.pubSubClient.unsubscribe(channel);
       return;
     }
     for (const client of clients.values()) {
-      await client(chanel, message);
+      try {
+        await client(channel, message);
+      } catch (err) {
+        this.logger.error(`error in callback function (on redis message): ${err}`);
+      }
     }
   }
 
-  async subsrribe(chanel: string, onMsgCb: RedisPubSubOnMsgCb): Promise<string> {
+  async subscribe(channel: string, onMsgCb: RedisPubSubOnMsgCb): Promise<string> {
     const clientId = randomUUID();
-    if (!this.mapPubSubOnMsg.get(chanel)) {
-      this.mapPubSubOnMsg.set(chanel, new Map<string, RedisPubSubOnMsgCb>());
-      await this.pubSubClient.subscribe(chanel);
+    if (!this.mapPubSubOnMsg.get(channel)) {
+      this.mapPubSubOnMsg.set(channel, new Map<string, RedisPubSubOnMsgCb>());
+      try {
+        await this.pubSubClient.subscribe(channel);
+      } catch (err) {
+        this.mapPubSubOnMsg.delete(channel);
+        throw new BadGatewayException(`subscribe to ${channel} failed with reason: ${err}`);
+      }
     }
-    this.mapPubSubOnMsg.get(chanel)?.set(clientId, onMsgCb);
+    this.mapPubSubOnMsg.get(channel)?.set(clientId, onMsgCb);
     return clientId;
   }
 
-  async unsubscribe(chanel: string, clientId: string): Promise<void> {
-    const clients = this.mapPubSubOnMsg.get(chanel);
+  async unsubscribe(channel: string, clientId: string): Promise<void> {
+    const clients = this.mapPubSubOnMsg.get(channel);
     if (!clients || !clients.get(clientId)) return;
     clients.delete(clientId);
     if (clients.size === 0) {
-      this.mapPubSubOnMsg.delete(chanel);
-      await this.pubSubClient.unsubscribe(chanel);
+      this.mapPubSubOnMsg.delete(channel);
+      try {
+        await this.pubSubClient.unsubscribe(channel);
+      } catch (err) {
+        this.logger.error(`unsubscribe ${channel} failed: ${err}`);
+      }
     }
   }
 
-  async publish(chanel: string, message: string): Promise<void> {
-    await this.pubSubClient.publish(chanel, message);
+  async publish(channel: string, message: string): Promise<void> {
+    await this.pubSubClient.publish(channel, message);
   }
 
   async set(key: string, value: unknown, seconds?: number): Promise<void> {

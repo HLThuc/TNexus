@@ -21,7 +21,7 @@ import { SharedAttributeUpdateEvent } from './events/shared-attribute-update.eve
 @Injectable()
 export class AttributeService {
   private logger = new Logger(AttributeService.name);
-  private readonly maxFieldNumber = 30;
+  private readonly maxFieldNumber = 3;
   private readonly cacheFieldTimeout = 3600;
   private readonly luaCheckLimit = `
     local hkey = KEYS[1]
@@ -70,15 +70,17 @@ export class AttributeService {
     return `attlm:${deviceId}:${scope}`;
   }
 
-  async checkFieldLimitNumber(payload: SaveAttributeType): Promise<boolean> {
+  async checkFieldLimitNumber(payload: SaveAttributeType, retry: number = 0): Promise<boolean> {
+    if (retry > 3) throw new BadRequestException('check field limit failed');
     const { deviceId, scope, data } = payload;
     const hashKey = this.genLimitHkey(deviceId, scope);
     const redisClient = this.redisService.redisClient;
     const newMetricNames = Object.keys(data);
     const cachedStatus = await this.redisService.redisClient.eval(this.luaCheckLimit, 1, hashKey, ...newMetricNames);
     if (cachedStatus === 2) {
-      let canContinue: boolean = false;
-      await singleFlightLock(this.redisService, hashKey, async () => {
+      let isProducer = false;
+      const result = await singleFlightLock<boolean>(this.redisService, hashKey, async () => {
+        isProducer = true;
         const metricNames = await this.attributeRepository
           .createQueryBuilder('att')
           .select('att.key', 'key')
@@ -87,8 +89,7 @@ export class AttributeService {
           .withDeleted()
           .getRawMany<{ key: string }>();
         if (!metricNames.length) {
-          canContinue = true;
-          return;
+          return true;
         }
         const metricNameMap: Record<string, boolean> = {};
         metricNames.forEach((item) => {
@@ -103,15 +104,16 @@ export class AttributeService {
           redisPipeline.hset(hashKey, metricNameMapAfter);
           redisPipeline.expire(hashKey, this.cacheFieldTimeout);
           await redisPipeline.exec();
-          canContinue = true;
+          return true;
         } else {
           redisPipeline.hset(hashKey, metricNameMap);
           redisPipeline.expire(hashKey, this.cacheFieldTimeout);
           await redisPipeline.exec();
-          canContinue = false;
+          return false;
         }
       });
-      return canContinue;
+      if (isProducer && result.status === 'ok' && result.data !== undefined) return result.data;
+      else return this.checkFieldLimitNumber(payload, retry + 1);
     }
     return cachedStatus === 1;
   }

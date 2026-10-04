@@ -75,15 +75,17 @@ export class TelemetryService {
     private readonly dataSource: DataSource,
   ) {}
 
-  async checkFieldLimitNumber(payload: saveTelemetryType): Promise<boolean> {
+  async checkFieldLimitNumber(payload: saveTelemetryType, retry: number = 0): Promise<boolean> {
+    if (retry > 3) throw new BadRequestException('check field limit failed');
     const { deviceId, data } = payload;
     const hashKey = `tllm:${deviceId}`;
     const redisClient = this.redisService.redisClient;
     const newMetricNames = Object.keys(data);
     const cachedStatus = await this.redisService.redisClient.eval(this.luaCheckLimit, 1, hashKey, ...newMetricNames);
     if (cachedStatus === 2) {
-      let canContinue: boolean = false;
-      await singleFlightLock(this.redisService, hashKey, async () => {
+      let isProducer = false;
+      const result = await singleFlightLock<boolean>(this.redisService, hashKey, async () => {
+        isProducer = true;
         const metricNames = await this.deviceLatestMetricRepository
           .createQueryBuilder('tl')
           .select('tl.metric_name', 'key')
@@ -91,8 +93,7 @@ export class TelemetryService {
           .withDeleted()
           .getRawMany<{ key: string }>();
         if (!metricNames.length) {
-          canContinue = true;
-          return;
+          return true;
         }
         const metricNameMap: Record<string, boolean> = {};
         metricNames.forEach((item) => {
@@ -107,15 +108,16 @@ export class TelemetryService {
           redisPipeline.hset(hashKey, metricNameMapAfter);
           redisPipeline.expire(hashKey, this.cacheFieldTimeout);
           await redisPipeline.exec();
-          canContinue = true;
+          return true;
         } else {
           redisPipeline.hset(hashKey, metricNameMap);
           redisPipeline.expire(hashKey, this.cacheFieldTimeout);
           await redisPipeline.exec();
-          canContinue = false;
+          return false;
         }
       });
-      return canContinue;
+      if (isProducer && result.status === 'ok' && result.data !== undefined) return result.data;
+      else return this.checkFieldLimitNumber(payload, retry + 1);
     }
     return cachedStatus === 1;
   }

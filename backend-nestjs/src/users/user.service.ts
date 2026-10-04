@@ -5,7 +5,7 @@ import { ForbiddenException, HttpException, HttpStatus, Injectable, NotFoundExce
 import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
 import { Repository } from 'typeorm';
-import { UserRoleEnum, UserRoleMap } from './constants/user.data';
+import { UserRoleEnum, UserRoleMap, UserStatusEnum } from './constants/user.data';
 import { CreateUserDto } from './dto/user.dto';
 import { User } from './entities/user.entity';
 
@@ -194,6 +194,9 @@ export class UserService {
     const salt = bcrypt.genSaltSync(10);
     const hashedPassword = await bcrypt.hash(newPassword, salt);
     user.passwordHash = hashedPassword;
+    if (user.status === UserStatusEnum.FORCE_CHANGE) {
+      user.status = UserStatusEnum.ACTIVE;
+    }
     await this.userRepository.save(user);
     return true;
   }

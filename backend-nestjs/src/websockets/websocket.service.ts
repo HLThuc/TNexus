@@ -10,7 +10,12 @@ import {
 import { IncomingMessage } from 'http';
 import { clearTimeout, setTimeout } from 'timers';
 import { Server } from 'ws';
-import type { WebsocketClient, WsSubscribePayload, wsUnsubscribePayload } from './constants/websocket.data';
+import type {
+  WebsocketClient,
+  WsRefreshPayload,
+  WsSubscribePayload,
+  wsUnsubscribePayload,
+} from './constants/websocket.data';
 
 @WebSocketGateway({ path: '/ws' })
 export class WebsocketService implements OnGatewayConnection, OnGatewayDisconnect {
@@ -36,14 +41,14 @@ export class WebsocketService implements OnGatewayConnection, OnGatewayDisconnec
   addCanSubscribe(
     channel: string,
     callbackfn: (client: WebsocketClient, payload: WsSubscribePayload) => boolean | Promise<boolean>,
-  ) {
+  ): void {
     if (this.canSubscribeMap.get(channel)) {
       throw new InternalServerErrorException('duplicate websocket channel subscription');
     }
     this.canSubscribeMap.set(channel, callbackfn);
   }
 
-  removeCanSubscribe(channel: string) {
+  removeCanSubscribe(channel: string): void {
     if (!this.canSubscribeMap.get(channel)) {
       throw new InternalServerErrorException('websocket channel not found');
     }
@@ -53,14 +58,14 @@ export class WebsocketService implements OnGatewayConnection, OnGatewayDisconnec
   addOnUnsubscribe(
     channel: string,
     callbackfn: (client: WebsocketClient, payload: wsUnsubscribePayload) => void | Promise<void>,
-  ) {
+  ): void {
     if (this.onUnsubscribeMap.get(channel)) {
       throw new InternalServerErrorException('duplicate websocket channel unsubscription');
     }
     this.onUnsubscribeMap.set(channel, callbackfn);
   }
 
-  removeOnUnsubscribe(channel: string) {
+  removeOnUnsubscribe(channel: string): void {
     if (!this.onUnsubscribeMap.get(channel)) {
       throw new InternalServerErrorException('websocket channel not found');
     }
@@ -71,7 +76,7 @@ export class WebsocketService implements OnGatewayConnection, OnGatewayDisconnec
     return `${channel}:${topic}`;
   }
 
-  private checkHeartbeat() {
+  private checkHeartbeat(): void {
     this.server.clients.forEach((client: WebsocketClient) => {
       if (client.isAlive === false) {
         client.terminate();
@@ -82,7 +87,7 @@ export class WebsocketService implements OnGatewayConnection, OnGatewayDisconnec
     });
   }
 
-  handleConnection(client: WebsocketClient, _req: IncomingMessage) {
+  handleConnection(client: WebsocketClient, _req: IncomingMessage): void {
     client.isAlive = true;
     client.authTimer = setTimeout(() => client.close(4001, 'Handshake Timeout'), this.AUTH_TIMEOUT);
     client.on('pong', () => {
@@ -92,7 +97,7 @@ export class WebsocketService implements OnGatewayConnection, OnGatewayDisconnec
     this.logger.debug('Client connected via WS');
   }
 
-  handleDisconnect(client: WebsocketClient) {
+  handleDisconnect(client: WebsocketClient): void {
     if (client.authTimer) {
       clearTimeout(client.authTimer);
       client.authTimer = undefined;
@@ -106,7 +111,7 @@ export class WebsocketService implements OnGatewayConnection, OnGatewayDisconnec
   }
 
   @SubscribeMessage('subscribe')
-  async handleSubscribe(client: WebsocketClient, payload: WsSubscribePayload) {
+  async handleSubscribe(client: WebsocketClient, payload: WsSubscribePayload): Promise<void> {
     const { channel, jwt, topic } = payload;
     if (!channel || !jwt || !topic) return;
     // validate channel
@@ -129,13 +134,14 @@ export class WebsocketService implements OnGatewayConnection, OnGatewayDisconnec
       client.close(4001, 'Token Expired');
       return;
     }
-    const MAX_TIMEOUT_MS = 2147483647; // max 24.8 day (max value of int32_t in C++/nodejs core)
-    const safeTimeoutMs = Math.min(expTime, MAX_TIMEOUT_MS);
-    if (client.authTimer) {
+    if (client.authTimer && !client.verified) {
+      const MAX_TIMEOUT_MS = 2147483647; // max 24.8 day (max value of int32_t in C++/nodejs core)
+      const safeTimeoutMs = Math.min(expTime, MAX_TIMEOUT_MS);
       clearTimeout(client.authTimer);
       client.authTimer = undefined;
+      client.authTimer = setTimeout(() => client.close(4001, 'Token Expired'), safeTimeoutMs);
+      client.verified = true;
     }
-    client.authTimer = setTimeout(() => client.close(4001, 'Token Expired'), safeTimeoutMs);
     const clientId = this.getClientId(channel, topic);
     if (!this.clientSubscriptions.has(clientId)) {
       this.clientSubscriptions.set(clientId, new Set());
@@ -146,7 +152,7 @@ export class WebsocketService implements OnGatewayConnection, OnGatewayDisconnec
   }
 
   @SubscribeMessage('unsubscribe')
-  async handleUnsubscribe(client: WebsocketClient, payload: wsUnsubscribePayload) {
+  async handleUnsubscribe(client: WebsocketClient, payload: wsUnsubscribePayload): Promise<void> {
     const { channel, topic } = payload;
     if (!channel || !topic) return;
     const clientId = this.getClientId(channel, topic);
@@ -164,7 +170,42 @@ export class WebsocketService implements OnGatewayConnection, OnGatewayDisconnec
     client.send(JSON.stringify({ event: 'unsubscribed', clientId }));
   }
 
-  broadcast(channel: string, topic: string, message: string) {
+  @SubscribeMessage('refresh')
+  async handleRefresh(client: WebsocketClient, payload: WsRefreshPayload): Promise<void> {
+    if (payload.refreshJwt) {
+      try {
+        const newTokens = await this.authService.refresh(payload.refreshJwt);
+        const parsedJwt = await this.authService.verifyJwt(newTokens.accessToken);
+        if (!parsedJwt) {
+          return;
+        }
+        const expTime = parsedJwt.exp * 1000 - new Date().getTime();
+        if (expTime <= 0) {
+          client.close(4001, 'Token Expired');
+          return;
+        }
+        const MAX_TIMEOUT_MS = 2147483647; // max 24.8 day (max value of int32_t in C++/nodejs core)
+        const safeTimeoutMs = Math.min(expTime, MAX_TIMEOUT_MS);
+        if (client.authTimer && client.verified) {
+          clearTimeout(client.authTimer);
+          client.authTimer = undefined;
+          client.authTimer = setTimeout(() => client.close(4001, 'Token Expired'), safeTimeoutMs);
+          client.send(
+            JSON.stringify({
+              event: 'refreshed',
+              ...newTokens,
+            }),
+          );
+        } else {
+          client.send(JSON.stringify({ event: 'refresh-failed' }));
+        }
+      } catch (err) {
+        this.logger.error(`refresh failed for client: ${err}`);
+      }
+    }
+  }
+
+  broadcast(channel: string, topic: string, message: string): void {
     const clientId = this.getClientId(channel, topic);
     const clients = this.clientSubscriptions.get(clientId);
     if (!clients || clients.size === 0) return;

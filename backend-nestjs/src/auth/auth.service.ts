@@ -5,21 +5,30 @@ import { RedisService } from '@/redis/redis.service';
 import { UserStatusEnum } from '@/users/constants/user.data';
 import { User } from '@/users/entities/user.entity';
 import { UserService } from '@/users/user.service';
-import { BadRequestException, HttpException, HttpStatus, Injectable } from '@nestjs/common';
+import { BadRequestException, HttpException, HttpStatus, Injectable, OnModuleInit } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
-import { randomBytes } from 'crypto';
-import { JwtFullData, JwtPayload } from './constants/auth.data';
+import { randomBytes, randomUUID } from 'crypto';
+import { JwtFullData, JwtPayload, RefreshPayload } from './constants/auth.data';
 import { LoginResponse, registerUserDto, SafeUser } from './dto/auth.dto';
 
 @Injectable()
-export class AuthService {
+export class AuthService implements OnModuleInit {
+  private jwtRefreshSecret: string = '';
+  private jwtRefreshExpiresIn: number = 0;
   constructor(
     private readonly usersService: UserService,
     private readonly jwtService: JwtService,
     private readonly redisService: RedisService,
     private readonly emailQueueService: EmailQueueService,
+    private readonly configService: ConfigService,
   ) {}
+
+  onModuleInit() {
+    this.jwtRefreshSecret = this.configService.getOrThrow<string>('JWT_REFRESH_SECRET');
+    this.jwtRefreshExpiresIn = +this.configService.getOrThrow<number>('JWT_REFRESH_EXPIRES_IN');
+  }
 
   private generateOtp(): string {
     return Math.floor(100000 + Math.random() * 900000).toString();
@@ -61,14 +70,69 @@ export class AuthService {
         role: user.role,
         status: user.status,
       };
-      const jwt = this.jwtService.sign(payload);
+      const refreshPayload: RefreshPayload = {
+        id: user.id,
+        jti: randomUUID(),
+      };
+      const refreshToken = this.jwtService.sign(refreshPayload, {
+        secret: this.jwtRefreshSecret,
+        expiresIn: this.jwtRefreshExpiresIn,
+      });
+      await this.redisService.set(`refresh:${refreshPayload.jti}`, user.id, this.jwtRefreshExpiresIn);
+      const accessToken = this.jwtService.sign(payload);
       delete (user as Partial<User>).passwordHash;
       return {
-        accessToken: jwt,
-        user: user,
+        accessToken,
+        refreshToken,
+        user,
       };
     }
     throw new HttpException('wrong email or password', HttpStatus.UNAUTHORIZED);
+  }
+
+  async refresh(refreshToken: string): Promise<{ accessToken: string; refreshToken: string }> {
+    let payload: RefreshPayload;
+    try {
+      payload = await this.jwtService.verifyAsync(refreshToken, {
+        secret: this.jwtRefreshSecret,
+      });
+    } catch {
+      throw new HttpException('invalid refresh token', HttpStatus.UNAUTHORIZED);
+    }
+
+    const userId = await this.redisService.get(`refresh:${payload.jti}`);
+    if (!userId || userId !== payload.id) {
+      throw new HttpException('refresh token revoked', HttpStatus.UNAUTHORIZED);
+    }
+
+    await this.redisService.del(`refresh:${payload.jti}`);
+    const user = await this.usersService.findById(userId);
+    if (!user) throw new HttpException('user not found', HttpStatus.UNAUTHORIZED);
+
+    const accessPayload: JwtPayload = { email: user.email, id: user.id, role: user.role, status: user.status };
+    const accessToken = this.jwtService.sign(accessPayload);
+    const refreshPayload: RefreshPayload = {
+      id: user.id,
+      jti: randomUUID(),
+    };
+    const newRefreshToken = this.jwtService.sign(refreshPayload, {
+      secret: this.jwtRefreshSecret,
+      expiresIn: this.jwtRefreshExpiresIn,
+    });
+    await this.redisService.set(`refresh:${refreshPayload.jti}`, user.id, this.jwtRefreshExpiresIn);
+
+    return { accessToken, refreshToken: newRefreshToken };
+  }
+
+  async logout(refreshToken: string): Promise<void> {
+    try {
+      const payload = await this.jwtService.verifyAsync<RefreshPayload>(refreshToken, {
+        secret: this.jwtRefreshSecret,
+      });
+      await this.redisService.del(`refresh:${payload.jti}`);
+    } catch {
+      //
+    }
   }
 
   async sendOtp(email: string): Promise<void> {

@@ -7,6 +7,11 @@ export interface JwtPayload {
   status: UserStatusEnum;
 }
 
+export type RefreshPayload = {
+  id: string;
+  jti: string;
+};
+
 export type JwtFullData = JwtPayload & {
   iat: number;
   exp: number;

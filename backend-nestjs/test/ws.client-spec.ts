@@ -18,7 +18,7 @@ async function test() {
     data: {
       channel: 'DEVICE-EVENT',
       topic: TARGET_DEVICE_ID,
-      jwt: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJlbWFpbCI6ImFkbWluQGV4YW1wbGUuY29tIiwiaWQiOiIxIiwicm9sZSI6IlNVUEVSX0FETUlOIiwic3RhdHVzIjoiRk9SQ0VfQ0hBTkdFIiwiaWF0IjoxNzkwNjU2MjEwLCJleHAiOjE3OTEyNjEwMTB9.2_34-sL7SBw6dQPgccXOMs9EkqOmOKxc4ur94FmWK_c',
+      jwt: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJlbWFpbCI6ImFkbWluQGV4YW1wbGUuY29tIiwiaWQiOiIxIiwicm9sZSI6IlNVUEVSX0FETUlOIiwic3RhdHVzIjoiQUNUSVZFIiwiaWF0IjoxNzkxMTE5MTU2LCJleHAiOjE3OTE3MjM5NTZ9.FfjTOeeaUHbm4xoUBsEbh-CpvhjZkFHLmDV-6Tmefnk',
     },
   };
 
@@ -27,7 +27,7 @@ async function test() {
     data: {
       channel: 'CLIENT-ATTRIBUTE',
       topic: TARGET_DEVICE_ID,
-      jwt: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJlbWFpbCI6ImFkbWluQGV4YW1wbGUuY29tIiwiaWQiOiIxIiwicm9sZSI6IlNVUEVSX0FETUlOIiwic3RhdHVzIjoiRk9SQ0VfQ0hBTkdFIiwiaWF0IjoxNzg5Nzk1MDAzLCJleHAiOjE3OTAzOTk4MDN9.BMkZcPFxjnpJsBo84FXnzpdAJpiDOuLq1t_Bbk6-muw',
+      jwt: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJlbWFpbCI6ImFkbWluQGV4YW1wbGUuY29tIiwiaWQiOiIxIiwicm9sZSI6IlNVUEVSX0FETUlOIiwic3RhdHVzIjoiQUNUSVZFIiwiaWF0IjoxNzkxMTE5MTU2LCJleHAiOjE3OTE3MjM5NTZ9.FfjTOeeaUHbm4xoUBsEbh-CpvhjZkFHLmDV-6Tmefnk',
     },
   };
 
@@ -39,12 +39,20 @@ async function test() {
     },
   };
 
+  const refreshPayload = {
+    event: 'refresh',
+    data: {
+      refreshJwt:
+        'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjEiLCJqdGkiOiJjNzMwZTllMS1jYmUyLTQ2ZmQtYWU0Mi0yYmRhNTFmNWQyM2IiLCJpYXQiOjE3OTExMTk2OTcsImV4cCI6MTc5MzcxMTY5N30.Aw02apm5OerJXF0xUp5r7l4oyJzkmJDBhr5BLHvQNQc',
+    },
+  };
+
   ws.send(JSON.stringify(subscribePayload));
   ws.send(JSON.stringify(subscribePayload2));
-  // await new Promise((resolve, reject) => {
-  //   return new setTimeout(() => resolve('ok'), 5_000);
-  // });
-  // ws.send(JSON.stringify(unSubscribePayload));
+  await new Promise((resolve, reject) => {
+    return new setTimeout(() => resolve('ok'), 5_000);
+  });
+  ws.send(JSON.stringify(refreshPayload));
   console.log(`📤 Sent subscribe request for device: ${TARGET_DEVICE_ID}`);
 }
 

@@ -22,10 +22,31 @@ export class LoginDto {
   password!: string;
 }
 
+export class RefreshDto {
+  @IsNotEmpty()
+  @IsString()
+  @ApiProperty({
+    example: 'abcxyz',
+    description: 'refresh token',
+  })
+  refreshToken!: string;
+}
+
+export class LogoutDto {
+  @IsNotEmpty()
+  @IsString()
+  @ApiProperty({
+    example: 'abcxyz',
+    description: 'refresh token',
+  })
+  accessToken!: string;
+}
+
 export type SafeUser = Omit<User, 'passwordHash'>;
 
 export class LoginResponse {
   accessToken!: string;
+  refreshToken!: string;
   user!: SafeUser;
 }
 

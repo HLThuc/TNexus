@@ -1,7 +1,15 @@
 import { Body, Controller, Post } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthService } from './auth.service';
-import { LoginDto, LoginResponse, registerUserDto, resetPasswordDto, sendOtpDto } from './dto/auth.dto';
+import {
+  LoginDto,
+  LoginResponse,
+  LogoutDto,
+  RefreshDto,
+  registerUserDto,
+  resetPasswordDto,
+  sendOtpDto,
+} from './dto/auth.dto';
 
 @ApiTags('1. auth')
 @Controller('auth')
@@ -16,6 +24,27 @@ export class AuthController {
   })
   async login(@Body() loginDto: LoginDto): Promise<LoginResponse> {
     return await this.authService.login(loginDto.email, loginDto.password);
+  }
+
+  @Post('refresh')
+  @ApiOperation({
+    summary: 'Refresh Access Token',
+    description:
+      'Generates a new access token using a valid refresh token. This endpoint is used to extend the user session without requiring re-authentication.',
+  })
+  async refresh(@Body() refreshDto: RefreshDto): Promise<{ accessToken: string; refreshToken: string }> {
+    return await this.authService.refresh(refreshDto.refreshToken);
+  }
+
+  @Post('logout')
+  @ApiOperation({
+    summary: 'User Logout',
+    description:
+      'Invalidates the provided access token, effectively logging out the user. The refresh token is also invalidated to prevent further token refreshes.',
+  })
+  async logout(@Body() logoutDto: LogoutDto): Promise<{ success: boolean }> {
+    await this.authService.logout(logoutDto.accessToken);
+    return { success: true };
   }
 
   @Post('send-otp')

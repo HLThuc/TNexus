@@ -4,7 +4,12 @@ import WebSocket from 'ws';
 export interface WebsocketClient extends WebSocket {
   isAlive?: boolean;
   authTimer?: NodeJS.Timeout;
+  verified?: boolean;
 }
+
+export type WsRefreshPayload = {
+  refreshJwt?: string;
+};
 
 export type WsSubscribePayload = {
   jwt?: string;

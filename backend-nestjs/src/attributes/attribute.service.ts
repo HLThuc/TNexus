@@ -21,7 +21,7 @@ import { SharedAttributeUpdateEvent } from './events/shared-attribute-update.eve
 @Injectable()
 export class AttributeService {
   private logger = new Logger(AttributeService.name);
-  private readonly maxFieldNumber = 3;
+  private readonly maxFieldNumber = 30;
   private readonly cacheFieldTimeout = 3600;
   private readonly luaCheckLimit = `
     local hkey = KEYS[1]

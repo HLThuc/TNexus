@@ -1,4 +1,5 @@
 import { QueueModule } from '@/queue/queue.module';
+import { RateLimitModule } from '@/rate-limit/rate-limit.module';
 import { RedisModule } from '@/redis/redis.module';
 import { UserModule } from '@/users/user.module';
 import { Module } from '@nestjs/common';
@@ -15,6 +16,7 @@ import { JwtStrategy } from './auth.strategy';
     PassportModule,
     QueueModule,
     RedisModule,
+    RateLimitModule,
     JwtModule.registerAsync({
       imports: [ConfigModule],
       inject: [ConfigService],

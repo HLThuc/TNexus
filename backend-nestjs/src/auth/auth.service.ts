@@ -15,6 +15,13 @@ import { LoginResponse, registerUserDto, SafeUser } from './dto/auth.dto';
 
 @Injectable()
 export class AuthService implements OnModuleInit {
+  private readonly luaSaveIfAlive = `
+    if redis.call('EXISTS', KEYS[1]) == 1 then
+      return redis.call('HSET', KEYS[1], ARGV[1], ARG[2])
+    else
+        return 0
+    end
+  `;
   private jwtRefreshSecret: string = '';
   private jwtRefreshExpiresIn: number = 0;
   constructor(
@@ -140,7 +147,8 @@ export class AuthService implements OnModuleInit {
     const redisKey = `otp:${email}`;
     const TTL_SECONDS = 300; // 5 minute
     // Save OTP to Redis with TTL 300s
-    await this.redisService.set(redisKey, otp, TTL_SECONDS);
+    const data = { otp, remainRetry: 3 };
+    await this.redisService.redisClient.pipeline().hset(redisKey, data).expire(redisKey, TTL_SECONDS).exec();
     // Send Otp use Email via Resend
     const emailData: EmailOtp = {
       subject: 'Your Verification Code',
@@ -154,12 +162,18 @@ export class AuthService implements OnModuleInit {
   async register(data: registerUserDto): Promise<SafeUser> {
     const redisKey = `otp:${data.email}`;
     // Get OTP saving in Redis
-    const savedOtp = await this.redisService.get(redisKey);
+    const savedOtp = await this.redisService.redisClient.hgetall(redisKey);
     // if key not found -> OTP has expired or has not been sent
-    if (!savedOtp) {
+    if (!savedOtp['otp']) {
+      const remainRetry = Number(savedOtp['remainRetry']) || 0 - 1;
+      if (remainRetry <= 0) {
+        await this.redisService.del(redisKey);
+      } else {
+        await this.redisService.redisClient.eval(this.luaSaveIfAlive, 1, redisKey, 'remainRetry', remainRetry);
+      }
       throw new BadRequestException('The OTP has expired or does not exist!');
     }
-    if (savedOtp !== data.otp) {
+    if (savedOtp['otp'] !== data.otp) {
       throw new BadRequestException('Incorrect OTP!');
     }
     const newUser = await this.usersService.createUser(data, null);

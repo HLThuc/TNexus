@@ -1,4 +1,6 @@
-import { Body, Controller, Post } from '@nestjs/common';
+import { IpRateLimit } from '@/rate-limit/constants/rate-limit.data';
+import { IpRateLimitGuard } from '@/rate-limit/guards/ip-rate-limit.guard';
+import { Body, Controller, Post, UseGuards } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthService } from './auth.service';
 import {
@@ -13,6 +15,7 @@ import {
 
 @ApiTags('1. auth')
 @Controller('auth')
+@UseGuards(IpRateLimitGuard)
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
@@ -22,11 +25,13 @@ export class AuthController {
     description:
       'Authenticates a user with email and password, returning a login response including access token and user details.',
   })
+  @IpRateLimit(10, 60)
   async login(@Body() loginDto: LoginDto): Promise<LoginResponse> {
     return await this.authService.login(loginDto.email, loginDto.password);
   }
 
   @Post('refresh')
+  @IpRateLimit(5, 60)
   @ApiOperation({
     summary: 'Refresh Access Token',
     description:
@@ -42,12 +47,14 @@ export class AuthController {
     description:
       'Invalidates the provided access token, effectively logging out the user. The refresh token is also invalidated to prevent further token refreshes.',
   })
+  @IpRateLimit(10, 60)
   async logout(@Body() logoutDto: LogoutDto): Promise<{ success: boolean }> {
     await this.authService.logout(logoutDto.accessToken);
     return { success: true };
   }
 
   @Post('send-otp')
+  @IpRateLimit(1, 60)
   @ApiOperation({
     summary: 'Send OTP for Email Verification',
     description: 'Sends an OTP to the provided email address for user registration or email verification purposes.',
@@ -65,6 +72,7 @@ export class AuthController {
     summary: 'Register New User',
     description: 'Registers a new user with the provided details and returns the created user data.',
   })
+  @IpRateLimit(10, 60)
   async register(@Body() body: registerUserDto) {
     const newUser = await this.authService.register(body);
     return {
@@ -78,6 +86,7 @@ export class AuthController {
     summary: 'Request Password Reset',
     description: "Sends a password reset OTP to the user's email address for initiating the password recovery process.",
   })
+  @IpRateLimit(2, 60)
   async forgotPassword(@Body() body: sendOtpDto): Promise<{ success: boolean; message: string }> {
     await this.authService.forgotPassword(body.email);
     return {
@@ -91,6 +100,7 @@ export class AuthController {
     summary: 'Reset User Password',
     description: "Resets the user's password using the provided email, new password, and token from the reset request.",
   })
+  @IpRateLimit(10, 60)
   async resetPassword(@Body() body: resetPasswordDto): Promise<{ success: boolean; message: string }> {
     const success = await this.authService.resetPassword(body.email, body.newPassword, body.token);
     return {

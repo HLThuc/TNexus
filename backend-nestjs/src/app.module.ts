@@ -11,6 +11,7 @@ import { DeviceModule } from './devices/device.module';
 import { EmailModule } from './email/email.module';
 import { MqttModule } from './mqtt/mqtt.module';
 import { QueueModule } from './queue/queue.module';
+import { RateLimitModule } from './rate-limit/rate-limit.module';
 import { RedisModule } from './redis/redis.module';
 import { RpcModule } from './rpc/rpc.module';
 import { RulesModule } from './rules/rule.module';
@@ -40,6 +41,7 @@ import { WebsocketModule } from './websockets/websocket.module';
     MqttModule,
     RpcModule,
     DeviceEventsModule,
+    RateLimitModule,
   ],
   controllers: [],
   providers: [],

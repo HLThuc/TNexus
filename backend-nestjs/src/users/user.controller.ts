@@ -2,6 +2,8 @@ import { CurrentUser } from '@/auth/decorators/current-user.decorator';
 import { Roles } from '@/auth/decorators/roles.decorator';
 import { SafeUser } from '@/auth/dto/auth.dto';
 import { RolesGuard } from '@/auth/guards/roles.guard';
+import { UserRateLimit } from '@/rate-limit/constants/rate-limit.data';
+import { UserRateLimitGuard } from '@/rate-limit/guards/user-rate-limit.guard';
 import { PaginationQueryDto, PaginationResponse } from '@/shared/dtos/pagination.dto';
 import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
@@ -14,12 +16,13 @@ import { UserService } from './user.service';
 @ApiTags('2. users')
 @Controller('users')
 @ApiBearerAuth('JWT-auth')
-@UseGuards(AuthGuard('jwt'), RolesGuard)
+@UseGuards(AuthGuard('jwt'), RolesGuard, UserRateLimitGuard)
 export class UserController {
   constructor(private readonly userService: UserService) {}
 
   @Post()
   @Roles(UserRoleEnum.SUPER_ADMIN, UserRoleEnum.ADMIN)
+  @UserRateLimit(3, 60)
   @ApiOperation({
     summary: 'Create a new user',
     description: 'Creates a new user with the provided details. Requires SUPER_ADMIN or ADMIN role.',
@@ -55,6 +58,7 @@ export class UserController {
   }
 
   @Get('me')
+  @UserRateLimit(5, 30)
   @ApiOperation({
     summary: 'Get current user info',
     description: 'Retrieves the information of the currently authenticated user.',
@@ -68,6 +72,7 @@ export class UserController {
   }
 
   @Get()
+  @UserRateLimit(5, 30)
   @ApiOperation({
     summary: 'Get list of users',
     description: 'Retrieves a paginated list of users. Supports optional page and limit query parameters.',
@@ -101,6 +106,7 @@ export class UserController {
   }
 
   @Get(':id')
+  @UserRateLimit(5, 30)
   @ApiOperation({
     summary: 'Get user info by ID',
     description: 'Retrieves the information of a specific user identified by the provided ID.',
@@ -115,6 +121,7 @@ export class UserController {
   }
 
   @Patch(':id/rename')
+  @UserRateLimit(1, 30)
   @ApiOperation({
     summary: 'Rename a user',
     description: 'Updates the name of an existing user identified by ID. Requires appropriate permissions.',
@@ -132,6 +139,7 @@ export class UserController {
   }
 
   @Delete(':id')
+  @UserRateLimit(2, 30)
   @ApiOperation({
     summary: 'Delete a user',
     description: 'Deletes the user identified by ID. Requires appropriate permissions.',
@@ -147,6 +155,7 @@ export class UserController {
   }
 
   @Patch('change-password')
+  @UserRateLimit(2, 30)
   @ApiOperation({
     summary: 'Change user password',
     description: "Changes the current authenticated user's password using old and new passwords.",

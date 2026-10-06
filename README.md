@@ -16,3 +16,4 @@
 - verify email domain
 - rate limit API request per second
 - rate limit otp sending rate by user email
+- optomize pagination

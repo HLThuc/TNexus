@@ -10,8 +10,8 @@ import {
   Logger,
   Param,
   ParseIntPipe,
+  Patch,
   Post,
-  Put,
   Query,
   UseGuards,
 } from '@nestjs/common';
@@ -99,7 +99,7 @@ export class DeviceController {
     };
   }
 
-  @Put(':id')
+  @Patch(':id')
   @ApiOperation({
     summary: 'Update a device',
     description:

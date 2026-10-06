@@ -126,7 +126,7 @@ export class TelemetryController {
     };
   }
 
-  @Delete(':deviceId')
+  @Delete('devices/:deviceId')
   @ApiOperation({
     summary: 'Delete telemetry data',
     description: 'Deletes telemetry data for a specific device and key associated with the authenticated user.',

@@ -1,4 +1,5 @@
 import { JwtPayload } from '@/auth/constants/auth.data';
+import { UserRoleEnum } from '@/users/constants/user.data';
 import { CanActivate, ExecutionContext, HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { Request } from 'express';
@@ -17,7 +18,7 @@ export class UserRateLimitGuard implements CanActivate {
     if (!data) return true;
     const req = context.switchToHttp().getRequest<Request>();
     const user = req.user as JwtPayload;
-    if (!user || !user.id) return true;
+    if (!user || !user.id || user.role !== UserRoleEnum.USER) return true;
     const allowed = await this.rateLimitService.isAllowed(`user-${user.id}`, data.limit, data.windowSec);
     if (!allowed) {
       throw new HttpException('Too Many Requests', HttpStatus.TOO_MANY_REQUESTS);

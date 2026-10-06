@@ -1,5 +1,6 @@
 import { CurrentUser } from '@/auth/decorators/current-user.decorator';
-import { RolesGuard } from '@/auth/guards/roles.guard';
+import { UserRateLimit } from '@/rate-limit/constants/rate-limit.data';
+import { UserRateLimitGuard } from '@/rate-limit/guards/user-rate-limit.guard';
 import { PaginationQueryDto, PaginationResponse } from '@/shared/dtos/pagination.dto';
 import { CurrentUserDto } from '@/users/dto/user.dto';
 import { Body, Controller, Delete, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
@@ -12,7 +13,7 @@ import { RpcService } from './rpc.service';
 @ApiTags('7. Rpc')
 @Controller('rpc')
 @ApiBearerAuth('JWT-auth')
-@UseGuards(AuthGuard('jwt'), RolesGuard)
+@UseGuards(AuthGuard('jwt'), UserRateLimitGuard)
 export class RpcController {
   constructor(private readonly rpcService: RpcService) {}
 
@@ -64,6 +65,7 @@ export class RpcController {
   }
 
   @Get('persistent/:persistentId')
+  @UserRateLimit(10, 30)
   @ApiOperation({
     summary: 'Retrieve a specific persistent RPC request by ID',
     description: 'Retrieves detailed information about a single persistent RPC request identified by its unique ID.',
@@ -74,6 +76,7 @@ export class RpcController {
   }
 
   @Delete('persistent/:persistentId')
+  @UserRateLimit(10, 30)
   @ApiOperation({
     summary: 'Delete a persistent RPC request by ID',
     description:

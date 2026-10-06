@@ -1,5 +1,6 @@
 import { CurrentUser } from '@/auth/decorators/current-user.decorator';
-import { RolesGuard } from '@/auth/guards/roles.guard';
+import { UserRateLimit } from '@/rate-limit/constants/rate-limit.data';
+import { UserRateLimitGuard } from '@/rate-limit/guards/user-rate-limit.guard';
 import { PaginationResponse } from '@/shared/dtos/pagination.dto';
 import { CurrentUserDto } from '@/users/dto/user.dto';
 import { Body, Controller, Delete, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
@@ -13,11 +14,12 @@ import { RuleService } from './rule.service';
 @ApiTags('6. rules')
 @Controller('rules')
 @ApiBearerAuth('JWT-auth')
-@UseGuards(AuthGuard('jwt'), RolesGuard)
+@UseGuards(AuthGuard('jwt'), UserRateLimitGuard)
 export class RuleController {
   constructor(private readonly ruleService: RuleService) {}
 
   @Post()
+  @UserRateLimit(5, 60)
   @ApiBody({
     description: 'Create a new rule with conditions and actions',
     examples: CreateRuleExamples,
@@ -40,6 +42,7 @@ export class RuleController {
   }
 
   @Get()
+  @UserRateLimit(20, 60)
   @ApiQuery({
     name: 'userId',
     required: false,
@@ -83,6 +86,7 @@ export class RuleController {
   }
 
   @Get(':id')
+  @UserRateLimit(20, 60)
   @ApiOperation({
     summary: 'Get a rule by ID',
     description:
@@ -101,6 +105,7 @@ export class RuleController {
   }
 
   @Put(':id')
+  @UserRateLimit(15, 60)
   @ApiBody({
     description: 'Update a existing rule with conditions and actions',
     examples: UpdateRuleExamples,
@@ -124,6 +129,7 @@ export class RuleController {
   }
 
   @Delete(':id')
+  @UserRateLimit(5, 60)
   @ApiOperation({
     summary: 'Delete a rule',
     description: 'Deletes the rule identified by its unique ID. Only authorized users can perform this action.',

@@ -22,7 +22,6 @@ export class UserController {
 
   @Post()
   @Roles(UserRoleEnum.SUPER_ADMIN, UserRoleEnum.ADMIN)
-  @UserRateLimit(3, 60)
   @ApiOperation({
     summary: 'Create a new user',
     description: 'Creates a new user with the provided details. Requires SUPER_ADMIN or ADMIN role.',
@@ -58,7 +57,7 @@ export class UserController {
   }
 
   @Get('me')
-  @UserRateLimit(5, 30)
+  @UserRateLimit(10, 30)
   @ApiOperation({
     summary: 'Get current user info',
     description: 'Retrieves the information of the currently authenticated user.',

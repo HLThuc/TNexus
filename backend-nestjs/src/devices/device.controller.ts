@@ -1,5 +1,6 @@
 import { CurrentUser } from '@/auth/decorators/current-user.decorator';
-import { RolesGuard } from '@/auth/guards/roles.guard';
+import { UserRateLimit } from '@/rate-limit/constants/rate-limit.data';
+import { UserRateLimitGuard } from '@/rate-limit/guards/user-rate-limit.guard';
 import { PaginationResponse } from '@/shared/dtos/pagination.dto';
 import { CurrentUserDto } from '@/users/dto/user.dto';
 import {
@@ -25,13 +26,14 @@ import { Device } from './entities/device.entity';
 @ApiTags('3. devices')
 @Controller('devices')
 @ApiBearerAuth('JWT-auth')
-@UseGuards(AuthGuard('jwt'), RolesGuard)
+@UseGuards(AuthGuard('jwt'), UserRateLimitGuard)
 export class DeviceController {
   private logger = new Logger(DeviceController.name);
 
   constructor(private readonly deviceService: DeviceService) {}
 
   @Post()
+  @UserRateLimit(4, 60)
   @ApiOperation({
     summary: 'Create a new device',
     description: 'Creates a new device for the specified user or current user if no user ID is provided.',
@@ -48,6 +50,7 @@ export class DeviceController {
   }
 
   @Get()
+  @UserRateLimit(10, 60)
   @ApiOperation({
     summary: 'Retrieve devices',
     description:
@@ -88,6 +91,7 @@ export class DeviceController {
   }
 
   @Get(':id')
+  @UserRateLimit(10, 60)
   async getDeviceById(
     @CurrentUser() currentUser: CurrentUserDto,
     @Param('id') id: string,
@@ -100,6 +104,7 @@ export class DeviceController {
   }
 
   @Patch(':id')
+  @UserRateLimit(5, 60)
   @ApiOperation({
     summary: 'Update a device',
     description:
@@ -118,6 +123,7 @@ export class DeviceController {
   }
 
   @Delete(':id')
+  @UserRateLimit(8, 60)
   @ApiOperation({
     summary: 'Delete a device',
     description: 'Deletes the specified device by ID.',

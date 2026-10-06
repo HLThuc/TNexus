@@ -68,13 +68,13 @@ export class RpcService implements OnModuleInit {
       if (deviceStatus === DeviceStatusEnum.OFFLINE) {
         rpcPersistent.status = RpcPersistentStatusEnum.QUEUED;
         const res = await this.dataSource.transaction(async (manager) => {
+          await manager.query(`SELECT pg_advisory_xact_lock(hashtextextended('rpc-persi:' || $1, 0))`, [deviceId]);
           const count = await manager.count(RpcPersistent, {
             where: {
               deviceId,
               expiresAt: MoreThan(new Date()),
               status: RpcPersistentStatusEnum.QUEUED,
             },
-            lock: { mode: 'pessimistic_write' },
           });
           if (count >= this.maxQueued) {
             throw new BadRequestException('The device command queue is full; please wait for the device to respond.');

@@ -87,9 +87,9 @@ export class DeviceService implements OnModuleInit {
     });
     const res = await this.dataSource.transaction(async (manager) => {
       if (userId === currentUser.id && currentUser.role === UserRoleEnum.USER) {
+        await manager.query(`SELECT pg_advisory_xact_lock(hashtextextended('devices:' || $1, 0))`, [userId]);
         const deviceCount = await manager.count(Device, {
           where: { userId: userId },
-          lock: { mode: 'pessimistic_write' },
         });
         if (deviceCount >= this.userMaxDevice) {
           throw new BadRequestException('You have reached the maximum allowed devices for your account.');

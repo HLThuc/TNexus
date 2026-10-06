@@ -14,4 +14,3 @@
 ## TODO
 
 - verify email domain
-- optomize pagination

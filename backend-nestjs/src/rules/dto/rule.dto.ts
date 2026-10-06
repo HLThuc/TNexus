@@ -1,6 +1,5 @@
 import { CompareOperatorEnum, TelemetryScopeEnum } from '@/shared/data/common.enum';
 import { IsFuture } from '@/shared/decorators/is-future.decorator';
-import { PaginationQueryDto } from '@/shared/dtos/pagination.dto';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -186,7 +185,7 @@ export class CreateRuleDto {
 
 export class UpdateRuleDto extends CreateRuleDto {}
 
-export class GetRulesByUserIdQuery extends PaginationQueryDto {
+export class GetRulesByUserIdQuery {
   @IsOptional()
   @Type(() => String)
   @IsString()

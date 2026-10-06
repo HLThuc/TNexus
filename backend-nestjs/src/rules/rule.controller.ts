@@ -1,7 +1,6 @@
 import { CurrentUser } from '@/auth/decorators/current-user.decorator';
 import { UserRateLimit } from '@/rate-limit/constants/rate-limit.data';
 import { UserRateLimitGuard } from '@/rate-limit/guards/user-rate-limit.guard';
-import { PaginationResponse } from '@/shared/dtos/pagination.dto';
 import { CurrentUserDto } from '@/users/dto/user.dto';
 import { Body, Controller, Delete, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
@@ -49,18 +48,6 @@ export class RuleController {
     type: String,
     description: 'User Id (e.g. 1, 2...).',
   })
-  @ApiQuery({
-    name: 'page',
-    required: false,
-    type: Number,
-    description: 'Page number (e.g. 1, 2...). Default: 1',
-  })
-  @ApiQuery({
-    name: 'limit',
-    required: false,
-    type: Number,
-    description: 'Number of items per page (e.g. 10, 20...). Default: 20',
-  })
   @ApiOperation({
     summary: 'Get rules with optional filtering by user ID',
     description:
@@ -70,18 +57,12 @@ export class RuleController {
   async getRules(
     @CurrentUser() currentUserdto: CurrentUserDto,
     @Query() query: GetRulesByUserIdQuery,
-  ): Promise<{ success: boolean; data: Rule[]; pagination: PaginationResponse }> {
-    const { userId, page, limit } = query;
-    const { data, pagination } = await this.ruleService.getRulesByUserId(
-      userId,
-      page || 1,
-      limit || 20,
-      currentUserdto,
-    );
+  ): Promise<{ success: boolean; data: Rule[] }> {
+    const { userId } = query;
+    const data = await this.ruleService.getRulesByUserId(userId, currentUserdto);
     return {
       success: true,
       data,
-      pagination,
     };
   }
 

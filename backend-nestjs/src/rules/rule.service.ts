@@ -3,7 +3,6 @@ import { JwtPayload } from '@/auth/constants/auth.data';
 import { DeviceService } from '@/devices/device.service';
 import { RedisService } from '@/redis/redis.service';
 import { TelemetryScopeEnum } from '@/shared/data/common.enum';
-import { PaginationResponse } from '@/shared/dtos/pagination.dto';
 import { compareTelemetryData } from '@/shared/utils/compare.util';
 import { UserService } from '@/users/user.service';
 import {
@@ -115,11 +114,11 @@ export class RuleService implements OnApplicationBootstrap {
       isActive: payload.isActive,
     });
     return this.dataSource.transaction(async (manager) => {
+      await manager.query(`SELECT pg_advisory_xact_lock(hashtextextended('rules:' || $1, 0))`, [payload.userId]);
       const currentCount = await manager.count(Rule, {
         where: {
           userId: payload.userId,
         },
-        lock: { mode: 'pessimistic_write' },
       });
       if (currentCount >= this.maxRulePerUser) {
         throw new BadRequestException(`Device has reached the maximum limit of ${this.maxRulePerUser} rules`);
@@ -163,50 +162,15 @@ export class RuleService implements OnApplicationBootstrap {
     return rule;
   }
 
-  async getRulesByUserId(
-    userId: string | undefined,
-    page: number,
-    limit: number,
-    currentUser: JwtPayload,
-  ): Promise<{ data: Rule[]; pagination: PaginationResponse }> {
+  async getRulesByUserId(userId: string | undefined, currentUser: JwtPayload): Promise<Rule[]> {
     if (userId) {
       await this.userService.validateUserManager(currentUser, userId);
     }
-    const totalItem = await this.ruleRepository
-      .createQueryBuilder('rule')
-      .leftJoinAndSelect('rule.ruleActions', 'actions')
-      .where('rule.userId = :userId', { userId: userId || currentUser.id })
-      .getCount();
-    const totalPage = Math.ceil(totalItem / limit);
-    if (!totalItem || page > totalPage) {
-      return {
-        data: [],
-        pagination: {
-          page,
-          limit,
-          totalItem,
-          totalPage,
-          canNext: page < totalPage,
-          canPrev: page > 1,
-        },
-      };
-    }
-    const data = await this.ruleRepository
+    return await this.ruleRepository
       .createQueryBuilder('rule')
       .leftJoinAndSelect('rule.ruleActions', 'actions')
       .where('rule.userId = :userId', { userId: userId || currentUser.id })
       .getMany();
-    return {
-      data,
-      pagination: {
-        page,
-        limit,
-        totalItem,
-        totalPage,
-        canNext: page < totalPage,
-        canPrev: page > 1,
-      },
-    };
   }
 
   async updateRule(id: string, payload: UpdateRuleDto, currentUser: JwtPayload): Promise<Rule> {

@@ -3,25 +3,10 @@ import type { TelemetryBodyData } from '@/telemetry/constants/telemetry.data';
 import { DeleteTelemetryDto, GetTelemetryDto } from '@/telemetry/dto/telemetry.dto';
 import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsEnum, IsNotEmpty, IsNotEmptyObject, IsObject, IsString } from 'class-validator';
+import { IsEnum, IsNotEmpty, IsNotEmptyObject, IsObject } from 'class-validator';
 import { AttributeScopeEnum } from '../constants/attribute.data';
 
 export class SaveAttributeDto {
-  @IsNotEmpty()
-  @IsString()
-  @ApiProperty({
-    example: '1',
-  })
-  deviceId!: string;
-
-  @IsNotEmpty()
-  @IsEnum(AttributeScopeEnum)
-  @ApiProperty({
-    example: AttributeScopeEnum.CLIENT,
-    description: 'attribute scope',
-  })
-  scope!: AttributeScopeEnum;
-
   @IsObject({ message: 'Body must be a JSON object' })
   @IsNotEmptyObject(
     {},

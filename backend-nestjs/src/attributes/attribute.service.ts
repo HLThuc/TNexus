@@ -70,9 +70,14 @@ export class AttributeService {
     return `attlm:${deviceId}:${scope}`;
   }
 
-  async checkFieldLimitNumber(payload: SaveAttributeType, retry: number = 0): Promise<boolean> {
+  async checkFieldLimitNumber(
+    deviceId: string,
+    scope: AttributeScopeEnum,
+    payload: SaveAttributeType,
+    retry: number = 0,
+  ): Promise<boolean> {
     if (retry > 3) throw new BadRequestException('check field limit failed');
-    const { deviceId, scope, data } = payload;
+    const { data } = payload;
     const hashKey = this.genLimitHkey(deviceId, scope);
     const redisClient = this.redisService.redisClient;
     const newMetricNames = Object.keys(data);
@@ -113,7 +118,7 @@ export class AttributeService {
         }
       });
       if (isProducer && result.status === 'ok' && result.data !== undefined) return result.data;
-      else return this.checkFieldLimitNumber(payload, retry + 1);
+      else return this.checkFieldLimitNumber(deviceId, scope, payload, retry + 1);
     }
     return cachedStatus === 1;
   }
@@ -123,23 +128,26 @@ export class AttributeService {
     await this.redisService.del(hashKey);
   }
 
-  async saveAttribute(payload: SaveAttributeType, currentUser?: JwtPayload): Promise<void> {
+  async saveAttribute(
+    deviceId: string,
+    scope: AttributeScopeEnum,
+    payload: SaveAttributeType,
+    currentUser?: JwtPayload,
+  ): Promise<void> {
     let device: DeviceData;
     if (currentUser) {
-      device = await this.deviceService.validateDeviceOwnership(payload.deviceId, currentUser);
+      device = await this.deviceService.validateDeviceOwnership(deviceId, currentUser);
     } else {
-      device = await this.deviceService.validateAndGetDevice(payload.deviceId);
+      device = await this.deviceService.validateAndGetDevice(deviceId);
     }
-    const canSave = await this.checkFieldLimitNumber(payload);
+    const canSave = await this.checkFieldLimitNumber(deviceId, scope, payload);
     if (!canSave) {
       if (currentUser) {
-        throw new BadRequestException(
-          `The number of data fields in your ${payload.scope} has exceed ${this.maxFieldNumber}`,
-        );
+        throw new BadRequestException(`The number of data fields in your ${scope} has exceed ${this.maxFieldNumber}`);
       }
       return;
     }
-    const { data, deviceId, scope } = payload;
+    const { data } = payload;
     const dataPairs = Object.entries(data);
     const now = new Date();
     if (!dataPairs.length) return;
@@ -201,7 +209,7 @@ export class AttributeService {
     }
     for (const [key, value] of dataPairs) {
       try {
-        await this.ruleService.checkThresholdAndProcess(payload.deviceId, payload.scope, key, value);
+        await this.ruleService.checkThresholdAndProcess(deviceId, scope, key, value);
       } catch (err) {
         this.logger.error(`check threshold attribute error: ${err}`);
       }

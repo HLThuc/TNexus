@@ -1,9 +1,10 @@
 import { CurrentUser } from '@/auth/decorators/current-user.decorator';
 import { RolesGuard } from '@/auth/guards/roles.guard';
 import { CurrentUserDto } from '@/users/dto/user.dto';
-import { Body, Controller, Delete, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { isEnum } from 'class-validator';
 import { AttributeService } from './attribute.service';
 import { AttributeData, AttributeScopeEnum } from './constants/attribute.data';
 import { DeleteAttributeDto, GetAttributeDto, SaveAttributeDto } from './dto/attribute.dto';
@@ -15,18 +16,36 @@ import { DeleteAttributeDto, GetAttributeDto, SaveAttributeDto } from './dto/att
 export class AttributeController {
   constructor(private readonly attributeService: AttributeService) {}
 
-  @Post()
+  @Post('devices/:deviceId/:scope')
   @ApiOperation({
     summary: 'Save or update an attribute',
     description:
       'This endpoint allows users to save or update a device attribute. \
         The request body must contain the necessary details for saving the attribute.',
   })
+  @ApiParam({
+    name: 'deviceId',
+    required: true,
+    type: String,
+    description: 'Device Id (e.g. 1, 2...).',
+  })
+  @ApiParam({
+    name: 'scope',
+    required: true,
+    type: String,
+    enum: AttributeScopeEnum,
+    description: 'Device attribute scope',
+  })
   async pushAttribute(
     @CurrentUser() currentUser: CurrentUserDto,
     @Body() body: SaveAttributeDto,
+    @Param('deviceId') deviceId: string,
+    @Param('scope') scope: AttributeScopeEnum,
   ): Promise<{ success: boolean }> {
-    await this.attributeService.saveAttribute(body, currentUser);
+    if (!isEnum(scope, AttributeScopeEnum)) {
+      throw new BadRequestException('invalid input scope');
+    }
+    await this.attributeService.saveAttribute(deviceId, scope, body, currentUser);
     return { success: true };
   }
 

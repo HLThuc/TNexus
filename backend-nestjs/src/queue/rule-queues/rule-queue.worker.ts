@@ -81,11 +81,13 @@ export class RuleQueueWorker implements OnModuleInit, OnModuleDestroy {
       } else {
         const actionConfig = action.actionConfig;
         const atData: SaveAttributeType = {
-          deviceId: actionConfig.deviceId,
-          scope: telemetryToAttributeScope(actionConfig.scope),
           data: { [actionConfig.metricName]: actionConfig.value },
         };
-        await this.attributeService.saveAttribute(atData);
+        await this.attributeService.saveAttribute(
+          actionConfig.deviceId,
+          telemetryToAttributeScope(actionConfig.scope),
+          atData,
+        );
       }
       // TODO: notify to devices if needed
     } else if (action.actionType === RuleActionTypeEnum.NOTIFICATION) {

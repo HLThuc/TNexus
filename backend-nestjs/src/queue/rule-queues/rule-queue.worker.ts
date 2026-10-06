@@ -75,10 +75,9 @@ export class RuleQueueWorker implements OnModuleInit, OnModuleDestroy {
       if (action.actionConfig.scope === TelemetryScopeEnum.TELEMETRY) {
         const actionConfig = action.actionConfig;
         const tlData: saveTelemetryType = {
-          deviceId: actionConfig.deviceId,
           data: { [actionConfig.metricName]: actionConfig.value },
         };
-        await this.telemetryService.saveData(tlData);
+        await this.telemetryService.saveData(actionConfig.deviceId, tlData);
       } else {
         const actionConfig = action.actionConfig;
         const atData: SaveAttributeType = {

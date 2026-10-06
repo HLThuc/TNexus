@@ -17,13 +17,6 @@ import {
 import type { TelemetryBodyData } from '../constants/telemetry.data';
 
 export class saveTelemetryDto {
-  @IsString()
-  @IsNotEmpty()
-  @ApiProperty({
-    example: '1',
-  })
-  deviceId!: string;
-
   @IsObject({ message: 'Body must be a JSON object' })
   @IsNotEmptyObject(
     {},

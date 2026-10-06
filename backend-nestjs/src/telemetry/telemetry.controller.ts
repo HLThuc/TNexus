@@ -16,16 +16,23 @@ import { TelemetryService } from './telemetry.service';
 export class TelemetryController {
   constructor(private readonly telemetryService: TelemetryService) {}
 
-  @Post()
+  @Post('devices/:deviceId')
   @ApiOperation({
     summary: 'Insert new telemetry data',
     description: 'Saves new telemetry data for a specific device associated with the authenticated user.',
   })
+  @ApiParam({
+    name: 'deviceId',
+    required: true,
+    type: String,
+    description: 'Device Id (e.g. 1, 2...).',
+  })
   async saveData(
     @CurrentUser() currentUser: CurrentUserDto,
     @Body() body: saveTelemetryDto,
+    @Param('deviceId') deviceId: string,
   ): Promise<{ success: boolean }> {
-    await this.telemetryService.saveData(body, currentUser);
+    await this.telemetryService.saveData(deviceId, body, currentUser);
     return { success: true };
   }
 

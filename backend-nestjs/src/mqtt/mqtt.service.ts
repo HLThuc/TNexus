@@ -89,8 +89,7 @@ export class MqttService implements OnModuleInit {
       const scopeEnum = scope as mqttScopeEnum;
       if (scopeEnum === mqttScopeEnum.telemetry) {
         if (!isPlainObject(message)) return;
-        await this.telemetryService.saveData({
-          deviceId: device.id,
+        await this.telemetryService.saveData(device.id, {
           data: message,
         });
       } else if (scopeEnum === mqttScopeEnum.rpc && splitedTopic.length > 5) {

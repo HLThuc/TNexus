@@ -75,9 +75,9 @@ export class TelemetryService {
     private readonly dataSource: DataSource,
   ) {}
 
-  async checkFieldLimitNumber(payload: saveTelemetryType, retry: number = 0): Promise<boolean> {
+  async checkFieldLimitNumber(deviceId: string, payload: saveTelemetryType, retry: number = 0): Promise<boolean> {
     if (retry > 3) throw new BadRequestException('check field limit failed');
-    const { deviceId, data } = payload;
+    const { data } = payload;
     const hashKey = `tllm:${deviceId}`;
     const redisClient = this.redisService.redisClient;
     const newMetricNames = Object.keys(data);
@@ -117,7 +117,7 @@ export class TelemetryService {
         }
       });
       if (isProducer && result.status === 'ok' && result.data !== undefined) return result.data;
-      else return this.checkFieldLimitNumber(payload, retry + 1);
+      else return this.checkFieldLimitNumber(deviceId, payload, retry + 1);
     }
     return cachedStatus === 1;
   }
@@ -127,13 +127,13 @@ export class TelemetryService {
     await this.redisService.del(hashKey);
   }
 
-  async saveData(payload: saveTelemetryType, currentUser?: JwtPayload): Promise<void> {
-    if (currentUser) await this.deviceService.validateDeviceOwnership(payload.deviceId, currentUser);
-    const { deviceId, data } = payload;
+  async saveData(deviceId: string, payload: saveTelemetryType, currentUser?: JwtPayload): Promise<void> {
+    if (currentUser) await this.deviceService.validateDeviceOwnership(deviceId, currentUser);
+    const { data } = payload;
     if (typeof payload.data !== 'object') {
       throw new HttpException('data input must be object type', HttpStatus.FORBIDDEN);
     }
-    const satifyFieldLimit = await this.checkFieldLimitNumber(payload);
+    const satifyFieldLimit = await this.checkFieldLimitNumber(deviceId, payload);
     if (!satifyFieldLimit) {
       if (currentUser) {
         throw new BadRequestException(`The number of data fields has exceed ${this.maxFieldNumber}`);
@@ -155,7 +155,7 @@ export class TelemetryService {
     );
     for (const [key, value] of Object.entries(data)) {
       try {
-        await this.ruleService.checkThresholdAndProcess(payload.deviceId, TelemetryScopeEnum.TELEMETRY, key, value);
+        await this.ruleService.checkThresholdAndProcess(deviceId, TelemetryScopeEnum.TELEMETRY, key, value);
       } catch (err) {
         this.logger.error(`check rule threshold failed with error: ${err}`);
       }
@@ -164,7 +164,7 @@ export class TelemetryService {
         value: value,
       };
     }
-    await this.deviceLatestMetricCacheService.saveMulti(payload.deviceId, cacheData);
+    await this.deviceLatestMetricCacheService.saveMulti(deviceId, cacheData);
   }
 
   async getLatestTelemetryData(

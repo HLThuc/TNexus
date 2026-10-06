@@ -1,6 +1,7 @@
 // src/auth/auth.service.ts
 import { EmailForgotPassword, EmailOtp, EmailTemplateTypeEnum } from '@/email/constants/email.data';
 import { EmailQueueService } from '@/queue/email-queues/email-queue.service';
+import { RateLimitService } from '@/rate-limit/rate-limit.service';
 import { RedisService } from '@/redis/redis.service';
 import { UserStatusEnum } from '@/users/constants/user.data';
 import { User } from '@/users/entities/user.entity';
@@ -30,6 +31,7 @@ export class AuthService implements OnModuleInit {
     private readonly redisService: RedisService,
     private readonly emailQueueService: EmailQueueService,
     private readonly configService: ConfigService,
+    private readonly rateLimitService: RateLimitService,
   ) {}
 
   onModuleInit() {
@@ -143,8 +145,12 @@ export class AuthService implements OnModuleInit {
   }
 
   async sendOtp(email: string): Promise<void> {
-    const otp = this.generateOtp();
     const redisKey = `otp:${email}`;
+    const allowed = await this.rateLimitService.isAllowed(redisKey, 1, 60);
+    if (!allowed) {
+      throw new HttpException('too many request', HttpStatus.TOO_MANY_REQUESTS);
+    }
+    const otp = this.generateOtp();
     const TTL_SECONDS = 300; // 5 minute
     // Save OTP to Redis with TTL 300s
     const data = { otp, remainRetry: 3 };

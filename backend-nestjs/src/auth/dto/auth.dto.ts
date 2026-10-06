@@ -2,7 +2,7 @@ import { UserRoleEnum } from '@/users/constants/user.data';
 import { CreateUserDto } from '@/users/dto/user.dto';
 import { User } from '@/users/entities/user.entity';
 import { ApiProperty } from '@nestjs/swagger';
-import { IsEmail, IsIn, IsNotEmpty, IsString, IsStrongPassword } from 'class-validator';
+import { IsEmail, IsIn, IsNotEmpty, IsString, IsStrongPassword, MaxLength, MinLength } from 'class-validator';
 
 export class LoginDto {
   @IsNotEmpty()
@@ -53,6 +53,8 @@ export class LoginResponse {
 export class sendOtpDto {
   @IsNotEmpty()
   @IsEmail()
+  @MinLength(6)
+  @MaxLength(254)
   @ApiProperty({
     example: 'admin@example.com',
     description: 'Register Email',

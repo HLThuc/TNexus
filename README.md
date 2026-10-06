@@ -14,5 +14,4 @@
 ## TODO
 
 - verify email domain
-- rate limit otp sending rate by user email
 - optomize pagination

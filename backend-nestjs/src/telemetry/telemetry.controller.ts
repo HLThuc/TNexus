@@ -1,5 +1,7 @@
 import { CurrentUser } from '@/auth/decorators/current-user.decorator';
-import { RolesGuard } from '@/auth/guards/roles.guard';
+import { DeviceRateLimit, UserRateLimit } from '@/rate-limit/constants/rate-limit.data';
+import { DeviceRateLimitGuard } from '@/rate-limit/guards/device-rate-limit.guard';
+import { UserRateLimitGuard } from '@/rate-limit/guards/user-rate-limit.guard';
 import { OrderByEnum } from '@/shared/data/common.enum';
 import { CurrentUserDto } from '@/users/dto/user.dto';
 import { Body, Controller, Delete, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
@@ -12,11 +14,13 @@ import { TelemetryService } from './telemetry.service';
 @ApiTags('4. telemetry')
 @Controller('telemetry')
 @ApiBearerAuth('JWT-auth')
-@UseGuards(AuthGuard('jwt'), RolesGuard)
+@UseGuards(AuthGuard('jwt'), UserRateLimitGuard, DeviceRateLimitGuard)
 export class TelemetryController {
   constructor(private readonly telemetryService: TelemetryService) {}
 
   @Post('devices/:deviceId')
+  @UserRateLimit(40, 10)
+  @DeviceRateLimit(20, 10)
   @ApiOperation({
     summary: 'Insert new telemetry data',
     description: 'Saves new telemetry data for a specific device associated with the authenticated user.',
@@ -37,6 +41,8 @@ export class TelemetryController {
   }
 
   @Get('devices/:deviceId/history')
+  @UserRateLimit(30, 60)
+  @DeviceRateLimit(15, 60)
   @ApiOperation({
     summary: 'Get latest telemetry data',
     description: 'Retrieves the most recent telemetry data for the authenticated user.',
@@ -96,6 +102,8 @@ export class TelemetryController {
   }
 
   @Get('devices/:deviceId/latest')
+  @UserRateLimit(40, 20)
+  @DeviceRateLimit(20, 20)
   @ApiOperation({
     summary: 'Get latest telemetry data',
     description: 'Retrieves the most recent telemetry data for the authenticated user.',
@@ -127,6 +135,8 @@ export class TelemetryController {
   }
 
   @Delete('devices/:deviceId')
+  @UserRateLimit(20, 10)
+  @DeviceRateLimit(10, 10)
   @ApiOperation({
     summary: 'Delete telemetry data',
     description: 'Deletes telemetry data for a specific device and key associated with the authenticated user.',

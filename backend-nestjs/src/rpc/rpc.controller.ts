@@ -1,5 +1,6 @@
 import { CurrentUser } from '@/auth/decorators/current-user.decorator';
-import { UserRateLimit } from '@/rate-limit/constants/rate-limit.data';
+import { DeviceRateLimit, UserRateLimit } from '@/rate-limit/constants/rate-limit.data';
+import { DeviceRateLimitGuard } from '@/rate-limit/guards/device-rate-limit.guard';
 import { UserRateLimitGuard } from '@/rate-limit/guards/user-rate-limit.guard';
 import { PaginationQueryDto, PaginationResponse } from '@/shared/dtos/pagination.dto';
 import { CurrentUserDto } from '@/users/dto/user.dto';
@@ -13,11 +14,13 @@ import { RpcService } from './rpc.service';
 @ApiTags('7. Rpc')
 @Controller('rpc')
 @ApiBearerAuth('JWT-auth')
-@UseGuards(AuthGuard('jwt'), UserRateLimitGuard)
+@UseGuards(AuthGuard('jwt'), UserRateLimitGuard, DeviceRateLimitGuard)
 export class RpcController {
   constructor(private readonly rpcService: RpcService) {}
 
   @Post('devices/:deviceId/request')
+  @UserRateLimit(20, 10)
+  @DeviceRateLimit(10, 10)
   @ApiOperation({
     summary: 'Send an RPC request to a device',
     description:
@@ -36,6 +39,9 @@ export class RpcController {
     return { success: true, data: result };
   }
 
+  @Get('persistent/devices/:deviceId')
+  @UserRateLimit(20, 10)
+  @DeviceRateLimit(10, 10)
   @ApiQuery({
     name: 'page',
     required: false,
@@ -48,7 +54,6 @@ export class RpcController {
     type: Number,
     description: 'Number of items per page (e.g. 10, 20...). Default: 20',
   })
-  @Get('persistent/devices/:deviceId')
   @ApiOperation({
     summary: 'Retrieve persistent RPC requests for a device with pagination',
     description:

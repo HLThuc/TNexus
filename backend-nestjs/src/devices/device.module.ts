@@ -1,5 +1,4 @@
 import { DeviceEventsModule } from '@/device-events/device-event.module';
-import { RateLimitModule } from '@/rate-limit/rate-limit.module';
 import { RedisModule } from '@/redis/redis.module';
 import { UserModule } from '@/users/user.module';
 import { Module } from '@nestjs/common';
@@ -9,7 +8,7 @@ import { DeviceService } from './device.service';
 import { Device } from './entities/device.entity';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Device]), UserModule, RedisModule, DeviceEventsModule, RateLimitModule],
+  imports: [TypeOrmModule.forFeature([Device]), UserModule, RedisModule, DeviceEventsModule],
   exports: [DeviceService],
   controllers: [DeviceController],
   providers: [DeviceService],

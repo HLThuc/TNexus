@@ -1,5 +1,7 @@
 import { CurrentUser } from '@/auth/decorators/current-user.decorator';
-import { RolesGuard } from '@/auth/guards/roles.guard';
+import { DeviceRateLimit, UserRateLimit } from '@/rate-limit/constants/rate-limit.data';
+import { DeviceRateLimitGuard } from '@/rate-limit/guards/device-rate-limit.guard';
+import { UserRateLimitGuard } from '@/rate-limit/guards/user-rate-limit.guard';
 import { CurrentUserDto } from '@/users/dto/user.dto';
 import { BadRequestException, Body, Controller, Delete, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
@@ -12,11 +14,13 @@ import { DeleteAttributeDto, GetAttributeDto, SaveAttributeDto } from './dto/att
 @ApiTags('5. attributes')
 @Controller('attributes')
 @ApiBearerAuth('JWT-auth')
-@UseGuards(AuthGuard('jwt'), RolesGuard)
+@UseGuards(AuthGuard('jwt'), UserRateLimitGuard, DeviceRateLimitGuard)
 export class AttributeController {
   constructor(private readonly attributeService: AttributeService) {}
 
   @Post('devices/:deviceId/:scope')
+  @UserRateLimit(10, 10)
+  @DeviceRateLimit(5, 10)
   @ApiOperation({
     summary: 'Save or update an attribute',
     description:
@@ -50,6 +54,8 @@ export class AttributeController {
   }
 
   @Get('devices/:deviceId')
+  @UserRateLimit(20, 10)
+  @DeviceRateLimit(10, 10)
   @ApiOperation({
     summary: 'Retrieve attributes by device and scope',
     description:
@@ -91,6 +97,8 @@ export class AttributeController {
   }
 
   @Delete('devices/:deviceId')
+  @UserRateLimit(20, 10)
+  @DeviceRateLimit(10, 10)
   @ApiOperation({
     summary: 'Delete attributes by device and scope',
     description:

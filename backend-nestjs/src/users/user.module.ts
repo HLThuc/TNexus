@@ -1,5 +1,4 @@
 // src/user/user.module.ts
-import { RateLimitModule } from '@/rate-limit/rate-limit.module';
 import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -9,7 +8,7 @@ import { UserController } from './user.controller';
 import { UserService } from './user.service';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([User]), JwtModule.register({}), RateLimitModule],
+  imports: [TypeOrmModule.forFeature([User]), JwtModule.register({})],
   providers: [UserService, SuperAdminSeed],
   controllers: [UserController],
   exports: [UserService],

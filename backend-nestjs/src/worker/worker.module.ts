@@ -20,6 +20,7 @@ import { FlushTelemetryCron } from './tasks/flush-telemetry.cron';
     TypeOrmModule.forFeature([Telemetry, DeviceLatestMetric, User, Device, Attribute, Rule, DeviceEvent]),
     ConfigModule.forRoot({
       isGlobal: true,
+      validatePredefined: false,
     }),
   ],
   providers: [FlushTelemetryCron, CleanDatabaseCron],

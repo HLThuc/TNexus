@@ -26,7 +26,10 @@ import { WebsocketModule } from './websockets/websocket.module';
       ...AppDataSource.options,
       autoLoadEntities: true,
     }),
-    ConfigModule.forRoot({ isGlobal: true }),
+    ConfigModule.forRoot({
+      isGlobal: true,
+      validatePredefined: false,
+    }),
     AuthModule,
     EmailModule,
     EventEmitterModule.forRoot(),

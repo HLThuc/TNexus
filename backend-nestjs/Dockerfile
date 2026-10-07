@@ -1,17 +1,26 @@
-FROM node:22-alpine
-
+# Stage 1: build
+FROM node:22-alpine AS builder
 RUN apk add --no-cache yarn
-
 WORKDIR /app
+COPY package*.json ./
+RUN yarn install --frozen-lockfile
+COPY . .
+RUN yarn build
 
-# Copy package files và cài dependencies
+# Stage 2: dev
+FROM node:22-alpine AS dev
+RUN apk add --no-cache yarn
+WORKDIR /app
 COPY package*.json ./
 RUN yarn install
-
-# Copy source code
 COPY . .
-
-EXPOSE 3456
-
-# Chạy dev mode
 CMD ["yarn", "start:dev"]
+
+# Stage 3: prod
+FROM node:22-alpine AS prod
+RUN apk add --no-cache yarn
+WORKDIR /app
+COPY package*.json ./
+RUN yarn install --frozen-lockfile --production
+COPY --from=builder /app/dist ./dist
+CMD ["node", "dist/main"]

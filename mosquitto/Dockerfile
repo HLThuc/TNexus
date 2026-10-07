@@ -6,7 +6,8 @@ ENV REBUILD=$REBUILD_PLUGIN
 COPY mosquitto.conf /etc/mosquitto/mosquitto.conf
 
 USER root
-WORKDIR app
+WORKDIR /app
 
 COPY plugins .
 RUN chmod +x setup.sh && ./setup.sh
+USER mosquitto

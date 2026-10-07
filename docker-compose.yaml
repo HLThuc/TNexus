@@ -4,27 +4,40 @@ services:
     build:
       context: ./backend-nestjs
       dockerfile: Dockerfile
+      target: dev
+    env_file:
+      - .env
+      - ./backend-nestjs/.env
     ports:
       - "${BACKEND_PORT:-3000}:3456"
-    environment:
-      - NODE_ENV=development
-      - DB_HOST=postgres
-      - DB_PORT=${DB_PORT:-5432}
-      - DB_USER=${DB_USER:-postgres}
-      - DB_PASSWORD=${DB_PASSWORD:-password}
-      - REDIS_HOST=redis
-      - REDIS_PORT=${REDIS_PORT:-6379}
-      - REDIS_PASSWORD=${REDIS_PASSWORD:-redis_password}
     depends_on:
       - postgres
       - redis
       - mosquitto
-      - worker
     volumes:
       - ./backend-nestjs:/app
       - /app/node_modules
+    command: yarn start:dev
     networks:
-      - t-iot-network
+      - tnexus-network
+
+  worker:
+    build:
+      context: ./backend-nestjs
+      dockerfile: Dockerfile
+      target: dev
+    env_file:
+      - .env
+      - ./backend-nestjs/.env
+    depends_on:
+      - redis
+      - postgres
+    volumes:
+      - ./backend-nestjs/src:/app/src
+      - ./backend-nestjs/.env:/app/.env
+    command: yarn start:worker:dev
+    networks:
+      - tnexus-network
 
   # Frontend Service (Vue.js)
   frontend:
@@ -33,15 +46,14 @@ services:
       dockerfile: Dockerfile
     ports:
       - "${FRONTEND_PORT:-8080}:8080"
-    environment:
-      - VUE_APP_API_URL=http://backend:${BACKEND_PORT:-3456}
     depends_on:
       - backend
     volumes:
       - ./frontend-vuejs:/app
       - /app/node_modules
+    command: yarn dev -- --host 0.0.0.0 --port 8080
     networks:
-      - t-iot-network
+      - tnexus-network
 
   # PostgreSQL Database
   postgres:
@@ -53,12 +65,12 @@ services:
     environment:
       - POSTGRES_USER=${DB_USER:-postgres}
       - POSTGRES_PASSWORD=${DB_PASSWORD:-password}
-      - POSTGRES_DB=${DB_NAME:-t_iot_db}
+      - POSTGRES_DB=${DB_NAME:-t_nexus_db}
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./postgres/init-scripts:/docker-entrypoint-initdb.d
     networks:
-      - t-iot-network
+      - tnexus-network
 
   # Redis Cache
   redis:
@@ -73,7 +85,7 @@ services:
     volumes:
       - redis_data:/data
     networks:
-      - t-iot-network
+      - tnexus-network
 
   # MQTT Broker Eclipse Mosquitto
   mosquitto:
@@ -89,30 +101,7 @@ services:
       - mosquitto_data:/mosquitto/data
       - mosquitto_log:/mosquitto/log
     networks:
-      - t-iot-network
-
-  worker:
-    build:
-      context: ./backend-nestjs
-      dockerfile: Dockerfile.worker
-    environment:
-      - NODE_ENV=production
-    depends_on:
-      - redis
-      - postgres
-    volumes:
-      - ./backend-nestjs/src:/app/src
-      - ./backend-nestjs/.env:/app/.env
-    # deploy:
-    #   resources:
-    #     limits:
-    #       cpus: "0.5"
-    #       memory: 256M
-    #     reservations:
-    #       cpus: "0.1"
-    #       memory: 64M
-    networks:
-      - t-iot-network
+      - tnexus-network
 
 volumes:
   postgres_data:
@@ -121,5 +110,5 @@ volumes:
   mosquitto_log:
 
 networks:
-  t-iot-network:
+  tnexus-network:
     driver: bridge

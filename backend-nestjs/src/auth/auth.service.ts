@@ -25,6 +25,7 @@ export class AuthService implements OnModuleInit {
   `;
   private jwtRefreshSecret: string = '';
   private jwtRefreshExpiresIn: number = 0;
+  private frontEndUrl: string = '';
   constructor(
     private readonly usersService: UserService,
     private readonly jwtService: JwtService,
@@ -37,6 +38,7 @@ export class AuthService implements OnModuleInit {
   onModuleInit() {
     this.jwtRefreshSecret = this.configService.getOrThrow<string>('JWT_REFRESH_SECRET');
     this.jwtRefreshExpiresIn = +this.configService.getOrThrow<number>('JWT_REFRESH_EXPIRES_IN');
+    this.frontEndUrl = this.configService.getOrThrow<string>('FRONTEND_URL');
   }
 
   private generateOtp(): string {
@@ -196,7 +198,7 @@ export class AuthService implements OnModuleInit {
     const redisKey = `token:${email}`;
     const TTL_SECONDS = 300; // 5 minutes
     await this.redisService.set(redisKey, token, TTL_SECONDS);
-    const resetUrl = `${process.env.FRONTEND_URL}/reset-password?token=${token}&email=${email}`;
+    const resetUrl = `${this.frontEndUrl}/reset-password?token=${token}&email=${email}`;
     const emailData: EmailForgotPassword = {
       subject: 'Password Reset Request',
       templateContext: { resetUrl },

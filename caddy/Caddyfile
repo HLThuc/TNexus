@@ -10,14 +10,10 @@ api.thuchl.io.vn {
 
 # MQTT (WebSockets)
 mqtt.thuchl.io.vn:8883 {
-    tls {
-    }
     reverse_proxy mosquitto:1883
 }
 
 # MQTT over WebSocket + TLS (port 9443)
 mqtt.thuchl.io.vn:9443 {
-    tls {
-    }
     reverse_proxy mosquitto:9001
 }

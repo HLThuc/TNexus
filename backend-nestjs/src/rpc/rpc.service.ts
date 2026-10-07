@@ -103,6 +103,7 @@ export class RpcService implements OnModuleInit {
           data,
         }),
       );
+      return;
     }
     return new Promise((resolve, reject) => {
       const timer = setTimeout(

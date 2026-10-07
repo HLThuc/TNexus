@@ -1,0 +1,23 @@
+# Frontend (TNexus)
+tnexus.thuchl.io.vn {
+    reverse_proxy frontend:8080
+}
+
+# Backend API
+api.thuchl.io.vn {
+    reverse_proxy backend:3456
+}
+
+# MQTT (WebSockets)
+mqtt.thuchl.io.vn:8883 {
+    tls {
+    }
+    reverse_proxy mosquitto:1883
+}
+
+# MQTT over WebSocket + TLS (port 9443)
+mqtt.thuchl.io.vn:9443 {
+    tls {
+    }
+    reverse_proxy mosquitto:9001
+}

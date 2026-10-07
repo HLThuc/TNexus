@@ -14,3 +14,4 @@
 ## TODO
 
 - verify email domain
+- rate limit mqtt

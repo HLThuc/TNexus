@@ -8,8 +8,8 @@ services:
     env_file:
       - .env
       - ./backend-nestjs/.env
-    ports:
-      - "${BACKEND_PORT:-3000}:3456"
+    expose:
+      - 3456
     depends_on:
       - postgres
       - redis
@@ -61,8 +61,8 @@ services:
     build:
       context: ./frontend-vuejs
       dockerfile: Dockerfile
-    ports:
-      - "${FRONTEND_PORT:-8080}:8080"
+    expose:
+      - 8080
     depends_on:
       - backend
     deploy:
@@ -141,9 +141,9 @@ services:
       dockerfile: Dockerfile
       args:
         - REBUILD_PLUGIN=${REBUILD_MOSQUITTO_PLUGIN:-false}
-    ports:
-      - "${MQTT_TCP_PORT:-1883}:1883"
-      - "${MQTT_OVER_WS_PORT:-9001}:9001"
+    expose:
+      - 1883
+      - 9001
     volumes:
       - mosquitto_data:/mosquitto/data
       - mosquitto_log:/mosquitto/log
@@ -161,11 +161,31 @@ services:
     networks:
       - tnexus-network
 
+  caddy:
+    build:
+      context: ./caddy
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp" # For HTTP/3
+      - "8883:8883" # MQTT over TLS
+      - "9443:9443" # MQTT over WebSocket + TLS
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - tnexus-network
+
 volumes:
   postgres_data:
   redis_data:
   mosquitto_data:
   mosquitto_log:
+  caddy_data:
+  caddy_config:
 
 networks:
   tnexus-network:

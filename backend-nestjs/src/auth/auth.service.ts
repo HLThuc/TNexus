@@ -221,6 +221,9 @@ export class AuthService implements OnModuleInit {
     if (savedToken !== token) {
       throw new BadRequestException('Incorrect OTP!');
     }
+    if (user.status === UserStatusEnum.FORCE_CHANGE) {
+      user.status = UserStatusEnum.ACTIVE;
+    }
     const salt = bcrypt.genSaltSync(10);
     const hashedPassword = await bcrypt.hash(newPassword, salt);
     user.passwordHash = hashedPassword;

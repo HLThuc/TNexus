@@ -15,7 +15,6 @@ export type WsSubscribePayload = {
   jwt?: string;
   parsedJwt?: JwtPayload;
   channel?: string;
-  topic?: string;
 };
 
 export type wsUnsubscribePayload = {

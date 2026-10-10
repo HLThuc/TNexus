@@ -12,6 +12,7 @@ import {
   HttpException,
   HttpStatus,
   Injectable,
+  InternalServerErrorException,
   Logger,
   NotFoundException,
   OnModuleInit,
@@ -448,5 +449,36 @@ export class DeviceService implements OnModuleInit {
         }),
       );
     }
+  }
+
+  async getDeviceOwners(id: string): Promise<string[]> {
+    const device = await this.getDeviceCacheById(id);
+    let userParentId: string | null = '';
+    if (!device.userRole) {
+      const user = await this.userService.validateAndGetUser(device.userId);
+      device.userParentId = user.parentId;
+      device.userRole = user.role;
+      const newData = {
+        userParentId: user.parentId,
+        userRole: user.role,
+      };
+      userParentId = user.parentId;
+      await this.redisService.redisClient.hset(`dvid:${id}`, newData);
+    }
+    const superAdminId = await this.userService.getSuperAdminId();
+    if (device.userParentId === null) {
+      if (device.userId === superAdminId) {
+        return [superAdminId];
+      } else {
+        return [device.userId, superAdminId];
+      }
+    } else {
+      if (device.userRole === UserRoleEnum.USER && userParentId) {
+        return [device.userId, userParentId, superAdminId];
+      } else if (device.userRole === UserRoleEnum.ADMIN) {
+        return [device.userId, superAdminId];
+      }
+    }
+    throw new InternalServerErrorException('invalid device owner');
   }
 }

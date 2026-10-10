@@ -112,8 +112,8 @@ export class WebsocketService implements OnGatewayConnection, OnGatewayDisconnec
 
   @SubscribeMessage('subscribe')
   async handleSubscribe(client: WebsocketClient, payload: WsSubscribePayload): Promise<void> {
-    const { channel, jwt, topic } = payload;
-    if (!channel || !jwt || !topic) return;
+    const { channel, jwt } = payload;
+    if (!channel || !jwt) return;
     // validate channel
     const canContinueCallback = this.canSubscribeMap.get(channel);
     if (!canContinueCallback) {
@@ -129,6 +129,7 @@ export class WebsocketService implements OnGatewayConnection, OnGatewayDisconnec
     // validate by observer
     const canContinue = await canContinueCallback(client, payload);
     if (!canContinue) return;
+    const topic = parsedJwt.id;
     const expTime = parsedJwt.exp * 1000 - new Date().getTime();
     if (expTime <= 0) {
       client.close(4001, 'Token Expired');

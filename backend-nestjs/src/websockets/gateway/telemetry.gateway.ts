@@ -15,18 +15,11 @@ export class TelemetryGateway extends BaseWebsocketGateway {
     super(websocketService);
   }
 
-  async canSubscribe(_client: WebsocketClient, payload: WsSubscribePayload): Promise<boolean> {
-    const { channel, jwt, parsedJwt, topic: deviceId } = payload;
-    if (!channel || !jwt || !parsedJwt || !deviceId) return false;
-    try {
-      await this.deviceService.validateDeviceOwnership(deviceId, parsedJwt);
-      return true;
-    } catch {
-      return false;
-    }
+  canSubscribe(_client: WebsocketClient, _payload: WsSubscribePayload): boolean {
+    return true;
   }
 
-  broadcast(payload: TelemetryActionData): void {
+  broadcast(payload: TelemetryActionData, topics: string[]): void {
     const { deviceId, action, data, timestamp } = payload;
     const message = JSON.stringify({
       event: `${this.channel}:${action}`,
@@ -34,6 +27,6 @@ export class TelemetryGateway extends BaseWebsocketGateway {
       data,
       timestamp,
     });
-    this.publish(deviceId, message);
+    topics.forEach((topic) => this.publish(topic, message));
   }
 }

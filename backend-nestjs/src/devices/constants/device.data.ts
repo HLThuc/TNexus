@@ -1,3 +1,5 @@
+import { UserRoleEnum } from '@/users/constants/user.data';
+
 export enum DeviceStatusEnum {
   OFFLINE = 'offline',
   ONLINE = 'online',
@@ -20,4 +22,6 @@ export type DeviceData = {
   name: string;
   token: string;
   status: DeviceStatusEnum;
+  userParentId?: string | null;
+  userRole?: UserRoleEnum;
 };

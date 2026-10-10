@@ -15,18 +15,11 @@ export class DeviceEventGateway extends BaseWebsocketGateway {
     super(websocketService);
   }
 
-  async canSubscribe(_client: WebsocketClient, payload: WsSubscribePayload): Promise<boolean> {
-    const { channel, jwt, parsedJwt, topic: deviceId } = payload;
-    if (!channel || !jwt || !parsedJwt || !deviceId) return false;
-    try {
-      await this.deviceService.validateDeviceOwnership(deviceId, parsedJwt);
-      return true;
-    } catch {
-      return false;
-    }
+  canSubscribe(_client: WebsocketClient, _payload: WsSubscribePayload): boolean {
+    return true;
   }
 
-  broadcast(payload: DeviceEvent): void {
+  broadcast(payload: DeviceEvent, topics: string[]): void {
     const { deviceId, message, type, detail, timestamp } = payload;
     const content = JSON.stringify({
       event: `${this.channel}:${type}`,
@@ -37,6 +30,6 @@ export class DeviceEventGateway extends BaseWebsocketGateway {
       },
       timestamp,
     });
-    this.publish(deviceId, content);
+    topics.forEach((topic) => this.publish(topic, content));
   }
 }

@@ -14,17 +14,30 @@ import { RedisPubSubOnMsgCb } from './constants/redis.data';
 
 @Injectable()
 export class RedisService implements OnModuleInit, OnModuleDestroy {
-  private readonly luaHgetExp = `
+  private readonly luaHgetAllExp = `
     local hashKey = KEYS[1]
-    local deviceData = redis.call('HGETALL', hashKey)
-    if #deviceData == 0 then
+    local data = redis.call('HGETALL', hashKey)
+    if #data == 0 then
       return nil
     end
     local ttlSeconds = tonumber(ARGV[1])
     if ttlSeconds and ttlSeconds > 0 then
       redis.call('EXPIRE', hashKey, ttlSeconds)
     end
-    return deviceData
+    return data
+  `;
+  private readonly luaHgetExp = `
+    local hashKey = KEYS[1]
+    local fieldKey = KEYS[2]
+    local ttlSeconds = tonumber(ARGV[1])
+    local data = redis.call('HGET', hashKey, fieldKey)
+    if not data then
+      return nil
+    end
+    if ttlSeconds and ttlSeconds > 0 then
+      redis.call('HEXPIRE', hashKey, ttlSeconds, 'FIELDS', 1, fieldKey)
+    end
+    return data
   `;
   private logger = new Logger(RedisService.name);
   private client!: Redis;
@@ -117,11 +130,25 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     await this.pubSubClient.publish(channel, message);
   }
 
-  async hgetallEx(key: string, seconds?: number): Promise<Record<string, string>> {
-    if (!seconds) {
-      return await this.client.hgetall(key);
+  async hsetex(hkey: string, fieldKey: string, value: string | number, seconds: number): Promise<void> {
+    const result = await this.client
+      .pipeline()
+      .hset(hkey, { [fieldKey]: value })
+      .hexpire(hkey, seconds, 'FIELDS', 1, fieldKey)
+      .exec();
+    if (!result || result.length !== 2 || result[0][0] !== null || result[1][0] !== null) {
+      throw new InternalServerErrorException('redis hsetex errror');
     }
-    const result = await this.client.eval(this.luaHgetExp, 1, key, seconds);
+  }
+
+  async hgetex(hkey: string, fieldKey: string, seconds: number): Promise<string | number | null> {
+    const result = await this.client.eval(this.luaHgetExp, 2, hkey, fieldKey, seconds);
+    if (typeof result === 'string' || typeof result === 'number') return result;
+    return null;
+  }
+
+  async hgetallEx(key: string, seconds: number): Promise<Record<string, string>> {
+    const result = await this.client.eval(this.luaHgetAllExp, 1, key, seconds);
     if (!result || !Array.isArray(result) || !result.length) return {};
     const records: Record<string, string> = {};
     for (let i = 0; i < result.length - 1; i += 2) {

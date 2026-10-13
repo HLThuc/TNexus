@@ -6,7 +6,14 @@ import { RedisService } from '@/redis/redis.service';
 import { UserStatusEnum } from '@/users/constants/user.data';
 import { User } from '@/users/entities/user.entity';
 import { UserService } from '@/users/user.service';
-import { BadRequestException, HttpException, HttpStatus, Injectable, OnModuleInit } from '@nestjs/common';
+import {
+  BadRequestException,
+  HttpException,
+  HttpStatus,
+  Injectable,
+  OnModuleInit,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
@@ -48,6 +55,10 @@ export class AuthService implements OnModuleInit {
   async verifyJwt(jwt: string): Promise<JwtFullData | null> {
     try {
       const payload: JwtFullData = await this.jwtService.verifyAsync(jwt);
+      const isDeleted = await this.usersService.isDeleted(payload.id);
+      if (isDeleted) {
+        throw new UnauthorizedException('user has been delete');
+      }
       return payload;
     } catch {
       return null;

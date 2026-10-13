@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { UserService } from '@/users/user.service';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
@@ -6,7 +7,10 @@ import { JwtPayload } from './constants/auth.data';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
-  constructor(configService: ConfigService) {
+  constructor(
+    configService: ConfigService,
+    private readonly userService: UserService,
+  ) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
@@ -17,7 +21,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   /**
    * Validates and transforms the decoded JWT payload
    */
-  validate(payload: JwtPayload): JwtPayload {
+  async validate(payload: JwtPayload): Promise<JwtPayload> {
+    const isDeleted = await this.userService.isDeleted(payload.id);
+    if (isDeleted) throw new UnauthorizedException('user has been deleted');
     return {
       email: payload.email,
       id: payload.id,

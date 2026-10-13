@@ -21,7 +21,7 @@ export class CreateAttributeTable1788326832055 implements MigrationInterface {
                 CONSTRAINT "PK_attributes_device_scope_key" PRIMARY KEY ("device_id", "scope", "key"),
                 CONSTRAINT "FK_attributes_device_id"
                   FOREIGN KEY ("device_id") REFERENCES "devices"("id")
-                  ON DELETE NO ACTION ON UPDATE NO ACTION
+                  ON DELETE CASCADE ON UPDATE NO ACTION
             )
         `);
   }

@@ -201,7 +201,7 @@ export class DeviceService implements OnModuleInit {
 
   async deleteDevice(currentUser: JwtPayload, id: string): Promise<void> {
     const device = await this.validateDeviceOwnership(id, currentUser);
-    const res = await this.deviceRepository.delete({
+    const res = await this.deviceRepository.softDelete({
       id: id,
     });
     if (res.affected === 0) {

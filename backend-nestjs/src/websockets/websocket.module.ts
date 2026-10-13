@@ -8,6 +8,7 @@ import { SharedAttributeGateway } from './gateway/shared-attribute.gateway';
 import { TelemetryGateway } from './gateway/telemetry.gateway';
 import { DataActionListener } from './listeners/data-action.listener';
 import { DeviceEventListener } from './listeners/device-event.listener';
+import { RemoveTopicListener } from './listeners/remove-topic.listener';
 import { WebsocketService } from './websocket.service';
 
 @Module({
@@ -22,6 +23,7 @@ import { WebsocketService } from './websocket.service';
     TelemetryGateway,
     DataActionListener,
     DeviceEventListener,
+    RemoveTopicListener,
   ],
 })
 export class WebsocketModule {}

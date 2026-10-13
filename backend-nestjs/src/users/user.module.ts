@@ -1,4 +1,5 @@
 // src/user/user.module.ts
+import { RedisModule } from '@/redis/redis.module';
 import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -8,7 +9,7 @@ import { UserController } from './user.controller';
 import { UserService } from './user.service';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([User]), JwtModule.register({})],
+  imports: [TypeOrmModule.forFeature([User]), JwtModule.register({}), RedisModule],
   providers: [UserService, SuperAdminSeed],
   controllers: [UserController],
   exports: [UserService],

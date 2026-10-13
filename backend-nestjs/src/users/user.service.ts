@@ -1,13 +1,16 @@
 import { JwtPayload } from '@/auth/constants/auth.data';
 import { SafeUser } from '@/auth/dto/auth.dto';
+import { RedisService } from '@/redis/redis.service';
 import { PaginationResponse } from '@/shared/dtos/pagination.dto';
 import { ForbiddenException, HttpException, HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
 import { Repository } from 'typeorm';
 import { UserRoleEnum, UserRoleMap } from './constants/user.data';
 import { CreateUserDto } from './dto/user.dto';
 import { User } from './entities/user.entity';
+import { UserDeletedEvent } from './events/user-deleted.event';
 
 @Injectable()
 export class UserService {
@@ -15,6 +18,8 @@ export class UserService {
   constructor(
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
+    private readonly redisService: RedisService,
+    private readonly eventEmitter: EventEmitter2,
   ) {}
 
   async getSuperAdminId(): Promise<string> {
@@ -173,10 +178,12 @@ export class UserService {
         `The '${currentRole}' role account does not have sufficient authority to delete an account with the '${deletingUser.role}' role.`,
       );
     }
-    const res = await this.userRepository.delete(id);
+    const res = await this.userRepository.softDelete(id);
     if (res.affected === 0) {
       throw new HttpException('delete user failed', HttpStatus.BAD_REQUEST);
     }
+    await this.redisService.redisClient.hdel('user-deleted', id);
+    this.eventEmitter.emit(UserDeletedEvent.EVENT, new UserDeletedEvent(id));
     return true;
   }
 
@@ -236,5 +243,28 @@ export class UserService {
       return [superAdminId, user.id];
     }
     return [superAdminId, user.parentId, user.id];
+  }
+
+  async isDeleted(id: string): Promise<boolean> {
+    const hkey = 'user-deleted';
+    const ttl = 3 * 60 * 60;
+    const isDeleted = await this.redisService.hgetex(hkey, id, ttl);
+    if (isDeleted === null) {
+      const user = await this.userRepository
+        .createQueryBuilder('u')
+        .select('u.deleted_at', 'deletedAt')
+        .where('u.id = :id', { id })
+        .withDeleted()
+        .getRawOne<{ deletedAt: string }>();
+      if (!user) {
+        throw new NotFoundException('user not found');
+      }
+      await this.redisService.hsetex(hkey, id, user.deletedAt ? 1 : 0, ttl);
+      if (user.deletedAt) {
+        return true;
+      }
+      return false;
+    }
+    return isDeleted == 1;
   }
 }

@@ -221,4 +221,19 @@ export class WebsocketService implements OnGatewayConnection, OnGatewayDisconnec
       this.clientSubscriptions.delete(clientId);
     }
   }
+
+  removeClientFromTopic(topic: string): void {
+    Object.keys(this.canSubscribeMap).forEach((channel) => {
+      const clientId = this.getClientId(channel, topic);
+      const clients = this.clientSubscriptions.get(clientId);
+      if (clients && clients.size) {
+        clients.forEach((client) => {
+          clients.delete(client);
+        });
+        if (clients.size === 0) {
+          this.clientSubscriptions.delete(clientId);
+        }
+      }
+    });
+  }
 }

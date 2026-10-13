@@ -3,7 +3,7 @@ import { DeviceEventService } from '@/device-events/device-event.service';
 import { RedisService } from '@/redis/redis.service';
 import { PaginationResponse } from '@/shared/dtos/pagination.dto';
 import { CommonJobEvent } from '@/shared/events/common-queue.event';
-import { isPlainObject } from '@/shared/utils/common.util';
+import { isPlainObject, validateInstance } from '@/shared/utils/common.util';
 import { UserRoleEnum } from '@/users/constants/user.data';
 import { UserService } from '@/users/user.service';
 import {
@@ -26,7 +26,7 @@ import { randomUUID } from 'crypto';
 import { clearTimeout, setTimeout } from 'timers';
 import { Repository } from 'typeorm';
 import { DataSource } from 'typeorm/browser';
-import { DeviceData, DeviceStatusEnum, DeviceStatusRp, DeviceStatusRq } from './constants/device.data';
+import { DeviceData, DeviceDataDto, DeviceStatusEnum, DeviceStatusRp, DeviceStatusRq } from './constants/device.data';
 import { CreateDeviceDto, UpdateDeviceDto } from './dto/device.dto';
 import { Device } from './entities/device.entity';
 import { DeviceStatusEvent } from './events/device-status.event';
@@ -305,7 +305,7 @@ export class DeviceService implements OnModuleInit {
         status: DeviceStatusEnum.OFFLINE,
         token: '',
       };
-      for (let i = 0; i < result.length; i += 2) {
+      for (let i = 0; i < result.length - 1; i += 2) {
         const key = result[i] as string;
         const value = result[i + 1] as unknown;
         if (key == 'id') {
@@ -327,22 +327,11 @@ export class DeviceService implements OnModuleInit {
 
   async getDeviceCacheById(id: string): Promise<DeviceData> {
     const redisKey = `dvid:${id}`;
-    const result = await this.redisService.redisClient
-      .pipeline()
-      .hgetall(redisKey)
-      .expire(redisKey, this.deviceCacheTimeout)
-      .exec();
-    if (
-      !result ||
-      result.length < 2 ||
-      result[0].length < 2 ||
-      result[0][0] !== null ||
-      !isPlainObject(result[0][1]) ||
-      !result[0][1]['id']
-    ) {
+    const result = await this.redisService.hgetallEx(redisKey, this.deviceCacheTimeout);
+    if (!result || !Object.keys(result).length) {
       return this.cacheDeviceById(id);
     }
-    return result[0][1] as DeviceData;
+    return await validateInstance(DeviceDataDto, result);
   }
 
   async getStatusMultiDevices(deviceTokens: string[]): Promise<DeviceStatusRp> {
@@ -466,7 +455,7 @@ export class DeviceService implements OnModuleInit {
       await this.redisService.redisClient.hset(`dvid:${id}`, newData);
     }
     const superAdminId = await this.userService.getSuperAdminId();
-    if (device.userParentId === null) {
+    if (!device.userParentId) {
       if (device.userId === superAdminId) {
         return [superAdminId];
       } else {

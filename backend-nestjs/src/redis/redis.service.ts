@@ -14,6 +14,18 @@ import { RedisPubSubOnMsgCb } from './constants/redis.data';
 
 @Injectable()
 export class RedisService implements OnModuleInit, OnModuleDestroy {
+  private readonly luaHgetExp = `
+    local hashKey = KEYS[1]
+    local deviceData = redis.call('HGETALL', hashKey)
+    if #deviceData == 0 then
+      return nil
+    end
+    local ttlSeconds = tonumber(ARGV[1])
+    if ttlSeconds and ttlSeconds > 0 then
+      redis.call('EXPIRE', hashKey, ttlSeconds)
+    end
+    return deviceData
+  `;
   private logger = new Logger(RedisService.name);
   private client!: Redis;
   private pubSubClient!: Redis;
@@ -103,6 +115,19 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
 
   async publish(channel: string, message: string): Promise<void> {
     await this.pubSubClient.publish(channel, message);
+  }
+
+  async hgetallEx(key: string, seconds?: number): Promise<Record<string, string>> {
+    if (!seconds) {
+      return await this.client.hgetall(key);
+    }
+    const result = await this.client.eval(this.luaHgetExp, 1, key, seconds);
+    if (!result || !Array.isArray(result) || !result.length) return {};
+    const records: Record<string, string> = {};
+    for (let i = 0; i < result.length - 1; i += 2) {
+      records[result[i] as string] = result[i + 1] as string;
+    }
+    return records;
   }
 
   async set(key: string, value: unknown, seconds?: number): Promise<void> {

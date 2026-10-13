@@ -1,4 +1,6 @@
-import { InternalServerErrorException } from '@nestjs/common';
+import { BadRequestException, InternalServerErrorException } from '@nestjs/common';
+import { ClassConstructor, plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
 import { Jsonb, MetricDataType } from '../data/common.data';
 import { DataTypeEnum } from '../data/common.enum';
 
@@ -56,4 +58,18 @@ export function parseDataType(data: unknown, dataType: DataTypeEnum): MetricData
     }
   }
   return '';
+}
+
+export async function validateInstance<T extends object>(cls: ClassConstructor<T>, plain: object): Promise<T> {
+  const data = plainToInstance(cls, plain);
+  const errors = await validate(data, {
+    whitelist: true,
+    forbidNonWhitelisted: true,
+  });
+
+  if (errors.length > 0) {
+    throw new BadRequestException('invalid instance data');
+  }
+
+  return data;
 }

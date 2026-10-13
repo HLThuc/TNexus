@@ -15,3 +15,6 @@
 
 - verify email domain
 - rate limit mqtt
+- validate jwt of deleted users
+- check redis search performance
+- validate datatype runtime

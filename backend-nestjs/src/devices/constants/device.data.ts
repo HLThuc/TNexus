@@ -17,16 +17,6 @@ export type DeviceStatusRq = {
  */
 export type DeviceStatusRp = Record<string, boolean>;
 
-export type DeviceData = {
-  id: string;
-  userId: string;
-  name: string;
-  token: string;
-  status: DeviceStatusEnum;
-  userParentId?: string | null;
-  userRole?: UserRoleEnum;
-};
-
 export class DeviceDataDto {
   @IsNotEmpty()
   @IsString()
@@ -56,3 +46,5 @@ export class DeviceDataDto {
   @IsEnum(UserRoleEnum)
   userRole?: UserRoleEnum;
 }
+
+export type DeviceData = InstanceType<typeof DeviceDataDto>;

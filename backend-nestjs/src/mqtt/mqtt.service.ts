@@ -1,4 +1,5 @@
 import { DeviceService } from '@/devices/device.service';
+import { RateLimitService } from '@/rate-limit/rate-limit.service';
 import { RpcService } from '@/rpc/rpc.service';
 import { MqttPrefixUrl } from '@/shared/configs/api-prefix.config';
 import { isPlainObject } from '@/shared/utils/common.util';
@@ -17,6 +18,7 @@ export class MqttService implements OnModuleInit {
     private readonly deviceService: DeviceService,
     private readonly telemetryService: TelemetryService,
     private readonly rpcService: RpcService,
+    private readonly rateLimitService: RateLimitService,
   ) {}
 
   onModuleInit() {
@@ -89,13 +91,19 @@ export class MqttService implements OnModuleInit {
       const scopeEnum = scope as mqttScopeEnum;
       if (scopeEnum === mqttScopeEnum.telemetry) {
         if (!isPlainObject(message)) return;
+        const isAllowed = await this.rateLimitService.isAllowed(`mqtt:tl:${device.id}`, 20, 2);
+        if (!isAllowed) return;
         await this.telemetryService.saveData(device.id, {
           data: message,
         });
       } else if (scopeEnum === mqttScopeEnum.rpc && splitedTopic.length > 5) {
         let isPersistent = false;
-        if (splitedTopic.length > 6 && splitedTopic[6] === 'persistent') isPersistent = true;
-        await this.rpcService.handleResponse(device.id, splitedTopic[5], message, isPersistent);
+        if (splitedTopic.length > 6 && splitedTopic[6] === 'persistent') {
+          isPersistent = true;
+          const isAllowed = await this.rateLimitService.isAllowed(`mqtt:rpcp:${device.id}`, 6, 2);
+          if (!isAllowed) return;
+        }
+        await this.rpcService.handleResponse(device, splitedTopic[5], message, isPersistent);
       }
     } catch (error) {
       this.logger.error(`Error parsing MQTT message from topic ${topic}:`, error);

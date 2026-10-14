@@ -1,5 +1,6 @@
 import { DeviceData } from '@/devices/constants/device.data';
 import { DeviceService } from '@/devices/device.service';
+import { RpcService } from '@/rpc/rpc.service';
 import { bullMqRedisClient } from '@/shared/configs/redis.config';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { Job, Worker } from 'bullmq';
@@ -10,7 +11,10 @@ export class CommonQueueWorker implements OnModuleInit, OnModuleDestroy {
   private commonWorker!: Worker;
   private readonly logger = new Logger(CommonQueueWorker.name);
 
-  constructor(private readonly deviceService: DeviceService) {}
+  constructor(
+    private readonly deviceService: DeviceService,
+    private readonly rpcService: RpcService,
+  ) {}
 
   onModuleInit() {
     this.commonWorker = new Worker(
@@ -21,6 +25,10 @@ export class CommonQueueWorker implements OnModuleInit, OnModuleDestroy {
         switch (job.name) {
           case 'device:status':
             await this.deviceService.handleStatusJob(job.data as DeviceData);
+            break;
+
+          case 'rpc:persistent':
+            await this.rpcService.sendRpcPersistentAfterOnline((job.data as Record<string, string>).deviceId);
             break;
 
           default:

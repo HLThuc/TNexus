@@ -2,6 +2,7 @@ import { DeviceStatusEnum } from '@/devices/constants/device.data';
 import { DeviceService } from '@/devices/device.service';
 import { RpcService } from '@/rpc/rpc.service';
 import { ApiV1Prefix, MqttPrefixUrl } from '@/shared/configs/api-prefix.config';
+import { CommonJobEvent } from '@/shared/events/common-queue.event';
 import {
   Body,
   Controller,
@@ -13,6 +14,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ApiExcludeController } from '@nestjs/swagger';
 import type { MqttClientOfflineData } from './constants/mqtt.data';
 import { MqttDeviceAction, mqttScopeEnum, type MqttAclPayload, type MqttAuthPayload } from './constants/mqtt.data';
@@ -27,6 +29,7 @@ export class MqttController implements OnModuleInit {
     private readonly configService: ConfigService,
     private readonly deviceService: DeviceService,
     private readonly rpcService: RpcService,
+    private readonly eventEmitter: EventEmitter2,
   ) {}
 
   onModuleInit() {
@@ -53,9 +56,14 @@ export class MqttController implements OnModuleInit {
     }
     device.status = DeviceStatusEnum.ONLINE;
     this.deviceService.handleDeviceStatusEvent(device);
-    this.rpcService
-      .sendRpcPersistentAfterOnline(device.id)
-      .catch((reason) => this.logger.error(`send rpc persistent request after device wakeup error: ${reason}`));
+    this.eventEmitter.emit(
+      CommonJobEvent.EVENT,
+      new CommonJobEvent({
+        name: 'rpc:persistent',
+        data: { deviceId: device.id },
+        opts: { delay: 350, removeOnComplete: true },
+      }),
+    );
   }
 
   /**

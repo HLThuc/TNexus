@@ -49,22 +49,13 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
 
   constructor(private readonly configService: ConfigService) {}
 
-  async onModuleInit() {
+  onModuleInit() {
     this.client = new Redis(getRedisConfig());
     this.pubSubClient = new Redis(getRedisConfig());
     this.pubSubClient.on('message', (c, m) => {
       this.onMessage(c, m).catch((reason) => this.logger.error(`redis on message error: ${reason}`));
     });
     this.pubSubClient.on('error', (err) => this.logger.error(`redis pubsub error: ${err}`));
-    if (this.configService.get<string>('ENVIRONMENT') !== 'development') return;
-    try {
-      // FLUSHDB: delete all key of current database
-      // FLUSHALL: delete all key in all database of Redis server
-      await this.client.flushall();
-      this.logger.log('flushed Redis successfully');
-    } catch (error) {
-      this.logger.error('flush Redis ERROR:', error);
-    }
   }
 
   async onModuleDestroy(): Promise<void> {

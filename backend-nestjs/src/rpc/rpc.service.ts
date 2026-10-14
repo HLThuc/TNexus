@@ -1,8 +1,9 @@
 import { JwtPayload } from '@/auth/constants/auth.data';
-import { DeviceStatusEnum } from '@/devices/constants/device.data';
+import { DeviceData, DeviceStatusEnum } from '@/devices/constants/device.data';
 import { DeviceService } from '@/devices/device.service';
 import { MqttPrefixUrl } from '@/shared/configs/api-prefix.config';
 import { PaginationResponse } from '@/shared/dtos/pagination.dto';
+import { CommonJobEvent } from '@/shared/events/common-queue.event';
 import { isNullableJsonb, isPlainObject } from '@/shared/utils/common.util';
 import {
   BadRequestException,
@@ -46,7 +47,6 @@ export class RpcService implements OnModuleInit {
   }
 
   async sendRpcRequest(deviceId: string, rpcRequest: RpcRequest, currentUser: JwtPayload): Promise<undefined | string> {
-    // TODO fix here
     const { data, timeout, type, persistent } = rpcRequest;
     const device = await this.deviceService.validateDeviceOwnership(deviceId, currentUser);
     const currentRpcId = this.rpcId;
@@ -63,7 +63,7 @@ export class RpcService implements OnModuleInit {
         timeout,
         request: data,
       });
-      const deviceStatus = await this.deviceService.getStatus(deviceId);
+      const deviceStatus = await this.deviceService.getStatusById(deviceId);
       // if device offline, queue this rpc request
       if (deviceStatus === DeviceStatusEnum.OFFLINE) {
         rpcPersistent.status = RpcPersistentStatusEnum.QUEUED;
@@ -124,7 +124,7 @@ export class RpcService implements OnModuleInit {
     });
   }
 
-  async handleResponse(deviceId: string, rpcId: string, data: unknown, persistent: boolean): Promise<void> {
+  async handleResponse(device: DeviceData, rpcId: string, data: unknown, persistent: boolean): Promise<void> {
     const rpcIdNumber = Number(rpcId);
     const pendingRequest = this.pendingRequests.get(rpcIdNumber);
     if (pendingRequest) {
@@ -149,14 +149,24 @@ export class RpcService implements OnModuleInit {
       rpcPers.response = data;
       await this.rpcPersistentRepository.save(rpcPers);
       // continue next one queued in DB
-      const deviceStatus = await this.deviceService.getStatus(deviceId);
+      const deviceStatus = await this.deviceService.getStatusByToken(device.token);
       if (deviceStatus === DeviceStatusEnum.ONLINE) {
-        await this.sendRpcPersistentAfterOnline(deviceId);
+        this.eventEmitter.emit(
+          CommonJobEvent.EVENT,
+          new CommonJobEvent({
+            name: 'rpc:persistent',
+            data: { deviceId: device.id },
+            opts: { delay: 350, removeOnComplete: true },
+          }),
+        );
       }
     }
   }
 
   async sendRpcPersistentAfterOnline(deviceId: string): Promise<void> {
+    if (!deviceId) return;
+    const deviceStatus = await this.deviceService.getStatusById(deviceId);
+    if (deviceStatus === DeviceStatusEnum.OFFLINE) return;
     const queuedRpc: RpcPersistentUpdateReturn = await this.rpcPersistentRepository.query(
       `
       WITH target AS (

@@ -212,7 +212,7 @@ export class DeviceService implements OnModuleInit {
 
   async validateAndGetDevice(deviceId: string): Promise<DeviceData> {
     const device = await this.getDeviceCacheById(deviceId);
-    device.status = await this.getStatus(device.id, device.token);
+    device.status = await this.getStatusByToken(device.token);
     const deviceData: DeviceData = {
       id: device.id,
       name: device.name,
@@ -354,14 +354,9 @@ export class DeviceService implements OnModuleInit {
     return isPlainObject(result) ? (result as DeviceStatusRp) : {};
   }
 
-  async getStatus(deviceId: string, deviceToken?: string): Promise<DeviceStatusEnum> {
+  async getStatusByToken(token: string): Promise<DeviceStatusEnum> {
     const currentRqId = this.rqtatusId;
     this.rqtatusId = (this.rqtatusId % 65535) + 1;
-    let token: string | undefined = deviceToken;
-    if (!token) {
-      const device = await this.getDeviceCacheById(deviceId);
-      token = device.id;
-    }
     const result = await new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.deviceStatusMap.delete(currentRqId);
@@ -380,6 +375,11 @@ export class DeviceService implements OnModuleInit {
       return DeviceStatusEnum.ONLINE;
     }
     return DeviceStatusEnum.OFFLINE;
+  }
+
+  async getStatusById(deviceId: string): Promise<DeviceStatusEnum> {
+    const device = await this.getDeviceCacheById(deviceId);
+    return await this.getStatusByToken(device.token);
   }
 
   handleStatusResponse(requestId: string, strPayload: string): void {

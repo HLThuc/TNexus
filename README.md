@@ -14,8 +14,8 @@
 ## TODO
 
 - verify email domain
-- rate limit mqtt
 - check redis search performance
 - validate datatype runtime
 - setup ssl for mqtt
 - getex in cache logic
+- limit access mqtt RestApis

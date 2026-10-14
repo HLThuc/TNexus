@@ -50,17 +50,17 @@ export class Device {
 
   @ManyToOne(() => User, (user) => user.devices, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'user_id' })
-  user!: User;
+  user?: User;
 
   @OneToMany(() => DeviceLatestMetric, (deviceLatestMetric) => deviceLatestMetric.device)
-  deviceLatestMetrics!: DeviceLatestMetric[];
+  deviceLatestMetrics?: DeviceLatestMetric[];
 
   @OneToMany(() => Attribute, (attribute) => attribute.device)
-  attributes!: Attribute[];
+  attributes?: Attribute[];
 
   @OneToMany(() => RpcPersistent, (rpcPersistent) => rpcPersistent.device)
-  rpcPersistents!: RpcPersistent[];
+  rpcPersistents?: RpcPersistent[];
 
   @OneToMany(() => DeviceEvent, (deviceEvent) => deviceEvent.device)
-  deviceEvents!: DeviceEvent[];
+  deviceEvents?: DeviceEvent[];
 }

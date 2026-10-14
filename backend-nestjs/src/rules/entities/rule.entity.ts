@@ -41,8 +41,8 @@ export class Rule {
 
   @ManyToOne(() => User, (user) => user.rules, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'user_id' })
-  user!: Device;
+  user?: Device;
 
   @OneToMany(() => RuleAction, (ruleAction) => ruleAction.rule)
-  ruleActions!: RuleAction[];
+  ruleActions?: RuleAction[];
 }

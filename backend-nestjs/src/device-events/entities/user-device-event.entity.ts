@@ -20,9 +20,9 @@ export class UserDeviceEvent {
 
   @ManyToOne(() => User, (user) => user.userDeviceEvents, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'user_id' })
-  user!: User;
+  user?: User;
 
   @ManyToOne(() => DeviceEvent, (deviceEvent) => deviceEvent.userDeviceEvents, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'device_event_id' })
-  deviceEvent!: DeviceEvent;
+  deviceEvent?: DeviceEvent;
 }

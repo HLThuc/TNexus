@@ -38,5 +38,5 @@ export class DeviceLatestMetric {
     onDelete: 'CASCADE',
   })
   @JoinColumn({ name: 'device_id' })
-  device!: Device;
+  device?: Device;
 }

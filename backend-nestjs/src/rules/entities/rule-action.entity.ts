@@ -24,5 +24,5 @@ export class RuleAction {
 
   @ManyToOne(() => Rule, (rule) => rule.ruleActions, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'rule_id' })
-  rule!: Rule;
+  rule?: Rule;
 }

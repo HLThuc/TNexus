@@ -45,5 +45,5 @@ export class RpcPersistent {
 
   @ManyToOne(() => Device, (device) => device.rpcPersistents, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'device_id' })
-  device!: Device;
+  device?: Device;
 }

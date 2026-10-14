@@ -59,18 +59,18 @@ export class User {
   deletedAt!: Date | null;
 
   @OneToMany(() => User, (child) => child.parent)
-  children!: User[];
+  children?: User[];
 
   @ManyToOne(() => User, (parent) => parent.children, { onDelete: 'SET NULL' })
   @JoinColumn({ name: 'parent_id' })
-  parent!: User | null;
+  parent?: User | null;
 
   @OneToMany(() => Device, (device) => device.user)
-  devices!: Device[];
+  devices?: Device[];
 
   @OneToMany(() => Rule, (rule) => rule.user)
-  rules!: Rule[];
+  rules?: Rule[];
 
   @OneToMany(() => UserDeviceEvent, (userDeviceEvent) => userDeviceEvent.user)
-  userDeviceEvents!: UserDeviceEvent[];
+  userDeviceEvents?: UserDeviceEvent[];
 }

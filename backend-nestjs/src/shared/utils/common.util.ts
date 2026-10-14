@@ -1,6 +1,6 @@
 import { BadRequestException, InternalServerErrorException } from '@nestjs/common';
 import { ClassConstructor, plainToInstance } from 'class-transformer';
-import { validate } from 'class-validator';
+import { isEnum, validate } from 'class-validator';
 import { Jsonb, MetricDataType } from '../data/common.data';
 import { DataTypeEnum } from '../data/common.enum';
 
@@ -60,7 +60,8 @@ export function parseDataType(data: unknown, dataType: DataTypeEnum): MetricData
   return '';
 }
 
-export async function validateInstance<T extends object>(cls: ClassConstructor<T>, plain: object): Promise<T> {
+export async function validateInstance<T extends object>(cls: ClassConstructor<T>, plain: unknown): Promise<T> {
+  if (typeof plain !== 'object') throw new BadRequestException('plain must be object type');
   const data = plainToInstance(cls, plain);
   const errors = await validate(data, {
     whitelist: true,
@@ -72,4 +73,8 @@ export async function validateInstance<T extends object>(cls: ClassConstructor<T
   }
 
   return data;
+}
+
+export function isEnumGuard<T extends object>(value: unknown, entity: T): value is T[keyof T] {
+  return isEnum(value, entity);
 }

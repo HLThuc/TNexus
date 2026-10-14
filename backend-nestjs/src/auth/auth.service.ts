@@ -4,7 +4,6 @@ import { EmailQueueService } from '@/queue/email-queues/email-queue.service';
 import { RateLimitService } from '@/rate-limit/rate-limit.service';
 import { RedisService } from '@/redis/redis.service';
 import { UserStatusEnum } from '@/users/constants/user.data';
-import { User } from '@/users/entities/user.entity';
 import { UserService } from '@/users/user.service';
 import {
   BadRequestException,
@@ -65,12 +64,12 @@ export class AuthService implements OnModuleInit {
     }
   }
 
-  async validateAndGetUser(email: string, pass: string): Promise<any> {
+  async validateAndGetUser(email: string, pass: string): Promise<SafeUser | null> {
     const user = await this.usersService.findByEmail(email);
 
     if (user && bcrypt.compareSync(pass, user.passwordHash)) {
-      delete (user as Partial<User>).passwordHash;
-      return user;
+      const { passwordHash, ...safeUser } = user;
+      return safeUser;
     }
     return null;
   }
@@ -102,11 +101,11 @@ export class AuthService implements OnModuleInit {
       });
       await this.redisService.set(`refresh:${refreshPayload.jti}`, user.id, this.jwtRefreshExpiresIn);
       const accessToken = this.jwtService.sign(payload);
-      delete (user as Partial<User>).passwordHash;
+      const { passwordHash, ...safeUser } = user;
       return {
         accessToken,
         refreshToken,
-        user,
+        user: safeUser,
       };
     }
     throw new HttpException('wrong email or password', HttpStatus.UNAUTHORIZED);

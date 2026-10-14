@@ -227,6 +227,7 @@ export class AttributeService {
       },
     });
     if (!result) return {};
+    const initData: AttributeData = {};
     return result.reduce((acc, item) => {
       acc[item.key] = {
         value: item.value,
@@ -234,7 +235,7 @@ export class AttributeService {
         updatedAt: item.updatedAt,
       };
       return acc;
-    }, {} as AttributeData);
+    }, initData);
   }
 
   async deleteAttribute(query: DeleteAttributeDto, currentUser: JwtPayload, deviceId: string): Promise<boolean> {

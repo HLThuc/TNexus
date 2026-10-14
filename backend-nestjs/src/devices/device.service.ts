@@ -297,30 +297,22 @@ export class DeviceService implements OnModuleInit {
       redisKey,
       this.deviceCacheTimeout.toString(),
     );
+    const validKeys = {
+      id: true,
+      userId: true,
+      token: true,
+      name: true,
+      status: true,
+    };
     if (result && Array.isArray(result)) {
-      const data: DeviceData = {
-        id: '',
-        userId: '',
-        name: '',
-        status: DeviceStatusEnum.OFFLINE,
-        token: '',
-      };
+      const data: Record<string, unknown> = {};
       for (let i = 0; i < result.length - 1; i += 2) {
-        const key = result[i] as string;
-        const value = result[i + 1] as unknown;
-        if (key == 'id') {
-          data.id = value as string;
-        } else if (key === 'userId') {
-          data.userId = value as string;
-        } else if (key === 'token') {
-          data.token = value as string;
-        } else if (key === 'name') {
-          data.name = value as string;
-        } else if (key === 'status') {
-          data.status = value as DeviceStatusEnum;
-        }
+        const key: unknown = result[i];
+        const value: unknown = result[i + 1];
+        if (typeof key !== 'string') continue;
+        if (validKeys[key]) data[key] = value;
       }
-      if (data.id || data.userId || data.token || data.name) return data;
+      return await validateInstance(DeviceDataDto, data);
     }
     return this.cacheDeviceByToken(token);
   }
@@ -351,7 +343,7 @@ export class DeviceService implements OnModuleInit {
         }),
       );
     });
-    return isPlainObject(result) ? (result as DeviceStatusRp) : {};
+    return isPlainObject(result) ? result : {};
   }
 
   async getStatusByToken(token: string): Promise<DeviceStatusEnum> {
@@ -388,7 +380,8 @@ export class DeviceService implements OnModuleInit {
       clearTimeout(statusData.timer);
     }
     try {
-      const results = JSON.parse(strPayload) as DeviceStatusRp;
+      const results: unknown = JSON.parse(strPayload);
+      if (!isPlainObject(results)) throw new InternalServerErrorException('invalid data type');
       if (statusData) statusData.resolve(results);
     } catch {
       this.logger.error(`failed when parse device status response: ${strPayload}`);
@@ -412,7 +405,8 @@ export class DeviceService implements OnModuleInit {
           callback: async (queue: Queue) => {
             const existingJob = await queue.getJob(jobId);
             if (existingJob) {
-              const status = (existingJob?.data as DeviceData).status;
+              const jobData = await validateInstance(DeviceDataDto, existingJob.data);
+              const status = jobData.status;
               if (status === DeviceStatusEnum.OFFLINE) return false; // skip create a new job
             }
             return true;
@@ -429,7 +423,8 @@ export class DeviceService implements OnModuleInit {
           callback: async (queue: Queue) => {
             const existingJob = await queue.getJob(jobId);
             if (existingJob) {
-              const status = (existingJob?.data as DeviceData).status;
+              const jobData = await validateInstance(DeviceDataDto, existingJob.data);
+              const status = jobData.status;
               if (status === DeviceStatusEnum.OFFLINE) await queue.remove(jobId);
               return false;
             }

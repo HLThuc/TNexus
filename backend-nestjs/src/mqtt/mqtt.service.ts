@@ -2,9 +2,9 @@ import { DeviceService } from '@/devices/device.service';
 import { RateLimitService } from '@/rate-limit/rate-limit.service';
 import { RpcService } from '@/rpc/rpc.service';
 import { MqttPrefixUrl } from '@/shared/configs/api-prefix.config';
-import { isPlainObject } from '@/shared/utils/common.util';
+import { isEnumGuard, isPlainObject } from '@/shared/utils/common.util';
 import { TelemetryService } from '@/telemetry/telemetry.service';
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { Injectable, InternalServerErrorException, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { connect, MqttClient } from 'mqtt';
 import { mqttScopeEnum } from './constants/mqtt.data';
@@ -87,16 +87,18 @@ export class MqttService implements OnModuleInit {
         this.logger.error(`invalid scope: ${scope}`);
         return;
       }
-      const message = JSON.parse(messageStr) as unknown;
-      const scopeEnum = scope as mqttScopeEnum;
-      if (scopeEnum === mqttScopeEnum.telemetry) {
+      const message: unknown = JSON.parse(messageStr);
+      if (!isEnumGuard(scope, mqttScopeEnum)) {
+        throw new InternalServerErrorException('invalid scope enum');
+      }
+      if (scope === mqttScopeEnum.telemetry) {
         if (!isPlainObject(message)) return;
         const isAllowed = await this.rateLimitService.isAllowed(`mqtt:tl:${device.id}`, 20, 2);
         if (!isAllowed) return;
         await this.telemetryService.saveData(device.id, {
           data: message,
         });
-      } else if (scopeEnum === mqttScopeEnum.rpc && splitedTopic.length > 5) {
+      } else if (scope === mqttScopeEnum.rpc && splitedTopic.length > 5) {
         let isPersistent = false;
         if (splitedTopic.length > 6 && splitedTopic[6] === 'persistent') {
           isPersistent = true;

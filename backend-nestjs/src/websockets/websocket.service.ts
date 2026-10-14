@@ -223,17 +223,19 @@ export class WebsocketService implements OnGatewayConnection, OnGatewayDisconnec
   }
 
   removeClientFromTopic(topic: string): void {
-    Object.keys(this.canSubscribeMap).forEach((channel) => {
+    const channels = this.canSubscribeMap.keys();
+    for (const channel of channels) {
       const clientId = this.getClientId(channel, topic);
       const clients = this.clientSubscriptions.get(clientId);
       if (clients && clients.size) {
         clients.forEach((client) => {
+          client.close(4001, 'User has been deleted');
           clients.delete(client);
         });
         if (clients.size === 0) {
           this.clientSubscriptions.delete(clientId);
         }
       }
-    });
+    }
   }
 }

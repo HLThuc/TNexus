@@ -174,9 +174,7 @@ export class UserService {
       throw new HttpException('user id is not available', HttpStatus.NOT_FOUND);
     }
     if (UserRoleMap[currentRole] > UserRoleMap[deletingUser.role]) {
-      throw new ForbiddenException(
-        `The '${currentRole}' role account does not have sufficient authority to delete an account with the '${deletingUser.role}' role.`,
-      );
+      throw new ForbiddenException('You do not have permission to perform this action.');
     }
     const res = await this.userRepository.softDelete(id);
     if (res.affected === 0) {

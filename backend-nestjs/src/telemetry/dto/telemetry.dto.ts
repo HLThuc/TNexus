@@ -1,4 +1,4 @@
-import { MetricDataType } from '@/shared/data/common.data';
+import type { MetricDataType } from '@/shared/data/common.data';
 import { OrderByEnum } from '@/shared/data/common.enum';
 import { IsSafeObject } from '@/shared/decorators/is-safe-object.decorator';
 import { ApiProperty } from '@nestjs/swagger';
@@ -13,6 +13,7 @@ import {
   IsOptional,
   IsString,
   Max,
+  Min,
 } from 'class-validator';
 import type { TelemetryBodyData } from '../constants/telemetry.data';
 
@@ -113,10 +114,29 @@ export class DeleteTelemetryDto {
   metricName!: string[];
 }
 
-export type TelemetryHistorySingleData = {
-  timestamp: number;
-  value: MetricDataType;
-};
+export class TelemetryHistorySingleDto {
+  @IsNumber()
+  @Min(1)
+  timestamp!: number;
 
-export type TelemetryHistoryData = Record<string, TelemetryHistorySingleData[]>;
-export type TelemetryLatestData = Record<string, TelemetryHistorySingleData>;
+  @IsNotEmpty()
+  value!: MetricDataType;
+}
+
+export class TelemetryBufferDto {
+  @IsString()
+  @IsNotEmpty()
+  deviceId!: string;
+
+  @IsNumber()
+  @Min(1)
+  timestamp!: number;
+
+  @IsString()
+  @IsNotEmpty()
+  metricName!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  value!: string;
+}

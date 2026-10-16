@@ -143,7 +143,13 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     if (!result || !Array.isArray(result) || !result.length) return {};
     const records: Record<string, string> = {};
     for (let i = 0; i < result.length - 1; i += 2) {
-      records[result[i] as string] = result[i + 1] as string;
+      const key: unknown = result[i];
+      const val: unknown = result[i + 1];
+      if (typeof key !== 'string' || typeof val !== 'string') {
+        this.logger.error('hgetallEx Error, type of key or value must be string');
+        continue;
+      }
+      records[key] = val;
     }
     return records;
   }

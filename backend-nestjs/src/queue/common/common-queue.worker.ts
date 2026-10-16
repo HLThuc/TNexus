@@ -53,7 +53,7 @@ export class CommonQueueWorker implements OnModuleInit, OnModuleDestroy {
 
   private async handleDeviceStatus(job: Job): Promise<void> {
     try {
-      const data = await validateInstance(DeviceDataDto, job.data);
+      const data = validateInstance(DeviceDataDto, job.data);
       await this.deviceService.handleStatusJob(data);
     } catch (err) {
       this.logger.error(`handle device status error: ${err}`);
@@ -62,7 +62,7 @@ export class CommonQueueWorker implements OnModuleInit, OnModuleDestroy {
 
   private async sendRpcPersistent(job: Job): Promise<void> {
     try {
-      const data = await validateInstance(DeviceIdDto, job.data);
+      const data = validateInstance(DeviceIdDto, job.data);
       await this.rpcService.sendRpcPersistentAfterOnline(data.deviceId);
     } catch (err) {
       this.logger.log(`error when send rpc persistent: ${err}`);

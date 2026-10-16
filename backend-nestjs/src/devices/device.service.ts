@@ -312,7 +312,7 @@ export class DeviceService implements OnModuleInit {
         if (typeof key !== 'string') continue;
         if (validKeys[key]) data[key] = value;
       }
-      return await validateInstance(DeviceDataDto, data);
+      return validateInstance(DeviceDataDto, data);
     }
     return this.cacheDeviceByToken(token);
   }
@@ -323,7 +323,7 @@ export class DeviceService implements OnModuleInit {
     if (!result || !Object.keys(result).length) {
       return this.cacheDeviceById(id);
     }
-    return await validateInstance(DeviceDataDto, result);
+    return validateInstance(DeviceDataDto, result);
   }
 
   async getStatusMultiDevices(deviceTokens: string[]): Promise<DeviceStatusRp> {
@@ -405,7 +405,7 @@ export class DeviceService implements OnModuleInit {
           callback: async (queue: Queue) => {
             const existingJob = await queue.getJob(jobId);
             if (existingJob) {
-              const jobData = await validateInstance(DeviceDataDto, existingJob.data);
+              const jobData = validateInstance(DeviceDataDto, existingJob.data);
               const status = jobData.status;
               if (status === DeviceStatusEnum.OFFLINE) return false; // skip create a new job
             }
@@ -423,7 +423,7 @@ export class DeviceService implements OnModuleInit {
           callback: async (queue: Queue) => {
             const existingJob = await queue.getJob(jobId);
             if (existingJob) {
-              const jobData = await validateInstance(DeviceDataDto, existingJob.data);
+              const jobData = validateInstance(DeviceDataDto, existingJob.data);
               const status = jobData.status;
               if (status === DeviceStatusEnum.OFFLINE) await queue.remove(jobId);
               return false;

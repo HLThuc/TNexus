@@ -1,8 +1,10 @@
 import { RedisService } from '@/redis/redis.service';
+import { validateInstance } from '@/shared/utils/common.util';
 import { processTelemetryRawData } from '@/shared/utils/process-telemetry-data.util';
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { TelemetryHistorySingleData, TelemetryLatestData } from './dto/telemetry.dto';
+import { TelemetryLatestData } from './constants/telemetry.data';
+import { TelemetryHistorySingleDto } from './dto/telemetry.dto';
 import { DeviceLatestMetric } from './entities/device-latest-metric.entity';
 
 @Injectable()
@@ -80,9 +82,9 @@ export class DeviceLatestMetricCacheService implements OnModuleInit {
       },
       {} as Record<string, boolean>,
     );
-    for (const [metricName, val] of Object.entries(redisRes)) {
-      cachedData[metricName] = JSON.parse(val) as TelemetryHistorySingleData;
-    }
+    Object.entries(redisRes).forEach(([metricName, val]) => {
+      cachedData[metricName] = validateInstance(TelemetryHistorySingleDto, JSON.parse(val));
+    });
     const finalData: TelemetryLatestData = {};
     if (!metricNames.length) return { data: cachedData, rest: [] };
     metricNames.forEach((name) => {

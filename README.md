@@ -15,7 +15,6 @@
 
 - verify email domain
 - check redis search performance
-- validate datatype runtime
 - setup ssl for mqtt
 - getex in cache logic
 - limit access mqtt RestApis

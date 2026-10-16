@@ -7,7 +7,7 @@ import { CurrentUserDto } from '@/users/dto/user.dto';
 import { Body, Controller, Delete, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiQuery, ApiTags } from '@nestjs/swagger';
-import type { TelemetryHistorySingleData, TelemetryLatestData } from './dto/telemetry.dto';
+import type { TelemetryHistorySingleData, TelemetryLatestData } from './constants/telemetry.data';
 import { DeleteTelemetryDto, GetTelemetryDto, GetTelemetryHistoryDto, saveTelemetryDto } from './dto/telemetry.dto';
 import { TelemetryService } from './telemetry.service';
 

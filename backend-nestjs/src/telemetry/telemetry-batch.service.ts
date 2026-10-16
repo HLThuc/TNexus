@@ -9,9 +9,8 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { ParsedTelemetryResult, TelemetryEntity } from './constants/telemetry.data';
+import type { ParsedTelemetryResult, TelemetryEntity, TelemetryHistoryData } from './constants/telemetry.data';
 import { TelemetryBodyData } from './constants/telemetry.data';
-import { TelemetryHistoryData } from './dto/telemetry.dto';
 
 @Injectable()
 export class TelemetryBatchService implements OnModuleInit {
@@ -83,9 +82,9 @@ export class TelemetryBatchService implements OnModuleInit {
     let rawResults: string[][] = [];
 
     if (Array.isArray(result)) {
-      for (let i = 0; i < result.length; i += 2) {
-        const key = result[i] as string;
-        const val = result[i + 1] as unknown;
+      for (let i = 0; i < result.length - 1; i += 2) {
+        const key: unknown = result[i];
+        const val: unknown = result[i + 1];
 
         if (key === 'total_results') {
           total = Number(val) || 0;

@@ -65,8 +65,8 @@ export class UserService {
       role: role,
     });
     const newUser = await this.userRepository.save(newAdmin);
-    delete (newUser as Partial<User>).passwordHash;
-    return newUser;
+    const { passwordHash, ...safeUser } = newUser;
+    return safeUser;
   }
 
   async findById(id: string): Promise<User | null> {
@@ -88,8 +88,8 @@ export class UserService {
       throw new HttpException('update user name failed', HttpStatus.BAD_REQUEST);
     }
     user.name = newName;
-    delete (user as Partial<User>).passwordHash;
-    return user;
+    const { passwordHash, ...safeUser } = user;
+    return safeUser;
   }
 
   async getUserInfo(id: string): Promise<SafeUser> {
@@ -97,8 +97,8 @@ export class UserService {
     if (!user) {
       throw new HttpException('id account is not found', HttpStatus.NOT_FOUND);
     }
-    delete (user as Partial<User>).passwordHash;
-    return user;
+    const { passwordHash, ...safeUser } = user;
+    return safeUser;
   }
 
   async getUsers(
@@ -152,8 +152,8 @@ export class UserService {
             .orderBy('adm.id', 'ASC')
             .getMany();
     const usersResult = users.map((user) => {
-      delete (user as Partial<User>).passwordHash;
-      return user;
+      const { passwordHash, ...safeUser } = user;
+      return safeUser;
     });
     return {
       data: usersResult,

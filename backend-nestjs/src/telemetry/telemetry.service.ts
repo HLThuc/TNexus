@@ -11,14 +11,14 @@ import { BadRequestException, ForbiddenException, HttpException, HttpStatus, Inj
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { Between, DataSource, In, LessThan, Repository } from 'typeorm';
-import { saveTelemetryType } from './constants/telemetry.data';
-import { DeviceLatestMetricCacheService } from './device-latest-metric-cache.service';
 import {
-  GetTelemetryHistoryDto,
+  saveTelemetryType,
   TelemetryHistoryData,
   TelemetryHistorySingleData,
   TelemetryLatestData,
-} from './dto/telemetry.dto';
+} from './constants/telemetry.data';
+import { DeviceLatestMetricCacheService } from './device-latest-metric-cache.service';
+import { GetTelemetryHistoryDto } from './dto/telemetry.dto';
 import { DeviceLatestMetric } from './entities/device-latest-metric.entity';
 import { Telemetry } from './entities/telemetry.entity';
 import { TelemetryBatchService } from './telemetry-batch.service';

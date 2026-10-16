@@ -1,12 +1,9 @@
 import { RedisService } from '@/redis/redis.service';
 import { MetricDataType } from '@/shared/data/common.data';
 import { DataTypeEnum } from '@/shared/data/common.enum';
-import { getDataType } from '@/shared/utils/common.util';
-import {
-  DeviceLatestMetricRawType,
-  TelemetryEntity,
-  TelemetryMetricObjType,
-} from '@/telemetry/constants/telemetry.data';
+import { getDataType, validateInstance } from '@/shared/utils/common.util';
+import { DeviceLatestMetricRawType, TelemetryMetricObjType } from '@/telemetry/constants/telemetry.data';
+import { TelemetryBufferDto } from '@/telemetry/dto/telemetry.dto';
 import { DeviceLatestMetric } from '@/telemetry/entities/device-latest-metric.entity';
 import { Telemetry } from '@/telemetry/entities/telemetry.entity';
 import { Injectable, InternalServerErrorException, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
@@ -117,9 +114,10 @@ export class FlushTelemetryCron implements OnModuleInit, OnModuleDestroy {
     const records: Partial<Telemetry>[] = [];
     const deviceObj: TelemetryMetricObjType = {};
     try {
-      results.forEach(([err, data]) => {
-        if (err === null || data !== null) {
-          const { deviceId, metricName, timestamp, value } = data as TelemetryEntity;
+      for (const [err, rawData] of results) {
+        if (err === null || rawData !== null) {
+          const data = validateInstance(TelemetryBufferDto, rawData);
+          const { deviceId, metricName, timestamp, value } = data;
           if (!deviceObj[deviceId]) deviceObj[deviceId] = {};
           const record: Partial<Telemetry> = {
             timestamp: new Date(Number(timestamp)),
@@ -128,16 +126,20 @@ export class FlushTelemetryCron implements OnModuleInit, OnModuleDestroy {
           };
           const parsedVal = JSON.parse(value) as MetricDataType;
           const dataType = getDataType(parsedVal);
-          if (dataType === DataTypeEnum.INT) record.valInt = parsedVal as number;
-          else if (dataType === DataTypeEnum.DOUBLE) record.valDouble = parsedVal as number;
-          else if (dataType === DataTypeEnum.BOOLEAN) record.valBoolean = parsedVal as boolean;
-          else if (dataType === DataTypeEnum.STRING) record.valString = parsedVal as string;
-          else if (dataType === DataTypeEnum.JSON) record.valJson = parsedVal as object;
+          if (dataType === DataTypeEnum.INT && typeof parsedVal === 'number') record.valInt = parsedVal;
+          else if (dataType === DataTypeEnum.DOUBLE && typeof parsedVal === 'number') record.valDouble = parsedVal;
+          else if (dataType === DataTypeEnum.BOOLEAN && typeof parsedVal === 'boolean') record.valBoolean = parsedVal;
+          else if (dataType === DataTypeEnum.STRING && typeof parsedVal === 'string') record.valString = parsedVal;
+          else if (dataType === DataTypeEnum.JSON && typeof parsedVal === 'object') record.valJson = parsedVal;
+          else {
+            this.logger.error(`invalid data: ${value}, data type: ${typeof parsedVal}`);
+            continue;
+          }
           records.push(record);
         } else {
           this.logger.error(`get telemetry from redis failed with error1:${err}`);
         }
-      });
+      }
       return [records, deviceObj];
     } catch (error) {
       this.logger.error('Error processing telemetry batch from Redis', error);

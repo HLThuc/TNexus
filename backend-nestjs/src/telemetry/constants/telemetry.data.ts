@@ -46,3 +46,11 @@ export type ParsedTelemetryResult = {
   total: number;
   items: TelemetryEntity[];
 };
+
+export type TelemetryHistorySingleData = {
+  timestamp: number;
+  value: MetricDataType;
+};
+
+export type TelemetryHistoryData = Record<string, TelemetryHistorySingleData[]>;
+export type TelemetryLatestData = Record<string, TelemetryHistorySingleData>;

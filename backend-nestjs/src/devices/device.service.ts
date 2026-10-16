@@ -26,8 +26,8 @@ import { randomUUID } from 'crypto';
 import { clearTimeout, setTimeout } from 'timers';
 import { Repository } from 'typeorm';
 import { DataSource } from 'typeorm/browser';
-import { DeviceData, DeviceDataDto, DeviceStatusEnum, DeviceStatusRp, DeviceStatusRq } from './constants/device.data';
-import { CreateDeviceDto, UpdateDeviceDto } from './dto/device.dto';
+import { DeviceData, DeviceStatusEnum, DeviceStatusRp, DeviceStatusRq } from './constants/device.data';
+import { CreateDeviceDto, DeviceDataDto, UpdateDeviceDto } from './dto/device.dto';
 import { Device } from './entities/device.entity';
 import { DeviceStatusEvent } from './events/device-status.event';
 

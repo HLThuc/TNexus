@@ -1,7 +1,8 @@
-import { DeviceData } from '@/devices/constants/device.data';
 import { DeviceService } from '@/devices/device.service';
+import { DeviceDataDto, DeviceIdDto } from '@/devices/dto/device.dto';
 import { RpcService } from '@/rpc/rpc.service';
 import { bullMqRedisClient } from '@/shared/configs/redis.config';
+import { validateInstance } from '@/shared/utils/common.util';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { Job, Worker } from 'bullmq';
 import { QueueNameEnum } from '../constants/rule-queue.data';
@@ -24,11 +25,11 @@ export class CommonQueueWorker implements OnModuleInit, OnModuleDestroy {
 
         switch (job.name) {
           case 'device:status':
-            await this.deviceService.handleStatusJob(job.data as DeviceData);
+            await this.handleDeviceStatus(job);
             break;
 
           case 'rpc:persistent':
-            await this.rpcService.sendRpcPersistentAfterOnline((job.data as Record<string, string>).deviceId);
+            await this.sendRpcPersistent(job);
             break;
 
           default:
@@ -48,5 +49,23 @@ export class CommonQueueWorker implements OnModuleInit, OnModuleDestroy {
 
   async onModuleDestroy() {
     await this.commonWorker?.close();
+  }
+
+  private async handleDeviceStatus(job: Job): Promise<void> {
+    try {
+      const data = await validateInstance(DeviceDataDto, job.data);
+      await this.deviceService.handleStatusJob(data);
+    } catch (err) {
+      this.logger.error(`handle device status error: ${err}`);
+    }
+  }
+
+  private async sendRpcPersistent(job: Job): Promise<void> {
+    try {
+      const data = await validateInstance(DeviceIdDto, job.data);
+      await this.rpcService.sendRpcPersistentAfterOnline(data.deviceId);
+    } catch (err) {
+      this.logger.log(`error when send rpc persistent: ${err}`);
+    }
   }
 }

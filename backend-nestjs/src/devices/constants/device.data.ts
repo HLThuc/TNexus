@@ -1,5 +1,4 @@
-import { UserRoleEnum } from '@/users/constants/user.data';
-import { IsEnum, IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import { DeviceDataDto } from '../dto/device.dto';
 
 export enum DeviceStatusEnum {
   OFFLINE = 'offline',
@@ -16,35 +15,5 @@ export type DeviceStatusRq = {
  * [deviceToken/clientId]: isOnline
  */
 export type DeviceStatusRp = Record<string, boolean>;
-
-export class DeviceDataDto {
-  @IsNotEmpty()
-  @IsString()
-  id!: string;
-
-  @IsNotEmpty()
-  @IsString()
-  userId!: string;
-
-  @IsNotEmpty()
-  @IsString()
-  name!: string;
-
-  @IsNotEmpty()
-  @IsString()
-  token!: string;
-
-  @IsNotEmpty()
-  @IsString()
-  status!: DeviceStatusEnum;
-
-  @IsOptional()
-  @IsString()
-  userParentId?: string | null;
-
-  @IsOptional()
-  @IsEnum(UserRoleEnum)
-  userRole?: UserRoleEnum;
-}
 
 export type DeviceData = InstanceType<typeof DeviceDataDto>;

@@ -17,4 +17,3 @@
 - check redis search performance
 - setup ssl for mqtt
 - limit access mqtt RestApis
-- limit data in get Apis

@@ -64,16 +64,6 @@ export class AuthService implements OnModuleInit {
     }
   }
 
-  async validateAndGetUser(email: string, pass: string): Promise<SafeUser | null> {
-    const user = await this.usersService.findByEmail(email);
-
-    if (user && bcrypt.compareSync(pass, user.passwordHash)) {
-      const { passwordHash, ...safeUser } = user;
-      return safeUser;
-    }
-    return null;
-  }
-
   async login(email: string, password: string): Promise<LoginResponse> {
     const user = await this.usersService.findByEmail(email);
     if (!user) {
@@ -101,7 +91,14 @@ export class AuthService implements OnModuleInit {
       });
       await this.redisService.set(`refresh:${refreshPayload.jti}`, user.id, this.jwtRefreshExpiresIn);
       const accessToken = this.jwtService.sign(payload);
-      const { passwordHash, ...safeUser } = user;
+      const safeUser: SafeUser = {
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        parentId: user.parentId,
+        role: user.role,
+        status: user.status,
+      };
       return {
         accessToken,
         refreshToken,

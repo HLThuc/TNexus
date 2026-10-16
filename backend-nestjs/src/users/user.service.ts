@@ -51,7 +51,7 @@ export class UserService {
     }
     const { email, name, password, role } = payload;
     const parentId = currentUser ? currentUser.id : null;
-    const usedEmailUser = await this.findByEmail(email);
+    const usedEmailUser = await this.userRepository.exists({ where: { email } });
     if (usedEmailUser) {
       throw new HttpException('this email has been use, please use other email', HttpStatus.FORBIDDEN);
     }
@@ -69,8 +69,12 @@ export class UserService {
     return safeUser;
   }
 
-  async findById(id: string): Promise<User | null> {
-    return this.userRepository.findOne({ where: { id } });
+  async findById(id: string): Promise<SafeUser | null> {
+    return this.userRepository
+      .createQueryBuilder('u')
+      .select(['u.id', 'u.email', 'u.name', 'u.role', 'u.status', 'u.parentId'])
+      .where('id = :id', { id })
+      .getOne();
   }
 
   async rename(id: string, newName: string, currentRole: UserRoleEnum): Promise<SafeUser> {
@@ -88,17 +92,20 @@ export class UserService {
       throw new HttpException('update user name failed', HttpStatus.BAD_REQUEST);
     }
     user.name = newName;
-    const { passwordHash, ...safeUser } = user;
-    return safeUser;
+    return user;
   }
 
-  async getUserInfo(id: string): Promise<SafeUser> {
-    const user = await this.findById(id);
-    if (!user) {
-      throw new HttpException('id account is not found', HttpStatus.NOT_FOUND);
+  async getUserInfo(id: string, currentUser?: JwtPayload): Promise<SafeUser> {
+    function thr() {
+      throw new ForbiddenException('You do not have the authority to perform this action for this userId.');
     }
-    const { passwordHash, ...safeUser } = user;
-    return safeUser;
+    if (currentUser && currentUser.id !== id && currentUser.role !== UserRoleEnum.SUPER_ADMIN) {
+      if (currentUser.role === UserRoleEnum.USER) thr();
+      const user = await this.validateAndGetUser(id);
+      if (user.parentId !== currentUser.id) thr();
+      return user;
+    }
+    return await this.validateAndGetUser(id);
   }
 
   async getUsers(
@@ -136,13 +143,16 @@ export class UserService {
     }
     const users =
       currentUser.role === UserRoleEnum.SUPER_ADMIN
-        ? await this.userRepository.find({
-            take: limit,
-            skip: offset,
-            order: { id: 'ASC' },
-          })
+        ? await this.userRepository
+            .createQueryBuilder('adm')
+            .select(['adm.id', 'adm.email', 'adm.name', 'adm.role', 'adm.status', 'adm.parent_id'])
+            .take(limit)
+            .skip(offset)
+            .orderBy('adm.id', 'ASC')
+            .getMany()
         : await this.userRepository
             .createQueryBuilder('adm')
+            .select(['adm.id', 'adm.email', 'adm.name', 'adm.role', 'adm.status', 'adm.parent_id'])
             .where('adm.id = :currentUserId', { currentUserId: currentUser.id })
             .orWhere('adm.parent_id = :currentUserId', {
               currentUserId: currentUser.id,
@@ -186,7 +196,11 @@ export class UserService {
   }
 
   async changePassword(id: string, oldPassword: string, newPassword: string): Promise<boolean> {
-    const user = await this.findById(id);
+    const user = await this.userRepository
+      .createQueryBuilder('u')
+      .select(['u.password_hash'])
+      .where('id = :id', { id })
+      .getOne();
     if (!user) {
       throw new HttpException('user id is not available', HttpStatus.NOT_FOUND);
     }
@@ -207,7 +221,7 @@ export class UserService {
     return await this.userRepository.save(user);
   }
 
-  async validateAndGetUser(id: string): Promise<User> {
+  async validateAndGetUser(id: string): Promise<SafeUser> {
     const user = await this.findById(id);
     if (!user) {
       throw new HttpException('user id does not exist', HttpStatus.NOT_FOUND);
@@ -224,11 +238,13 @@ export class UserService {
   }
 
   async validateUserManager(currentUser: JwtPayload, validatingUserId: string): Promise<void> {
-    if (currentUser.id === validatingUserId || currentUser.role === UserRoleEnum.SUPER_ADMIN) return;
-    const validatingUser = await this.validateAndGetUser(validatingUserId);
-    if (validatingUser.parentId !== currentUser.id) {
+    function thr() {
       throw new ForbiddenException('You do not have the authority to perform this action for this userId.');
     }
+    if (currentUser.id === validatingUserId || currentUser.role === UserRoleEnum.SUPER_ADMIN) return;
+    if (currentUser.role === UserRoleEnum.USER) thr();
+    const validatingUser = await this.validateAndGetUser(validatingUserId);
+    if (validatingUser.parentId !== currentUser.id) thr();
   }
 
   async getManagerIds(id: string): Promise<string[]> {

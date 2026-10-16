@@ -3,19 +3,7 @@ import { UserRateLimit } from '@/rate-limit/constants/rate-limit.data';
 import { UserRateLimitGuard } from '@/rate-limit/guards/user-rate-limit.guard';
 import { PaginationResponse } from '@/shared/dtos/pagination.dto';
 import { CurrentUserDto } from '@/users/dto/user.dto';
-import {
-  Body,
-  Controller,
-  Delete,
-  Get,
-  Logger,
-  Param,
-  ParseIntPipe,
-  Patch,
-  Post,
-  Query,
-  UseGuards,
-} from '@nestjs/common';
+import { Body, Controller, Delete, Get, Logger, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { DeviceData } from './constants/device.data';
@@ -130,7 +118,7 @@ export class DeviceController {
   })
   async deleteDevice(
     @CurrentUser() currentUser: CurrentUserDto,
-    @Param('id', ParseIntPipe) id: string,
+    @Param('id') id: string,
   ): Promise<{ success: boolean }> {
     await this.deviceService.deleteDevice(currentUser, id);
     return { success: true };

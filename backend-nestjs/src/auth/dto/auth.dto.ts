@@ -42,7 +42,7 @@ export class LogoutDto {
   accessToken!: string;
 }
 
-export type SafeUser = Omit<User, 'passwordHash'>;
+export type SafeUser = Pick<User, 'id' | 'email' | 'name' | 'role' | 'status' | 'parentId'>;
 
 export class LoginResponse {
   accessToken!: string;

@@ -11,7 +11,7 @@ import { rpcRequestDto } from './dto/rpc.dto';
 import { RpcPersistent } from './entities/rpc-persistent.entity';
 import { RpcService } from './rpc.service';
 
-@ApiTags('7. Rpc')
+@ApiTags('7. rpc')
 @Controller('rpc')
 @ApiBearerAuth('JWT-auth')
 @UseGuards(AuthGuard('jwt'), UserRateLimitGuard, DeviceRateLimitGuard)

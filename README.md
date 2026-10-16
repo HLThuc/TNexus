@@ -16,5 +16,5 @@
 - verify email domain
 - check redis search performance
 - setup ssl for mqtt
-- getex in cache logic
 - limit access mqtt RestApis
+- limit data in get Apis

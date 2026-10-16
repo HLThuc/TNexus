@@ -9,7 +9,7 @@ import { DeviceEventService } from './device-event.service';
 import { GetDeviceEventDto } from './dto/device-event.dto';
 import { DeviceEvent } from './entities/device-event.entity';
 
-@ApiTags('8. DeviceEvents')
+@ApiTags('8. deviceEvents')
 @Controller('device-events')
 @ApiBearerAuth('JWT-auth')
 @UseGuards(AuthGuard('jwt'), UserRateLimitGuard)

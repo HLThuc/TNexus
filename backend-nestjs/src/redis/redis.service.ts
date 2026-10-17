@@ -59,8 +59,16 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   }
 
   async onModuleDestroy(): Promise<void> {
-    await this.client.quit();
-    await this.pubSubClient.quit();
+    try {
+      await this.client.quit();
+    } catch (err) {
+      this.logger.error(err);
+    }
+    try {
+      await this.pubSubClient.quit();
+    } catch (err) {
+      this.logger.error(err);
+    }
   }
 
   transfromData(data: unknown): string | number {

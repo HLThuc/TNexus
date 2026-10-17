@@ -2,15 +2,14 @@ import { JwtPayload } from '@/auth/constants/auth.data';
 import { SafeUser } from '@/auth/dto/auth.dto';
 import { RedisService } from '@/redis/redis.service';
 import { PaginationResponse } from '@/shared/dtos/pagination.dto';
+import { deleteWeboskcetTopic } from '@/shared/utils/websocket.ultil';
 import { ForbiddenException, HttpException, HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
-import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
 import { Repository } from 'typeorm';
 import { UserRoleEnum, UserRoleMap } from './constants/user.data';
 import { CreateUserDto } from './dto/user.dto';
 import { User } from './entities/user.entity';
-import { UserDeletedEvent } from './events/user-deleted.event';
 
 @Injectable()
 export class UserService {
@@ -19,7 +18,6 @@ export class UserService {
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
     private readonly redisService: RedisService,
-    private readonly eventEmitter: EventEmitter2,
   ) {}
 
   async getSuperAdminId(): Promise<string> {
@@ -191,7 +189,7 @@ export class UserService {
       throw new HttpException('delete user failed', HttpStatus.BAD_REQUEST);
     }
     await this.redisService.redisClient.hdel('user-deleted', id);
-    this.eventEmitter.emit(UserDeletedEvent.EVENT, new UserDeletedEvent(id));
+    await deleteWeboskcetTopic(this.redisService, id);
     return true;
   }
 

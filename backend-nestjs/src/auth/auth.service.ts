@@ -1,8 +1,8 @@
 // src/auth/auth.service.ts
 import { EmailForgotPassword, EmailOtp, EmailTemplateTypeEnum } from '@/email/constants/email.data';
-import { EmailQueueService } from '@/queue/email-queues/email-queue.service';
 import { RateLimitService } from '@/rate-limit/rate-limit.service';
 import { RedisService } from '@/redis/redis.service';
+import { sendEmail } from '@/shared/utils/email.util';
 import { UserStatusEnum } from '@/users/constants/user.data';
 import { UserService } from '@/users/user.service';
 import {
@@ -14,6 +14,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import { randomBytes, randomUUID } from 'crypto';
@@ -36,9 +37,9 @@ export class AuthService implements OnModuleInit {
     private readonly usersService: UserService,
     private readonly jwtService: JwtService,
     private readonly redisService: RedisService,
-    private readonly emailQueueService: EmailQueueService,
     private readonly configService: ConfigService,
     private readonly rateLimitService: RateLimitService,
+    private readonly eventEmitter: EventEmitter2,
   ) {}
 
   onModuleInit() {
@@ -171,7 +172,7 @@ export class AuthService implements OnModuleInit {
       templateType: EmailTemplateTypeEnum.OTP,
       to: email,
     };
-    await this.emailQueueService.addToQueue(emailData);
+    sendEmail(this.eventEmitter, emailData);
   }
 
   async register(data: registerUserDto): Promise<SafeUser> {
@@ -212,7 +213,7 @@ export class AuthService implements OnModuleInit {
       templateType: EmailTemplateTypeEnum.FORGOT_PASSWORD,
       to: email,
     };
-    await this.emailQueueService.addToQueue(emailData);
+    sendEmail(this.eventEmitter, emailData);
   }
 
   async resetPassword(email: string, newPassword: string, token: string): Promise<boolean> {

@@ -7,13 +7,14 @@ import { ChannelNofityEnum, QueuedActionRule, QueuedRule, RuleActionTypeEnum } f
 import { RuleService } from '@/rules/rule.service';
 import { bullMqRedisClient } from '@/shared/configs/redis.config';
 import { TelemetryScopeEnum } from '@/shared/data/common.enum';
+import { sendEmail } from '@/shared/utils/email.util';
 import { telemetryToAttributeScope } from '@/shared/utils/scope.mapper';
 import { saveTelemetryType } from '@/telemetry/constants/telemetry.data';
 import { TelemetryService } from '@/telemetry/telemetry.service';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Job, Worker } from 'bullmq';
 import { QueueNameEnum } from '../constants/rule-queue.data';
-import { EmailQueueService } from '../email-queues/email-queue.service';
 import { RuleQueueService } from './rule-queue.service';
 
 @Injectable()
@@ -27,7 +28,7 @@ export class RuleQueueWorker implements OnModuleInit, OnModuleDestroy {
     private readonly ruleQueueService: RuleQueueService,
     private readonly telemetryService: TelemetryService,
     private readonly attributeService: AttributeService,
-    private readonly emailQueueService: EmailQueueService,
+    private readonly eventEmitter: EventEmitter2,
     private readonly redisService: RedisService,
   ) {}
 
@@ -109,7 +110,7 @@ export class RuleQueueWorker implements OnModuleInit, OnModuleDestroy {
           templateType: EmailTemplateTypeEnum.THRESHOLD_WARNING,
           to: action.actionConfig.target,
         };
-        await this.emailQueueService.addToQueue(emailData);
+        sendEmail(this.eventEmitter, emailData);
       }
     }
     // case delay: has been delay by queue => bypass

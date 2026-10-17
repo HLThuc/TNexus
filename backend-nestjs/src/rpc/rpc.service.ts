@@ -3,8 +3,8 @@ import { DeviceData, DeviceStatusEnum } from '@/devices/constants/device.data';
 import { DeviceService } from '@/devices/device.service';
 import { MqttPrefixUrl } from '@/shared/configs/api-prefix.config';
 import { PaginationResponse } from '@/shared/dtos/pagination.dto';
-import { CommonJobEvent } from '@/shared/events/common-queue.event';
 import { isNullableJsonb, isPlainObject } from '@/shared/utils/common.util';
+import { CommonJobEvent } from '@/worker/queue/events/common-queue.event';
 import {
   BadRequestException,
   Injectable,

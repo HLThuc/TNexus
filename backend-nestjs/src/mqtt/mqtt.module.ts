@@ -7,12 +7,11 @@ import { Module } from '@nestjs/common';
 import { DeviceStatusListener } from './listeners/device-status.listener';
 import { PublishMqttListener } from './listeners/publish.listener';
 import { SendRpcListener } from './listeners/send-rpc.listener';
-import { MqttController } from './mqtt.controller';
 import { MqttService } from './mqtt.service';
 
 @Module({
   imports: [DeviceModule, AttributesModule, TelemetryModule, RpcModule, RateLimitModule],
-  controllers: [MqttController],
+  controllers: [],
   providers: [MqttService, PublishMqttListener, SendRpcListener, DeviceStatusListener],
 })
 export class MqttModule {}

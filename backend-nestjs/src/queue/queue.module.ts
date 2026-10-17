@@ -6,15 +6,13 @@ import { RpcModule } from '@/rpc/rpc.module';
 import { RulesModule } from '@/rules/rule.module';
 import { TelemetryModule } from '@/telemetry/telemetry.module';
 import { Module } from '@nestjs/common';
-import { CommonQueueWorker } from './common/common-queue.worker';
-import { CommonQueueService } from './common/common.queue.service';
 import { EmailQueueService } from './email-queues/email-queue.service';
 import { EmailQueueWorker } from './email-queues/email-queue.worker';
-import { CommonJobListener } from './listeners/common-queue.listener';
 import { RuleCreateListener } from './listeners/rule-create.listener';
 import { RuleDeleteListener } from './listeners/rule-delete.listener';
 import { RuleThresholdListener } from './listeners/rule-threshold.listener';
 import { RuleUpdateListener } from './listeners/rule-update.listener';
+import { SendEmailListener } from './listeners/send-email.listener';
 import { RuleQueueService } from './rule-queues/rule-queue.service';
 import { RuleQueueWorker } from './rule-queues/rule-queue.worker';
 
@@ -30,9 +28,7 @@ import { RuleQueueWorker } from './rule-queues/rule-queue.worker';
     RuleUpdateListener,
     EmailQueueService,
     EmailQueueWorker,
-    CommonJobListener,
-    CommonQueueService,
-    CommonQueueWorker,
+    SendEmailListener,
   ],
 })
 export class QueueModule {}

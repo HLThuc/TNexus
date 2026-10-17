@@ -1,4 +1,3 @@
-import { QueueModule } from '@/queue/queue.module';
 import { RedisModule } from '@/redis/redis.module';
 import { UserModule } from '@/users/user.module';
 import { Module } from '@nestjs/common';
@@ -13,7 +12,6 @@ import { JwtStrategy } from './auth.strategy';
   imports: [
     UserModule,
     PassportModule,
-    QueueModule,
     RedisModule,
     JwtModule.registerAsync({
       imports: [ConfigModule],

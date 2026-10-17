@@ -3,11 +3,13 @@ import { DeviceData } from '@/devices/constants/device.data';
 import { DeviceService } from '@/devices/device.service';
 import { RedisService } from '@/redis/redis.service';
 import { RuleService } from '@/rules/rule.service';
+import { AttributeScopeToWsChanel, TelemetryActionData } from '@/shared/data/common.data';
 import { CompareOperatorEnum } from '@/shared/data/common.enum';
-import { DataActionEvent } from '@/shared/events/telemetry-action.event';
 import { getDataType } from '@/shared/utils/common.util';
 import { compareTelemetryData } from '@/shared/utils/compare.util';
 import { singleFlightLock } from '@/shared/utils/distributed-lock.util';
+import { publishWebsocketMessage } from '@/shared/utils/websocket.ultil';
+import { RedisWebsocketDto } from '@/worker/websockets/constants/websocket.dto';
 import { BadGatewayException, BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
@@ -188,16 +190,19 @@ export class AttributeService {
       await this.redisService.del(this.genLimitHkey(deviceId, scope));
       throw new BadGatewayException(`save attribute to DB failed: ${err}`);
     }
-    this.eventEmitter.emit(
-      DataActionEvent.EVENT,
-      new DataActionEvent({
-        deviceId,
-        scope,
-        action: 'UPDATE',
-        data,
-        timestamp: new Date().getTime(),
-      }),
-    );
+    const wsData: TelemetryActionData = {
+      deviceId,
+      scope,
+      action: 'UPDATE',
+      data,
+      timestamp: new Date().getTime(),
+    };
+    const owners = await this.deviceService.getDeviceOwners(deviceId);
+    const wsMessage: RedisWebsocketDto = {
+      topics: owners,
+      payload: JSON.stringify(wsData),
+    };
+    await publishWebsocketMessage(this.redisService, AttributeScopeToWsChanel[scope], wsMessage);
     if (scope === AttributeScopeEnum.SHARED) {
       this.eventEmitter.emit(
         SharedAttributeUpdateEvent.EVENT,
@@ -258,16 +263,19 @@ export class AttributeService {
       key: In(existingKeys),
     });
     if (res.affected !== 0) {
-      this.eventEmitter.emit(
-        DataActionEvent.EVENT,
-        new DataActionEvent({
-          deviceId,
-          scope,
-          action: 'DELETE',
-          data: existingKeys,
-          timestamp: new Date().getTime(),
-        }),
-      );
+      const wsData: TelemetryActionData = {
+        deviceId,
+        scope,
+        action: 'DELETE',
+        data: existingKeys,
+        timestamp: new Date().getTime(),
+      };
+      const owners = await this.deviceService.getDeviceOwners(deviceId);
+      const wsMessage: RedisWebsocketDto = {
+        topics: owners,
+        payload: JSON.stringify(wsData),
+      };
+      await publishWebsocketMessage(this.redisService, AttributeScopeToWsChanel[scope], wsMessage);
       await this.ruleService.checkDeleteThreshold(deviceId, query.scope, keys);
       await this.deleteCacheMetrics(deviceId, scope);
       return true;

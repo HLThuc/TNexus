@@ -1,28 +1,34 @@
-import { Attribute } from '@/attributes/entities/attribute.entity';
 import { AppDataSource } from '@/database/data-source';
-import { DeviceEvent } from '@/device-events/entities/device-event.entity';
-import { Device } from '@/devices/entities/device.entity';
-import { RedisModule } from '@/redis/redis.module';
-import { Rule } from '@/rules/entities/rule.entity';
-import { DeviceLatestMetric } from '@/telemetry/entities/device-latest-metric.entity';
-import { Telemetry } from '@/telemetry/entities/telemetry.entity';
-import { User } from '@/users/entities/user.entity';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { EventEmitterModule } from '@nestjs/event-emitter';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { CleanDatabaseCron } from './tasks/clean-database.cron';
-import { FlushTelemetryCron } from './tasks/flush-telemetry.cron';
+import { AuthWorkerModule } from './auth/auth.worker.module';
+import { DeviceWorkerModule } from './devices/device.worker.module';
+import { MqttWorkerModule } from './mqtt/mqtt.worker.module';
+import { QueueWorkerModule } from './queue/queue.worker.module';
+import { RpcWorkerModule } from './rpc/rpc.worker.module';
+import { TaskWorkerModule } from './tasks/task.worker.module';
+import { UserWorkerModule } from './users/user.worker.module';
+import { WebsocketModule } from './websockets/websocket.module';
 
 @Module({
   imports: [
-    RedisModule,
+    EventEmitterModule.forRoot(),
     TypeOrmModule.forRoot({ ...AppDataSource.options, autoLoadEntities: true }),
-    TypeOrmModule.forFeature([Telemetry, DeviceLatestMetric, User, Device, Attribute, Rule, DeviceEvent]),
     ConfigModule.forRoot({
       isGlobal: true,
       validatePredefined: false,
     }),
+    MqttWorkerModule,
+    TaskWorkerModule,
+    DeviceWorkerModule,
+    QueueWorkerModule,
+    RpcWorkerModule,
+    UserWorkerModule,
+    WebsocketModule,
+    AuthWorkerModule,
   ],
-  providers: [FlushTelemetryCron, CleanDatabaseCron],
+  providers: [],
 })
 export class WorkerModule {}

@@ -2,11 +2,13 @@ import { JwtPayload } from '@/auth/constants/auth.data';
 import { DeviceService } from '@/devices/device.service';
 import { RedisService } from '@/redis/redis.service';
 import { RuleService } from '@/rules/rule.service';
+import { TelemetryActionData } from '@/shared/data/common.data';
 import { CompareOperatorEnum, OrderByEnum, TelemetryScopeEnum } from '@/shared/data/common.enum';
-import { DataActionEvent } from '@/shared/events/telemetry-action.event';
 import { compareTelemetryData } from '@/shared/utils/compare.util';
 import { singleFlightLock } from '@/shared/utils/distributed-lock.util';
 import { processTelemetryRawData } from '@/shared/utils/process-telemetry-data.util';
+import { publishWebsocketMessage } from '@/shared/utils/websocket.ultil';
+import { RedisWebsocketDto } from '@/worker/websockets/constants/websocket.dto';
 import { BadRequestException, ForbiddenException, HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
@@ -143,16 +145,19 @@ export class TelemetryService {
     const now = new Date();
     const cacheData: TelemetryLatestData = {};
     await this.telemetryBatchService.saveData(deviceId, data, now, currentUser !== undefined);
-    this.eventEmitter.emit(
-      DataActionEvent.EVENT,
-      new DataActionEvent({
-        deviceId,
-        scope: TelemetryScopeEnum.TELEMETRY,
-        action: 'UPDATE',
-        data,
-        timestamp: now.getTime(),
-      }),
-    );
+    const wsData: TelemetryActionData = {
+      deviceId,
+      scope: TelemetryScopeEnum.TELEMETRY,
+      action: 'UPDATE',
+      data,
+      timestamp: now.getTime(),
+    };
+    const owners = await this.deviceService.getDeviceOwners(deviceId);
+    const wsMessage: RedisWebsocketDto = {
+      topics: owners,
+      payload: JSON.stringify(wsData),
+    };
+    await publishWebsocketMessage(this.redisService, 'TELEMETRY', wsMessage);
     for (const [key, value] of Object.entries(data)) {
       try {
         await this.ruleService.checkThresholdAndProcess(deviceId, TelemetryScopeEnum.TELEMETRY, key, value);
@@ -349,16 +354,19 @@ export class TelemetryService {
     const deletedMetricNames = [...oldMetricNames, ...newDeletedMetrics];
     await this.ruleService.checkDeleteThreshold(deviceId, TelemetryScopeEnum.TELEMETRY, deletedMetricNames);
     await this.deviceLatestMetricCacheService.deleteMulti(deviceId, deletedMetricNames);
-    this.eventEmitter.emit(
-      DataActionEvent.EVENT,
-      new DataActionEvent({
-        deviceId,
-        scope: TelemetryScopeEnum.TELEMETRY,
-        action: 'DELETE',
-        data: deletedMetricNames,
-        timestamp: now.getTime(),
-      }),
-    );
+    const wsData: TelemetryActionData = {
+      deviceId,
+      scope: TelemetryScopeEnum.TELEMETRY,
+      action: 'DELETE',
+      data: deletedMetricNames,
+      timestamp: now.getTime(),
+    };
+    const owners = await this.deviceService.getDeviceOwners(deviceId);
+    const wsMessage: RedisWebsocketDto = {
+      topics: owners,
+      payload: JSON.stringify(wsData),
+    };
+    await publishWebsocketMessage(this.redisService, 'TELEMETRY', wsMessage);
     return true;
   }
 

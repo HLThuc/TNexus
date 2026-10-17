@@ -2,10 +2,10 @@ import { JwtFullData, JwtPayload } from '@/auth/constants/auth.data';
 import { DeviceEventService } from '@/device-events/device-event.service';
 import { RedisService } from '@/redis/redis.service';
 import { PaginationResponse } from '@/shared/dtos/pagination.dto';
-import { CommonJobEvent } from '@/shared/events/common-queue.event';
 import { isPlainObject, validateInstance } from '@/shared/utils/common.util';
 import { UserRoleEnum } from '@/users/constants/user.data';
 import { UserService } from '@/users/user.service';
+import { CommonJobEvent } from '@/worker/queue/events/common-queue.event';
 import {
   BadRequestException,
   ForbiddenException,

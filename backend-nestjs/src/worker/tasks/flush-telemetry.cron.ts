@@ -36,7 +36,6 @@ export class FlushTelemetryCron implements OnModuleInit, OnModuleDestroy {
     this.flushIntervalSecond = +this.configService.get<number>('TELEMETRY_FLUSH_INTERVAL_SEC', 30);
     this.flushRetryTime = +this.configService.get<number>('TELEMETRY_FLUSH_RETRY_TIME', 3);
     if (this.flushRetryTime <= 0) this.flushRetryTime = 1;
-
     this.timer = setInterval(() => {
       this.processTelemetryBatch().catch((err) => {
         this.logger.error('Error occurred during telemetry batch flush', err);

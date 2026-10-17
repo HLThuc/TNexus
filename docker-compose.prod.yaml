@@ -35,6 +35,10 @@ services:
     env_file:
       - .env
       - ./backend-nestjs/.env
+    expose:
+      - 3000
+    ports:
+      - "${WEBSOCKET_PORT:-4000}:3001"
     depends_on:
       - redis
       - postgres

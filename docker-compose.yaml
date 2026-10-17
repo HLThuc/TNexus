@@ -94,6 +94,8 @@ services:
       dockerfile: Dockerfile
       args:
         - REBUILD_PLUGIN=${REBUILD_MOSQUITTO_PLUGIN:-false}
+    environment:
+      - BACKEND_USERNAME=${MQTT_BACKEND_USERNAME:-backendAdmin}
     ports:
       - "${MQTT_TCP_PORT:-1883}:1883"
       - "${MQTT_OVER_WS_PORT:-9001}:9001"

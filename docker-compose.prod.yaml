@@ -141,6 +141,8 @@ services:
       dockerfile: Dockerfile
       args:
         - REBUILD_PLUGIN=${REBUILD_MOSQUITTO_PLUGIN:-false}
+    environment:
+      - BACKEND_USERNAME=${MQTT_BACKEND_USERNAME:-backendAdmin}
     expose:
       - 1883
       - 9001

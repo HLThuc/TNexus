@@ -4,7 +4,7 @@ import { RpcService } from '@/rpc/rpc.service';
 import { MqttPrefixUrl } from '@/shared/configs/api-prefix.config';
 import { isEnumGuard, isPlainObject } from '@/shared/utils/common.util';
 import { TelemetryService } from '@/telemetry/telemetry.service';
-import { Injectable, InternalServerErrorException, Logger, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { connect, MqttClient } from 'mqtt';
 import { mqttScopeEnum } from './constants/mqtt.data';
@@ -23,9 +23,7 @@ export class MqttService implements OnModuleInit {
 
   onModuleInit() {
     const mqttUrl = `mqtt://mosquitto:1883`;
-    const clientId = 'backendAdmin';
     this.client = connect(mqttUrl, {
-      clientId,
       clean: true,
       connectTimeout: 4000,
       username: this.configService.getOrThrow<string>('MQTT_BACKEND_USERNAME'),
@@ -36,8 +34,9 @@ export class MqttService implements OnModuleInit {
     this.client.on('connect', () => {
       this.logger.log('Connected to CloudMQTT');
       const topics: string[] = [
-        `${MqttPrefixUrl}/+/${mqttScopeEnum.telemetry}`,
-        `${MqttPrefixUrl}/+/${mqttScopeEnum.rpc}/response/#`,
+        `$share/telemetry-group/${MqttPrefixUrl}/+/${mqttScopeEnum.telemetry}`,
+        `${MqttPrefixUrl}/+/${mqttScopeEnum.rpc}/response/+`,
+        `$share/rpcp-group/${MqttPrefixUrl}/+/${mqttScopeEnum.rpc}/response/+/persistent`,
         `${MqttPrefixUrl}/status/response/+`,
       ];
       topics.forEach((topic) => {
@@ -83,15 +82,13 @@ export class MqttService implements OnModuleInit {
         return;
       }
       const scope = splitedTopic[3];
-      if (!(scope in mqttScopeEnum)) {
+      const message: unknown = JSON.parse(messageStr);
+      if (!isEnumGuard(scope, mqttScopeEnum)) {
         this.logger.error(`invalid scope: ${scope}`);
         return;
       }
-      const message: unknown = JSON.parse(messageStr);
-      if (!isEnumGuard(scope, mqttScopeEnum)) {
-        throw new InternalServerErrorException('invalid scope enum');
-      }
       if (scope === mqttScopeEnum.telemetry) {
+        // share group
         if (!isPlainObject(message)) return;
         const isAllowed = await this.rateLimitService.isAllowed(`mqtt:tl:${device.id}`, 20, 2);
         if (!isAllowed) return;
@@ -99,13 +96,15 @@ export class MqttService implements OnModuleInit {
           data: message,
         });
       } else if (scope === mqttScopeEnum.rpc && splitedTopic.length > 5) {
-        let isPersistent = false;
+        const rpcId = splitedTopic[5];
         if (splitedTopic.length > 6 && splitedTopic[6] === 'persistent') {
-          isPersistent = true;
+          // share group
           const isAllowed = await this.rateLimitService.isAllowed(`mqtt:rpcp:${device.id}`, 6, 2);
           if (!isAllowed) return;
+          return await this.rpcService.handleResponse(device, rpcId, message, true);
+        } else {
+          return await this.rpcService.handleResponse(device, rpcId, message, false);
         }
-        await this.rpcService.handleResponse(device, splitedTopic[5], message, isPersistent);
       }
     } catch (error) {
       this.logger.error(`Error parsing MQTT message from topic ${topic}:`, error);

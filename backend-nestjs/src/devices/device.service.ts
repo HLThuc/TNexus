@@ -378,13 +378,13 @@ export class DeviceService implements OnModuleInit {
     const statusData = this.deviceStatusMap.get(Number(requestId));
     if (statusData) {
       clearTimeout(statusData.timer);
-    }
-    try {
-      const results: unknown = JSON.parse(strPayload);
-      if (!isPlainObject(results)) throw new InternalServerErrorException('invalid data type');
-      if (statusData) statusData.resolve(results);
-    } catch {
-      this.logger.error(`failed when parse device status response: ${strPayload}`);
+      try {
+        const results: unknown = JSON.parse(strPayload);
+        if (!isPlainObject(results)) throw new InternalServerErrorException('invalid data type');
+        if (statusData) statusData.resolve(results);
+      } catch {
+        this.logger.error(`failed when parse device status response: ${strPayload}`);
+      }
     }
   }
 

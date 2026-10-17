@@ -1,6 +1,5 @@
 import { DeviceStatusEnum } from '@/devices/constants/device.data';
 import { DeviceService } from '@/devices/device.service';
-import { RpcService } from '@/rpc/rpc.service';
 import { ApiV1Prefix, MqttPrefixUrl } from '@/shared/configs/api-prefix.config';
 import { CommonJobEvent } from '@/shared/events/common-queue.event';
 import {
@@ -28,7 +27,6 @@ export class MqttController implements OnModuleInit {
   constructor(
     private readonly configService: ConfigService,
     private readonly deviceService: DeviceService,
-    private readonly rpcService: RpcService,
     private readonly eventEmitter: EventEmitter2,
   ) {}
 

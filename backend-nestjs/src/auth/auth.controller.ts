@@ -1,5 +1,6 @@
 import { IpRateLimit } from '@/rate-limit/constants/rate-limit.data';
 import { IpRateLimitGuard } from '@/rate-limit/guards/ip-rate-limit.guard';
+import { ApiV1Prefix } from '@/shared/configs/api-prefix.config';
 import { Body, Controller, Post, UseGuards } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthService } from './auth.service';
@@ -14,7 +15,7 @@ import {
 } from './dto/auth.dto';
 
 @ApiTags('1. auth')
-@Controller('auth')
+@Controller(`${ApiV1Prefix}/auth`)
 @UseGuards(IpRateLimitGuard)
 export class AuthController {
   constructor(private readonly authService: AuthService) {}

@@ -4,6 +4,7 @@ import { SafeUser } from '@/auth/dto/auth.dto';
 import { RolesGuard } from '@/auth/guards/roles.guard';
 import { UserRateLimit } from '@/rate-limit/constants/rate-limit.data';
 import { UserRateLimitGuard } from '@/rate-limit/guards/user-rate-limit.guard';
+import { ApiV1Prefix } from '@/shared/configs/api-prefix.config';
 import { PaginationQueryDto, PaginationResponse } from '@/shared/dtos/pagination.dto';
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
@@ -14,7 +15,7 @@ import { User } from './entities/user.entity';
 import { UserService } from './user.service';
 
 @ApiTags('2. users')
-@Controller('users')
+@Controller(`${ApiV1Prefix}/users`)
 @ApiBearerAuth('JWT-auth')
 @UseGuards(AuthGuard('jwt'), RolesGuard, UserRateLimitGuard)
 export class UserController {

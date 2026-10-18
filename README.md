@@ -16,5 +16,3 @@
 - verify email domain
 - check redis search performance
 - setup ssl for mqtt
-- limit access mqtt RestApis
-- add API prefix

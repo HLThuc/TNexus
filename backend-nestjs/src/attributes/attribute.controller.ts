@@ -2,6 +2,7 @@ import { CurrentUser } from '@/auth/decorators/current-user.decorator';
 import { DeviceRateLimit, UserRateLimit } from '@/rate-limit/constants/rate-limit.data';
 import { DeviceRateLimitGuard } from '@/rate-limit/guards/device-rate-limit.guard';
 import { UserRateLimitGuard } from '@/rate-limit/guards/user-rate-limit.guard';
+import { ApiV1Prefix } from '@/shared/configs/api-prefix.config';
 import { CurrentUserDto } from '@/users/dto/user.dto';
 import { BadRequestException, Body, Controller, Delete, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
@@ -12,7 +13,7 @@ import { AttributeData, AttributeScopeEnum } from './constants/attribute.data';
 import { DeleteAttributeDto, GetAttributeDto, SaveAttributeDto } from './dto/attribute.dto';
 
 @ApiTags('5. attributes')
-@Controller('attributes')
+@Controller(`${ApiV1Prefix}/attributes`)
 @ApiBearerAuth('JWT-auth')
 @UseGuards(AuthGuard('jwt'), UserRateLimitGuard, DeviceRateLimitGuard)
 export class AttributeController {

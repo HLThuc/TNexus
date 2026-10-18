@@ -1,6 +1,7 @@
 import { CurrentUser } from '@/auth/decorators/current-user.decorator';
 import { UserRateLimit } from '@/rate-limit/constants/rate-limit.data';
 import { UserRateLimitGuard } from '@/rate-limit/guards/user-rate-limit.guard';
+import { ApiV1Prefix } from '@/shared/configs/api-prefix.config';
 import { PaginationResponse } from '@/shared/dtos/pagination.dto';
 import { CurrentUserDto } from '@/users/dto/user.dto';
 import { Body, Controller, Delete, Get, Logger, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
@@ -12,7 +13,7 @@ import { CreateDeviceDto, GetDevicePagiDto, UpdateDeviceDto } from './dto/device
 import { Device } from './entities/device.entity';
 
 @ApiTags('3. devices')
-@Controller('devices')
+@Controller(`${ApiV1Prefix}/devices`)
 @ApiBearerAuth('JWT-auth')
 @UseGuards(AuthGuard('jwt'), UserRateLimitGuard)
 export class DeviceController {
@@ -79,6 +80,10 @@ export class DeviceController {
   }
 
   @Get(':id')
+  @ApiOperation({
+    summary: 'Retrieve a specific device',
+    description: 'Retrieve device data based on the device ID.',
+  })
   @UserRateLimit(10, 60)
   async getDeviceById(
     @CurrentUser() currentUser: CurrentUserDto,

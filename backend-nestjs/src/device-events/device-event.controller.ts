@@ -1,6 +1,7 @@
 import { CurrentUser } from '@/auth/decorators/current-user.decorator';
 import { UserRateLimit } from '@/rate-limit/constants/rate-limit.data';
 import { UserRateLimitGuard } from '@/rate-limit/guards/user-rate-limit.guard';
+import { ApiV1Prefix } from '@/shared/configs/api-prefix.config';
 import { CurrentUserDto } from '@/users/dto/user.dto';
 import { Controller, Get, Param, Patch, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
@@ -10,7 +11,7 @@ import { GetDeviceEventDto } from './dto/device-event.dto';
 import { DeviceEvent } from './entities/device-event.entity';
 
 @ApiTags('8. deviceEvents')
-@Controller('device-events')
+@Controller(`${ApiV1Prefix}/device-events`)
 @ApiBearerAuth('JWT-auth')
 @UseGuards(AuthGuard('jwt'), UserRateLimitGuard)
 export class DeviceEventController {

@@ -79,7 +79,7 @@ jobs:
           script_stop: true
           script: |
             set -e
-            cd /opt/myapp
+            cd /opt/TNexus
 
             # Login to pull private images from GHCR
             echo "${{ secrets.GHCR_PAT }}" | docker login ghcr.io -u hlthuc --password-stdin

@@ -18,7 +18,7 @@ import type {
   wsUnsubscribePayload,
 } from './constants/websocket.data';
 
-@WebSocketGateway(3001, { path: '/ws' })
+@WebSocketGateway(3001, { path: '/ws/v1' })
 export class WebsocketService implements OnGatewayConnection, OnGatewayDisconnect, OnModuleInit, OnModuleDestroy {
   private readonly AUTH_TIMEOUT = 5000;
   private redisClientId: string = '';

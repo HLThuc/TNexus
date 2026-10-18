@@ -6,6 +6,9 @@ tnexus.thuchl.io.vn {
 # Backend API
 api.thuchl.io.vn {
     reverse_proxy backend:3456
+    handle /ws/v1/* {
+        reverse_proxy worker:3001
+    }
 }
 
 # MQTT (WebSockets)

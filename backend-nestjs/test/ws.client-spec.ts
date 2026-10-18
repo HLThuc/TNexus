@@ -1,7 +1,7 @@
 import WebSocket from 'ws';
 
 // Khởi tạo kết nối tới WS Gateway NestJS
-const WS_URL = 'ws://localhost:4000/ws';
+const WS_URL = 'wss://api.thuchl.io.vn/ws/v1';
 const ws = new WebSocket(WS_URL);
 
 const TARGET_DEVICE_ID = '1';
@@ -17,8 +17,7 @@ async function test() {
     event: 'subscribe',
     data: {
       channel: 'DEVICE-EVENT',
-      topic: TARGET_DEVICE_ID,
-      jwt: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJlbWFpbCI6ImFkbWluQGV4YW1wbGUuY29tIiwiaWQiOiIxIiwicm9sZSI6IlNVUEVSX0FETUlOIiwic3RhdHVzIjoiQUNUSVZFIiwiaWF0IjoxNzkyMjIwOTA2LCJleHAiOjE3OTI4MjU3MDZ9.a5BiywPXZOjFfTfSGeNhSm82l85bqVRNxX4qw92b_sA',
+      jwt: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJlbWFpbCI6Imh1eW5obGV0aHVjNzZAZ21haWwuY29tIiwiaWQiOiIxIiwicm9sZSI6IlNVUEVSX0FETUlOIiwic3RhdHVzIjoiQUNUSVZFIiwiaWF0IjoxNzkyMzI1MjA1LCJleHAiOjE3OTI5MzAwMDV9.CqWXU9ZXdbUa33mpr3loVHElMWTSfqrJycGH3GkeGfQ',
     },
   };
 
@@ -26,8 +25,7 @@ async function test() {
     event: 'subscribe',
     data: {
       channel: 'CLIENT-ATTRIBUTE',
-      topic: TARGET_DEVICE_ID,
-      jwt: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJlbWFpbCI6ImFkbWluQGV4YW1wbGUuY29tIiwiaWQiOiIxIiwicm9sZSI6IlNVUEVSX0FETUlOIiwic3RhdHVzIjoiQUNUSVZFIiwiaWF0IjoxNzkyMjIwOTA2LCJleHAiOjE3OTI4MjU3MDZ9.a5BiywPXZOjFfTfSGeNhSm82l85bqVRNxX4qw92b_sA',
+      jwt: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJlbWFpbCI6Imh1eW5obGV0aHVjNzZAZ21haWwuY29tIiwiaWQiOiIxIiwicm9sZSI6IlNVUEVSX0FETUlOIiwic3RhdHVzIjoiQUNUSVZFIiwiaWF0IjoxNzkyMzI1MjA1LCJleHAiOjE3OTI5MzAwMDV9.CqWXU9ZXdbUa33mpr3loVHElMWTSfqrJycGH3GkeGfQ',
     },
   };
 
@@ -49,9 +47,9 @@ async function test() {
 
   ws.send(JSON.stringify(subscribePayload));
   ws.send(JSON.stringify(subscribePayload2));
-  await new Promise((resolve, reject) => {
-    return new setTimeout(() => resolve('ok'), 5_000);
-  });
+  // await new Promise((resolve, reject) => {
+  //   return new setTimeout(() => resolve('ok'), 5_000);
+  // });
   // ws.send(JSON.stringify(refreshPayload));
   console.log(`📤 Sent subscribe request for device: ${TARGET_DEVICE_ID}`);
 }

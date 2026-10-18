@@ -106,9 +106,7 @@ jobs:
             docker compose -f docker-compose.prod.yml up -d
 
             # Run migration
-            # TODO optimize here
             docker compose -f docker-compose.prod.yml run --rm worker yarn migration:run:prod
-            docker compose restart
 
             # Clean dangling images
             docker image prune -f

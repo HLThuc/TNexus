@@ -78,3 +78,5 @@ export function validateInstance<T extends object>(cls: ClassConstructor<T>, pla
 export function isEnumGuard<T extends object>(value: unknown, entity: T): value is T[keyof T] {
   return isEnum(value, entity);
 }
+
+export const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

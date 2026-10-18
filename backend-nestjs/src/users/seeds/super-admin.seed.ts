@@ -1,6 +1,7 @@
+import { sleep } from '@/shared/utils/common.util';
 import { UserRoleEnum, UserStatusEnum } from '@/users/constants/user.data';
 import { User } from '@/users/entities/user.entity';
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { Injectable, InternalServerErrorException, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
@@ -15,28 +16,40 @@ export class SuperAdminSeed implements OnModuleInit {
     private readonly userRepository: Repository<User>,
   ) {}
 
-  async onModuleInit() {
+  onModuleInit() {
     const email = this.configService.get<string>('SUPERADMIN_EMAIL');
     const password = this.configService.get<string>('SUPERADMIN_PASSWORD');
     if (!email || !password) return;
-    try {
-      const existingAdmin = await this.userRepository.findOne({
-        where: { email: email },
-      });
-      if (!existingAdmin) {
-        const salt = await bcrypt.genSalt(10);
-        const passwordHash = await bcrypt.hash(password, salt);
-        const adminObj = this.userRepository.create({
-          email: email,
-          name: 'Super Admin',
-          passwordHash: passwordHash,
-          role: UserRoleEnum.SUPER_ADMIN,
-          status: UserStatusEnum.FORCE_CHANGE,
+    this.createSuperAdmin(email, password).catch((reason) =>
+      this.logger.error(`crashes when attempting to create a superadmin: ${reason}`),
+    );
+  }
+
+  async createSuperAdmin(email: string, password: string) {
+    for (let i = 0; i < 20; ++i) {
+      try {
+        const existingAdmin = await this.userRepository.findOne({
+          where: { email: email },
         });
-        await this.userRepository.save(adminObj);
+        if (!existingAdmin) {
+          const salt = await bcrypt.genSalt(10);
+          const passwordHash = await bcrypt.hash(password, salt);
+          const adminObj = this.userRepository.create({
+            email: email,
+            name: 'Super Admin',
+            passwordHash: passwordHash,
+            role: UserRoleEnum.SUPER_ADMIN,
+            status: UserStatusEnum.FORCE_CHANGE,
+          });
+          await this.userRepository.save(adminObj);
+          return;
+        }
+      } catch (error) {
+        this.logger.error('cannot run seeder' + error);
+        this.logger.log('retrying in 3 seconds ...');
+        await sleep(3000);
       }
-    } catch (error) {
-      this.logger.error('cannot run seeder' + error);
     }
+    throw new InternalServerErrorException('cannot create superadmin');
   }
 }

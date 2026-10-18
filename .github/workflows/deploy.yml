@@ -82,7 +82,7 @@ jobs:
             cd /opt/myapp
 
             # Login to pull private images from GHCR
-            echo "${{ secrets.GHCR_PAT }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+            echo "${{ secrets.GHCR_PAT }}" | docker login ghcr.io -u hlthuc --password-stdin
 
             # Pull custom images and official images
             docker compose -f docker-compose.prod.yml pull

@@ -7,7 +7,7 @@ on:
 
 env:
   REGISTRY: ghcr.io
-  IMAGE_PREFIX: ${{ github.repository }}
+  IMAGE_PREFIX: hlthuc/tnexus
 
 jobs:
   # ============================================================
@@ -25,7 +25,6 @@ jobs:
         # Only services with a custom Dockerfile
         service:
           - backend-nestjs
-          - worker
           - frontend-vuejs
           - mosquitto
 

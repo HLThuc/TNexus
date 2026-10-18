@@ -69,6 +69,21 @@ jobs:
     environment: production
 
     steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Sync config to VPS
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT }}
+          source: "docker-compose.prod.yml,caddy/Caddyfile,mosquitto/mosquitto.conf,redis/redis.conf"
+          target: "/opt/TNexus/"
+          overwrite: true
+          strip_components: 0
+
       - name: Deploy via SSH
         uses: appleboy/ssh-action@v1.0.3
         with:
@@ -91,6 +106,7 @@ jobs:
             docker compose -f docker-compose.prod.yml up -d
 
             # Run migration
+            # TODO optimize here
             docker compose -f docker-compose.prod.yml run --rm worker yarn migration:run:prod
             docker compose restart
 

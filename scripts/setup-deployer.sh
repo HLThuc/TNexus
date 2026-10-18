@@ -16,7 +16,6 @@ DEPLOY_USER="${DEPLOY_USER:-deployer}"
 DEPLOY_HOME="/home/${DEPLOY_USER}"
 KEY_COMMENT="github-actions@$(hostname -s)"
 KEY_PATH="/tmp/github-actions-deploy"       # temp key path, private key removed after printing
-PROJECT_DIR="${PROJECT_DIR:-/opt/TNexus}"    # project directory on VPS
 RESTRICT_CMD="${RESTRICT_CMD:-}"            # e.g. /opt/TNexus/deploy.sh ; empty = no restriction
 # ==================
 
@@ -80,14 +79,6 @@ else
   echo "$ENTRY" >> "$AUTH_KEYS"
 fi
 
-# --- Grant project directory ownership ---
-if [[ -d "$PROJECT_DIR" ]]; then
-  log "Granting '$PROJECT_DIR' ownership to '$DEPLOY_USER'..."
-  chown -R "$DEPLOY_USER:$DEPLOY_USER" "$PROJECT_DIR"
-else
-  warn "Directory '$PROJECT_DIR' does not exist. Create it and chown to '$DEPLOY_USER' later."
-fi
-
 # --- Print result ---
 PRIVATE_KEY="$(cat "$KEY_PATH")"
 
@@ -97,13 +88,12 @@ cat <<EOF
  DONE
 ============================================================
 Deploy user      : ${DEPLOY_USER}
-Project dir      : ${PROJECT_DIR}
 Authorized keys  : ${AUTH_KEYS}
 Restriction      : ${RESTRICT_CMD:-"(none, key can run any command)"}
 
 --- GITHUB SECRETS ---
 VPS_USER    = ${DEPLOY_USER}
-VPS_PORT    = 22
+VPS_PORT    = <your ssh port>
 VPS_HOST    = <your VPS IP or domain>
 
 VPS_SSH_KEY = (paste the full private key below,

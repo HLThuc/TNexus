@@ -1,10 +1,7 @@
 services:
   # Backend API Service (NestJS)
   backend:
-    build:
-      context: ./backend-nestjs
-      dockerfile: Dockerfile
-      target: prod
+    image: ghcr.io/HLThuc/TNexus/backend-nestjs:latest
     env_file:
       - .env
       - ./backend-nestjs/.env
@@ -29,9 +26,7 @@ services:
       - tnexus-network
 
   worker:
-    build:
-      context: ./backend-nestjs
-      dockerfile: Dockerfile
+    image: ghcr.io/HLThuc/TNexus/worker:latest
     env_file:
       - .env
       - ./backend-nestjs/.env
@@ -61,9 +56,7 @@ services:
 
   # Frontend Service (Vue.js)
   frontend:
-    build:
-      context: ./frontend-vuejs
-      dockerfile: Dockerfile
+    image: ghcr.io/HLThuc/TNexus/frontend-vuejs:latest
     expose:
       - 8080
     depends_on:
@@ -135,11 +128,7 @@ services:
 
   # MQTT Broker Eclipse Mosquitto
   mosquitto:
-    build:
-      context: ./mosquitto
-      dockerfile: Dockerfile
-      args:
-        - REBUILD_PLUGIN=${REBUILD_MOSQUITTO_PLUGIN:-false}
+    image: ghcr.io/HLThuc/TNexus/mosquitto:latest
     environment:
       - BACKEND_USERNAME=${MQTT_BACKEND_USERNAME:-backendAdmin}
     expose:

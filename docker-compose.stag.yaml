@@ -1,0 +1,193 @@
+services:
+  # Backend API Service (NestJS)
+  backend:
+    build:
+      context: ./backend-nestjs
+      dockerfile: Dockerfile
+      target: prod
+    env_file:
+      - .env
+      - ./backend-nestjs/.env
+    expose:
+      - 3456
+    depends_on:
+      - postgres
+      - redis
+      - mosquitto
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    restart: unless-stopped
+    command: node dist/main
+    networks:
+      - tnexus-network
+
+  worker:
+    build:
+      context: ./backend-nestjs
+      dockerfile: Dockerfile
+    env_file:
+      - .env
+      - ./backend-nestjs/.env
+    expose:
+      - 3000
+      - 3001
+    ports:
+      - "${WEBSOCKET_PORT:-4000}:3001"
+    depends_on:
+      - redis
+      - postgres
+    deploy:
+      resources:
+        limits:
+          cpus: "0.4"
+          memory: 256M
+        reservations:
+          cpus: "0.1"
+          memory: 64M
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    restart: unless-stopped
+    command: node dist/worker
+    networks:
+      - tnexus-network
+
+  # Frontend Service (Vue.js)
+  frontend:
+    build:
+      context: ./frontend-vuejs
+      dockerfile: Dockerfile
+    expose:
+      - 8080
+    depends_on:
+      - backend
+    deploy:
+      resources:
+        limits:
+          cpus: "0.4"
+          memory: 256M
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    restart: unless-stopped
+    command: yarn preview -- --host 0.0.0.0 --port 8080
+    networks:
+      - tnexus-network
+
+  # PostgreSQL Database
+  postgres:
+    image: timescale/timescaledb:2.30.1-pg16
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    environment:
+      - POSTGRES_USER=${DB_USER:-postgres}
+      - POSTGRES_PASSWORD=${DB_PASSWORD:-password}
+      - POSTGRES_DB=${DB_NAME:-t_nexus_db}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    deploy:
+      resources:
+        limits:
+          cpus: "0.2"
+          memory: 512M
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    restart: unless-stopped
+    networks:
+      - tnexus-network
+
+  # Redis Cache
+  redis:
+    image: redis/redis-stack-server
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    environment:
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-redis_password}
+    command: sh -c 'redis-server /etc/redis/redis.conf --requirepass "$$REDIS_PASSWORD"'
+    volumes:
+      - ./redis/redis.conf:/etc/redis/redis.conf
+      - redis_data:/data
+    deploy:
+      resources:
+        limits:
+          cpus: "0.2"
+          memory: 256M
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    restart: unless-stopped
+    networks:
+      - tnexus-network
+
+  # MQTT Broker Eclipse Mosquitto
+  mosquitto:
+    build:
+      context: ./mosquitto
+      dockerfile: Dockerfile
+      args:
+        - REBUILD_PLUGIN=${REBUILD_MOSQUITTO_PLUGIN:-false}
+    environment:
+      - BACKEND_USERNAME=${MQTT_BACKEND_USERNAME:-backendAdmin}
+    expose:
+      - 1883
+      - 9001
+    volumes:
+      - mosquitto_data:/mosquitto/data
+      - mosquitto_log:/mosquitto/log
+    deploy:
+      resources:
+        limits:
+          cpus: "0.2"
+          memory: 128M
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    restart: unless-stopped
+    networks:
+      - tnexus-network
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp" # For HTTP/3
+      - "8883:8883" # MQTT over TLS
+      - "9443:9443" # MQTT over WebSocket + TLS
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - tnexus-network
+
+volumes:
+  postgres_data:
+  redis_data:
+  mosquitto_data:
+  mosquitto_log:
+  caddy_data:
+  caddy_config:
+
+networks:
+  tnexus-network:
+    driver: bridge

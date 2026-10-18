@@ -61,9 +61,7 @@ services:
 
   # PostgreSQL Database
   postgres:
-    build:
-      context: ./postgres
-      dockerfile: Dockerfile
+    image: timescale/timescaledb:2.30.1-pg16
     ports:
       - "${DB_PORT:-5432}:5432"
     environment:
@@ -72,21 +70,19 @@ services:
       - POSTGRES_DB=${DB_NAME:-t_nexus_db}
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./postgres/init-scripts:/docker-entrypoint-initdb.d
     networks:
       - tnexus-network
 
   # Redis Cache
   redis:
-    build:
-      context: ./redis
-      dockerfile: Dockerfile
+    image: redis/redis-stack-server
     ports:
       - "${REDIS_PORT:-6379}:6379"
     environment:
       - REDIS_PASSWORD=${REDIS_PASSWORD:-redis_password}
     command: sh -c 'redis-server /etc/redis/redis.conf --requirepass "$$REDIS_PASSWORD"'
     volumes:
+      - ./redis/redis.conf:/etc/redis/redis.conf
       - redis_data:/data
     networks:
       - tnexus-network

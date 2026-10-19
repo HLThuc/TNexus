@@ -18,6 +18,7 @@ CONFIG_FILES=(
   "caddy/Caddyfile"
   "mosquitto/mosquitto.conf"
   "redis/redis.conf"
+  "scripts/sync-cert.sh"
 )
 # ==================
 

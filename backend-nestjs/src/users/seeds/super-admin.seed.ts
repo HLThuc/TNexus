@@ -42,8 +42,8 @@ export class SuperAdminSeed implements OnModuleInit {
             status: UserStatusEnum.FORCE_CHANGE,
           });
           await this.userRepository.save(adminObj);
-          return;
         }
+        return;
       } catch (error) {
         this.logger.error('cannot run seeder' + error);
         this.logger.log('retrying in 3 seconds ...');

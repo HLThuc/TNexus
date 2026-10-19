@@ -103,7 +103,7 @@ services:
 
   # Redis Cache
   redis:
-    image: redis/redis-stack-server
+    image: redis/redis-stack-server:7.4.0-v8
     ports:
       - "${REDIS_PORT:-6379}:6379"
     environment:
@@ -128,13 +128,17 @@ services:
 
   # MQTT Broker Eclipse Mosquitto
   mosquitto:
+    stop_grace_period: 10s
     image: ghcr.io/hlthuc/tnexus/mosquitto:latest
     environment:
       - BACKEND_USERNAME=${MQTT_BACKEND_USERNAME:-backendAdmin}
     expose:
       - 1883
       - 9001
+    ports:
+      - "8883:8883"
     volumes:
+      - ./mosquitto/certs:/mosquitto/certs:ro
       - mosquitto_data:/mosquitto/data
       - mosquitto_log:/mosquitto/log
     deploy:
@@ -162,7 +166,7 @@ services:
       - "9443:9443" # MQTT over WebSocket + TLS
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile
-      - caddy_data:/data
+      - ./caddy/data:/data
       - caddy_config:/config
     deploy:
       resources:
@@ -182,7 +186,6 @@ volumes:
   redis_data:
   mosquitto_data:
   mosquitto_log:
-  caddy_data:
   caddy_config:
 
 networks:

@@ -333,7 +333,7 @@ export class DeviceService implements OnModuleInit {
       const timer = setTimeout(() => {
         this.deviceStatusMap.delete(currentRqId);
         reject(new RequestTimeoutException(`get device status timed out!`));
-      }, 300);
+      }, 3000);
       this.deviceStatusMap.set(currentRqId, { resolve, reject, timer });
       this.eventEmitter.emit(
         DeviceStatusEvent.EVENT,
@@ -353,7 +353,7 @@ export class DeviceService implements OnModuleInit {
       const timer = setTimeout(() => {
         this.deviceStatusMap.delete(currentRqId);
         reject(new RequestTimeoutException(`get device status timed out!`));
-      }, 300);
+      }, 3000);
       this.deviceStatusMap.set(currentRqId, { resolve, reject, timer });
       this.eventEmitter.emit(
         DeviceStatusEvent.EVENT,

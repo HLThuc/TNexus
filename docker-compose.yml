@@ -101,9 +101,23 @@ services:
       - "${MQTT_TCP_PORT:-1883}:1883"
       - "${MQTT_OVER_WS_PORT:-9001}:9001"
     volumes:
+      - ./mosquitto/certs:/mosquitto/certs:ro
       - ./mosquitto/mosquitto.conf:/etc/mosquitto/mosquitto.conf
       - mosquitto_data:/mosquitto/data
       - mosquitto_log:/mosquitto/log
+    networks:
+      - tnexus-network
+
+  caddy:
+    image: caddy:2-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp" # For HTTP/3
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile
+      - ./caddy/data:/data
+      - caddy_config:/config
     networks:
       - tnexus-network
 
@@ -112,6 +126,7 @@ volumes:
   redis_data:
   mosquitto_data:
   mosquitto_log:
+  caddy_config:
 
 networks:
   tnexus-network:

@@ -162,8 +162,6 @@ services:
       - "80:80"
       - "443:443"
       - "443:443/udp" # For HTTP/3
-      - "8883:8883" # MQTT over TLS
-      - "9443:9443" # MQTT over WebSocket + TLS
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile
       - ./caddy/data:/data

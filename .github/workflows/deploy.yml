@@ -105,6 +105,16 @@ jobs:
             # Recreate only containers whose image changed
             docker compose -f docker-compose.prod.yml up -d
 
+            echo "Waiting for PostgreSQL to be ready..."
+            for i in {1..30}; do
+              if docker compose -f docker-compose.prod.yml exec -T postgres pg_isready -U postgres >/dev/null 2>&1; then
+                echo "✅ PostgreSQL is ready!"
+                break
+              fi
+              echo "Waiting for PostgreSQL... ($i/30)"
+              sleep 2
+            done
+
             # Run migration
             docker compose -f docker-compose.prod.yml run --rm worker yarn migration:run:prod
 

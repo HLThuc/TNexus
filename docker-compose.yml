@@ -95,6 +95,7 @@ services:
       dockerfile: Dockerfile
       args:
         - REBUILD_PLUGIN=${REBUILD_MOSQUITTO_PLUGIN:-false}
+      target: dev
     environment:
       - BACKEND_USERNAME=${MQTT_BACKEND_USERNAME:-backendAdmin}
     ports:

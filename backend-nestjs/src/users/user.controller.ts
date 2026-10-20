@@ -6,6 +6,7 @@ import { UserRateLimit } from '@/rate-limit/constants/rate-limit.data';
 import { UserRateLimitGuard } from '@/rate-limit/guards/user-rate-limit.guard';
 import { ApiV1Prefix } from '@/shared/configs/api-prefix.config';
 import { PaginationQueryDto, PaginationResponse } from '@/shared/dtos/pagination.dto';
+import { NotEmptyPipe } from '@/shared/pipes/not-empty.pipe';
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
@@ -113,7 +114,7 @@ export class UserController {
   })
   @ApiResponse({ status: 200, description: 'Returns user information' })
   async getUserInfo(
-    @Param('id') id: string,
+    @Param('id', NotEmptyPipe) id: string,
     @CurrentUser() currentUser: CurrentUserDto,
   ): Promise<{ success: boolean; data: SafeUser }> {
     const userInfo = await this.userService.getUserInfo(id, currentUser);
@@ -130,7 +131,7 @@ export class UserController {
     description: 'Updates the name of an existing user identified by ID. Requires appropriate permissions.',
   })
   async renameUser(
-    @Param('id') id: string,
+    @Param('id', NotEmptyPipe) id: string,
     @Body() newName: RenameDto,
     @CurrentUser() currentUser: CurrentUserDto,
   ): Promise<{ success: boolean; data: SafeUser }> {
@@ -147,7 +148,10 @@ export class UserController {
     summary: 'Delete a user',
     description: 'Deletes the user identified by ID. Requires appropriate permissions.',
   })
-  async deleteUser(@Param('id') id: string, @CurrentUser() currentUser: CurrentUserDto): Promise<{ success: boolean }> {
+  async deleteUser(
+    @Param('id', NotEmptyPipe) id: string,
+    @CurrentUser() currentUser: CurrentUserDto,
+  ): Promise<{ success: boolean }> {
     const res = await this.userService.deleteUser(id, currentUser.role);
     return {
       success: res,

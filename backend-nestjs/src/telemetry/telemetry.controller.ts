@@ -4,6 +4,7 @@ import { DeviceRateLimitGuard } from '@/rate-limit/guards/device-rate-limit.guar
 import { UserRateLimitGuard } from '@/rate-limit/guards/user-rate-limit.guard';
 import { ApiV1Prefix } from '@/shared/configs/api-prefix.config';
 import { OrderByEnum } from '@/shared/data/common.enum';
+import { NotEmptyPipe } from '@/shared/pipes/not-empty.pipe';
 import { CurrentUserDto } from '@/users/dto/user.dto';
 import { Body, Controller, Delete, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
@@ -35,7 +36,7 @@ export class TelemetryController {
   async saveData(
     @CurrentUser() currentUser: CurrentUserDto,
     @Body() body: saveTelemetryDto,
-    @Param('deviceId') deviceId: string,
+    @Param('deviceId', NotEmptyPipe) deviceId: string,
   ): Promise<{ success: boolean }> {
     await this.telemetryService.saveData(deviceId, body, currentUser);
     return { success: true };
@@ -90,7 +91,7 @@ export class TelemetryController {
   async getData(
     @CurrentUser() currentUser: CurrentUserDto,
     @Query() query: GetTelemetryHistoryDto,
-    @Param('deviceId') deviceId: string,
+    @Param('deviceId', NotEmptyPipe) deviceId: string,
   ): Promise<{
     success: boolean;
     data: Record<string, TelemetryHistorySingleData[]>;
@@ -126,7 +127,7 @@ export class TelemetryController {
   async getlatestData(
     @CurrentUser() currentUser: CurrentUserDto,
     @Query() query: GetTelemetryDto,
-    @Param('deviceId') deviceId: string,
+    @Param('deviceId', NotEmptyPipe) deviceId: string,
   ): Promise<{ success: boolean; data: TelemetryLatestData }> {
     const res = await this.telemetryService.getLatestTelemetryData(deviceId, query.metricName || [], currentUser);
     return {
@@ -159,7 +160,7 @@ export class TelemetryController {
   async deleteTelemetryData(
     @CurrentUser() currentUser: CurrentUserDto,
     @Query() query: DeleteTelemetryDto,
-    @Param('deviceId') deviceId: string,
+    @Param('deviceId', NotEmptyPipe) deviceId: string,
   ): Promise<{ success: boolean }> {
     const res = await this.telemetryService.deleteTelemetryData(currentUser, deviceId, query.metricName);
     return { success: res };

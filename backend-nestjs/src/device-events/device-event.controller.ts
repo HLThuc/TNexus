@@ -2,6 +2,7 @@ import { CurrentUser } from '@/auth/decorators/current-user.decorator';
 import { UserRateLimit } from '@/rate-limit/constants/rate-limit.data';
 import { UserRateLimitGuard } from '@/rate-limit/guards/user-rate-limit.guard';
 import { ApiV1Prefix } from '@/shared/configs/api-prefix.config';
+import { NotEmptyPipe } from '@/shared/pipes/not-empty.pipe';
 import { CurrentUserDto } from '@/users/dto/user.dto';
 import { Controller, Get, Param, Patch, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
@@ -56,7 +57,10 @@ export class DeviceEventController {
     summary: 'Mark device event as read',
     description: 'Update a specific device event to mark it as read by the current user.',
   })
-  async setRead(@CurrentUser() currentUser: CurrentUserDto, @Param('id') id: string): Promise<{ success: boolean }> {
+  async setRead(
+    @CurrentUser() currentUser: CurrentUserDto,
+    @Param('id', NotEmptyPipe) id: string,
+  ): Promise<{ success: boolean }> {
     const success = await this.deviceEventService.setEventToRead(currentUser.id, id);
     return { success };
   }

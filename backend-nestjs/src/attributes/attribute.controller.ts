@@ -3,6 +3,7 @@ import { DeviceRateLimit, UserRateLimit } from '@/rate-limit/constants/rate-limi
 import { DeviceRateLimitGuard } from '@/rate-limit/guards/device-rate-limit.guard';
 import { UserRateLimitGuard } from '@/rate-limit/guards/user-rate-limit.guard';
 import { ApiV1Prefix } from '@/shared/configs/api-prefix.config';
+import { NotEmptyPipe } from '@/shared/pipes/not-empty.pipe';
 import { CurrentUserDto } from '@/users/dto/user.dto';
 import { BadRequestException, Body, Controller, Delete, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
@@ -44,8 +45,8 @@ export class AttributeController {
   async pushAttribute(
     @CurrentUser() currentUser: CurrentUserDto,
     @Body() body: SaveAttributeDto,
-    @Param('deviceId') deviceId: string,
-    @Param('scope') scope: AttributeScopeEnum,
+    @Param('deviceId', NotEmptyPipe) deviceId: string,
+    @Param('scope', NotEmptyPipe) scope: AttributeScopeEnum,
   ): Promise<{ success: boolean }> {
     if (!isEnum(scope, AttributeScopeEnum)) {
       throw new BadRequestException('invalid input scope');
@@ -88,7 +89,7 @@ export class AttributeController {
   async getAttribute(
     @CurrentUser() currentUser: CurrentUserDto,
     @Query() query: GetAttributeDto,
-    @Param('deviceId') deviceId: string,
+    @Param('deviceId', NotEmptyPipe) deviceId: string,
   ): Promise<{ success: boolean; data: AttributeData }> {
     const data = await this.attributeService.getAttribute(query, currentUser, deviceId);
     return {
@@ -131,7 +132,7 @@ export class AttributeController {
   async deleteAttribute(
     @CurrentUser() currentUser: CurrentUserDto,
     @Query() query: DeleteAttributeDto,
-    @Param('deviceId') deviceId: string,
+    @Param('deviceId', NotEmptyPipe) deviceId: string,
   ): Promise<{ success: boolean }> {
     const res = await this.attributeService.deleteAttribute(query, currentUser, deviceId);
     return { success: res };

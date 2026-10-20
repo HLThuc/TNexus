@@ -4,6 +4,7 @@ import { DeviceRateLimitGuard } from '@/rate-limit/guards/device-rate-limit.guar
 import { UserRateLimitGuard } from '@/rate-limit/guards/user-rate-limit.guard';
 import { ApiV1Prefix } from '@/shared/configs/api-prefix.config';
 import { PaginationQueryDto, PaginationResponse } from '@/shared/dtos/pagination.dto';
+import { NotEmptyPipe } from '@/shared/pipes/not-empty.pipe';
 import { CurrentUserDto } from '@/users/dto/user.dto';
 import { Body, Controller, Delete, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
@@ -30,7 +31,7 @@ export class RpcController {
   })
   async sendRpcRequest(
     @Body() body: rpcRequestDto,
-    @Param('deviceId') deviceId: string,
+    @Param('deviceId', NotEmptyPipe) deviceId: string,
     @CurrentUser() currentUser: CurrentUserDto,
   ): Promise<{ success: boolean; data: unknown; message?: string }> {
     const result = await this.rpcService.sendRpcRequest(deviceId, body, currentUser);
@@ -62,7 +63,7 @@ export class RpcController {
       Returns the list of requests along with pagination metadata.',
   })
   async getRpcPersistentByDeviceId(
-    @Param('deviceId') deviceId: string,
+    @Param('deviceId', NotEmptyPipe) deviceId: string,
     @Query() pagi: PaginationQueryDto,
   ): Promise<{ success: boolean; data: RpcPersistent[]; pagination: PaginationResponse }> {
     const { page, limit } = pagi;
@@ -76,7 +77,9 @@ export class RpcController {
     summary: 'Retrieve a specific persistent RPC request by ID',
     description: 'Retrieves detailed information about a single persistent RPC request identified by its unique ID.',
   })
-  async getRpcPersistentById(@Param('persistentId') id: string): Promise<{ success: boolean; data: RpcPersistent }> {
+  async getRpcPersistentById(
+    @Param('persistentId', NotEmptyPipe) id: string,
+  ): Promise<{ success: boolean; data: RpcPersistent }> {
     const data = await this.rpcService.getRpcPersistentById(id);
     return { success: true, data };
   }
@@ -89,7 +92,7 @@ export class RpcController {
       'Deletes a specific persistent RPC request identified by its unique ID. Returns a success status indicating \
       whether the deletion was successful.',
   })
-  async deleteRpcPersistent(@Param('persistentId') persistentId: string): Promise<{ success: boolean }> {
+  async deleteRpcPersistent(@Param('persistentId', NotEmptyPipe) persistentId: string): Promise<{ success: boolean }> {
     const success = await this.rpcService.deleteRpcPersistent(persistentId);
     return { success };
   }

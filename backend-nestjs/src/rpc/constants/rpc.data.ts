@@ -7,11 +7,6 @@ export type RpcPendingRequest = {
   timer: NodeJS.Timeout;
 };
 
-export enum RpcTypeEnum {
-  ONEWAY = 'one-way',
-  TWOWAY = 'two-way',
-}
-
 export type RpcRequest = InstanceType<typeof rpcRequestDto>;
 
 export enum RpcPersistentStatusEnum {

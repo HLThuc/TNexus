@@ -23,7 +23,7 @@ export class RpcPersistent {
   status!: RpcPersistentStatusEnum;
 
   @Column({ name: 'is_two_way', type: 'boolean' })
-  IsTwoWay!: boolean;
+  isTwoWay!: boolean;
 
   @Column({ name: 'expires_at', type: 'timestamptz' })
   expiresAt!: Date;

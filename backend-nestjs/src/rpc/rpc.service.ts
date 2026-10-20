@@ -3,7 +3,7 @@ import { DeviceData, DeviceStatusEnum } from '@/devices/constants/device.data';
 import { DeviceService } from '@/devices/device.service';
 import { MqttPrefixUrl } from '@/shared/configs/api-prefix.config';
 import { PaginationResponse } from '@/shared/dtos/pagination.dto';
-import { isNullableJsonb, isPlainObject } from '@/shared/utils/common.util';
+import { isNullableJsonb } from '@/shared/utils/common.util';
 import { CommonJobEvent } from '@/worker/queue/events/common-queue.event';
 import {
   BadRequestException,
@@ -15,13 +15,13 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
+import { randomUUID } from 'crypto';
 import { DataSource, MoreThan, Repository } from 'typeorm';
 import {
   RpcPendingRequest,
   RpcPersistentStatusEnum,
   RpcPersistentUpdateReturn,
   RpcRequest,
-  RpcTypeEnum,
 } from './constants/rpc.data';
 import { RpcPersistent } from './entities/rpc-persistent.entity';
 import { SendRpcEvent } from './events/send-rpc.event';
@@ -29,8 +29,7 @@ import { SendRpcEvent } from './events/send-rpc.event';
 @Injectable()
 export class RpcService implements OnModuleInit {
   private readonly maxTimeout = 20_000;
-  private pendingRequests = new Map<number, RpcPendingRequest>();
-  private rpcId: number = 1;
+  private pendingRequests = new Map<string, RpcPendingRequest>();
   private maxQueued: number = 5;
   constructor(
     private readonly configService: ConfigService,
@@ -46,66 +45,96 @@ export class RpcService implements OnModuleInit {
     this.maxQueued = +this.configService.get<number>('RPC_PERSISTENT_MAX_QUEUED', 5);
   }
 
-  async sendRpcRequest(deviceId: string, rpcRequest: RpcRequest, currentUser: JwtPayload): Promise<undefined | string> {
-    const { data, timeout, type, persistent } = rpcRequest;
-    const device = await this.deviceService.validateDeviceOwnership(deviceId, currentUser);
-    const currentRpcId = this.rpcId;
-    this.rpcId = (this.rpcId % 65535) + 1;
-    let requestTopic = `${MqttPrefixUrl}/${device.token}/rpc/request`;
-    if (persistent) {
-      const expiresAt = new Date();
-      expiresAt.setTime(expiresAt.getTime() + timeout * 1000);
-      const rpcPersistent = this.rpcPersistentRepository.create({
-        deviceId,
-        status: RpcPersistentStatusEnum.PROCESSING,
-        IsTwoWay: type === RpcTypeEnum.TWOWAY,
-        expiresAt,
-        timeout,
-        request: data,
+  private async validatePersistentQueueLimit(rpcPersistent: RpcPersistent, deviceId: string): Promise<RpcPersistent> {
+    return await this.dataSource.transaction(async (manager) => {
+      await manager.query(`SELECT pg_advisory_xact_lock(hashtextextended('rpc-persi:' || $1, 0))`, [deviceId]);
+      const count = await manager.count(RpcPersistent, {
+        where: {
+          deviceId,
+          expiresAt: MoreThan(new Date()),
+          status: RpcPersistentStatusEnum.QUEUED,
+        },
       });
-      const deviceStatus = await this.deviceService.getStatusById(deviceId);
-      // if device offline, queue this rpc request
-      if (deviceStatus === DeviceStatusEnum.OFFLINE) {
-        rpcPersistent.status = RpcPersistentStatusEnum.QUEUED;
-        const res = await this.dataSource.transaction(async (manager) => {
-          await manager.query(`SELECT pg_advisory_xact_lock(hashtextextended('rpc-persi:' || $1, 0))`, [deviceId]);
-          const count = await manager.count(RpcPersistent, {
-            where: {
-              deviceId,
-              expiresAt: MoreThan(new Date()),
-              status: RpcPersistentStatusEnum.QUEUED,
-            },
-          });
-          if (count >= this.maxQueued) {
-            throw new BadRequestException('The device command queue is full; please wait for the device to respond.');
-          }
-          return await manager.save(RpcPersistent, rpcPersistent);
-        });
-        return res.id;
+      if (count >= this.maxQueued) {
+        throw new BadRequestException('The device command queue is full; please wait for the device to respond.');
       }
-      const res = await this.rpcPersistentRepository.save(rpcPersistent);
-      requestTopic = `${requestTopic}/${res.id}/persistent`;
+      return await manager.save(RpcPersistent, rpcPersistent);
+    });
+  }
+
+  private async saveRpcPersistent(deviceId: string, rpcRequest: RpcRequest, isTwoWay: boolean): Promise<RpcPersistent> {
+    const { data, timeout } = rpcRequest;
+    const expiresAt = new Date();
+    expiresAt.setTime(expiresAt.getTime() + timeout * 1000);
+    const rpcPersistent = this.rpcPersistentRepository.create({
+      deviceId,
+      status: RpcPersistentStatusEnum.PROCESSING,
+      isTwoWay,
+      expiresAt,
+      timeout,
+      request: data,
+    });
+    const deviceStatus = await this.deviceService.getStatusById(deviceId);
+    // if device offline, queue this rpc request
+    if (deviceStatus === DeviceStatusEnum.OFFLINE) {
+      rpcPersistent.status = RpcPersistentStatusEnum.QUEUED;
+      return await this.validatePersistentQueueLimit(rpcPersistent, deviceId);
+    }
+    return await this.rpcPersistentRepository.save(rpcPersistent);
+  }
+
+  async sendRpcOnewayRequest(
+    deviceId: string,
+    rpcRequest: RpcRequest,
+    currentUser: JwtPayload,
+  ): Promise<undefined | string> {
+    const { data, persistent } = rpcRequest;
+    const device = await this.deviceService.validateDeviceOwnership(deviceId, currentUser);
+    const currentRpcId = randomUUID();
+    if (persistent) {
+      const savedRpcPersistent = await this.saveRpcPersistent(deviceId, rpcRequest, false);
+      const topic = `${MqttPrefixUrl}/${device.token}/rpc/oneway/request/${savedRpcPersistent.id}/persistent`;
       this.eventEmitter.emit(
         SendRpcEvent.EVENT,
         new SendRpcEvent({
-          topic: requestTopic,
+          topic,
           data,
         }),
       );
-      return res.id;
+      return savedRpcPersistent.id;
     }
-    requestTopic = `${requestTopic}/${currentRpcId}`;
-    if (type === RpcTypeEnum.ONEWAY) {
+    const topic = `${MqttPrefixUrl}/${device.token}/rpc/oneway/request/${currentRpcId}`;
+    this.eventEmitter.emit(
+      SendRpcEvent.EVENT,
+      new SendRpcEvent({
+        topic,
+        data,
+      }),
+    );
+  }
+
+  async sendRpcTwowayRequest(
+    deviceId: string,
+    rpcRequest: RpcRequest,
+    currentUser: JwtPayload,
+  ): Promise<{ id?: string; data?: unknown }> {
+    const { data, timeout, persistent } = rpcRequest;
+    const device = await this.deviceService.validateDeviceOwnership(deviceId, currentUser);
+    if (persistent) {
+      const savedRpcPersistent = await this.saveRpcPersistent(deviceId, rpcRequest, true);
+      const topic = `${MqttPrefixUrl}/${device.token}/rpc/twoway/request/${savedRpcPersistent.id}/persistent`;
       this.eventEmitter.emit(
         SendRpcEvent.EVENT,
         new SendRpcEvent({
-          topic: requestTopic,
+          topic,
           data,
         }),
       );
-      return;
+      return { id: savedRpcPersistent.id };
     }
-    return new Promise((resolve, reject) => {
+    const currentRpcId = randomUUID();
+    const topic = `${MqttPrefixUrl}/${device.token}/rpc/twoway/request/${currentRpcId}`;
+    const result = await new Promise((resolve, reject) => {
       const timer = setTimeout(
         () => {
           this.pendingRequests.delete(currentRpcId);
@@ -117,24 +146,20 @@ export class RpcService implements OnModuleInit {
       this.eventEmitter.emit(
         SendRpcEvent.EVENT,
         new SendRpcEvent({
-          topic: requestTopic,
+          topic,
           data,
         }),
       );
     });
+    return { data: result };
   }
 
   async handleResponse(device: DeviceData, rpcId: string, data: unknown, persistent: boolean): Promise<void> {
-    const rpcIdNumber = Number(rpcId);
-    const pendingRequest = this.pendingRequests.get(rpcIdNumber);
+    const pendingRequest = this.pendingRequests.get(rpcId);
     if (pendingRequest) {
       clearTimeout(pendingRequest.timer);
-      this.pendingRequests.delete(rpcIdNumber);
-      if (isPlainObject(data)) {
-        pendingRequest.resolve(undefined);
-      } else {
-        pendingRequest.reject(new BadRequestException('invalid device data response'));
-      }
+      this.pendingRequests.delete(rpcId);
+      pendingRequest.resolve(data);
     } else if (persistent) {
       if (!isNullableJsonb(data)) return;
       const rpcPers = await this.rpcPersistentRepository.findOne({

@@ -102,13 +102,15 @@ export class MqttWorkerController implements OnModuleInit {
       return { result: 'ok' };
     }
     if (
-      topic.startsWith(`${MqttPrefixUrl}/${deviceToken}/${mqttScopeEnum.rpc}/request`) &&
+      (topic.startsWith(`${MqttPrefixUrl}/${deviceToken}/${mqttScopeEnum.rpc}/oneway/request`) ||
+        topic.startsWith(`${MqttPrefixUrl}/${deviceToken}/${mqttScopeEnum.rpc}/twoway/request`)) &&
       (acc === MqttDeviceAction.READ || acc === MqttDeviceAction.SUBSCRIBE)
     ) {
       return { result: 'ok' };
     }
     if (
-      topic.startsWith(`${MqttPrefixUrl}/${deviceToken}/${mqttScopeEnum.rpc}/response`) &&
+      (topic.startsWith(`${MqttPrefixUrl}/${deviceToken}/${mqttScopeEnum.rpc}/oneway/response`) ||
+        topic.startsWith(`${MqttPrefixUrl}/${deviceToken}/${mqttScopeEnum.rpc}/twoway/response`)) &&
       acc === MqttDeviceAction.WRITE
     ) {
       return { result: 'ok' };

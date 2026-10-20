@@ -20,11 +20,11 @@ import { RpcService } from './rpc.service';
 export class RpcController {
   constructor(private readonly rpcService: RpcService) {}
 
-  @Post('devices/:deviceId/request')
+  @Post('oneway/devices/:deviceId')
   @UserRateLimit(20, 10)
   @DeviceRateLimit(10, 10)
   @ApiOperation({
-    summary: 'Send an RPC request to a device',
+    summary: 'Send an RPC one-way request to a device',
     description:
       'This endpoint allows authorized users to send a remote procedure call (RPC) request to a specific \
       device. The request is queued for execution and returns the ID of the persistent RPC entry.',
@@ -34,11 +34,33 @@ export class RpcController {
     @Param('deviceId', NotEmptyPipe) deviceId: string,
     @CurrentUser() currentUser: CurrentUserDto,
   ): Promise<{ success: boolean; data: unknown; message?: string }> {
-    const result = await this.rpcService.sendRpcRequest(deviceId, body, currentUser);
+    const result = await this.rpcService.sendRpcOnewayRequest(deviceId, body, currentUser);
     if (result) {
       return { success: true, data: { rpcPersistentId: result }, message: 'rpc persisten request has been queued' };
     }
     return { success: true, data: result };
+  }
+
+  @Post('twoway/devices/:deviceId')
+  @UserRateLimit(20, 10)
+  @DeviceRateLimit(10, 10)
+  @ApiOperation({
+    summary: 'Send an RPC two-way request to a device',
+    description:
+      'This endpoint allows authorized users to send a remote procedure call (RPC) request to a specific \
+      device. The request is queued for execution and returns the ID of the persistent RPC entry.',
+  })
+  async sendTwowayRpcRequest(
+    @Body() body: rpcRequestDto,
+    @Param('deviceId', NotEmptyPipe) deviceId: string,
+    @CurrentUser() currentUser: CurrentUserDto,
+  ): Promise<{ success: boolean; data: unknown; message?: string }> {
+    const result = await this.rpcService.sendRpcTwowayRequest(deviceId, body, currentUser);
+    if (result.id) {
+      return { success: true, data: { rpcPersistentId: result }, message: 'rpc persisten request has been queued' };
+    } else {
+      return { success: true, data: result };
+    }
   }
 
   @Get('persistent/devices/:deviceId')

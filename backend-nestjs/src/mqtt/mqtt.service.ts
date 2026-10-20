@@ -35,8 +35,8 @@ export class MqttService implements OnModuleInit {
       this.logger.log('Connected to CloudMQTT');
       const topics: string[] = [
         `$share/telemetry-group/${MqttPrefixUrl}/+/${mqttScopeEnum.telemetry}`,
-        `${MqttPrefixUrl}/+/${mqttScopeEnum.rpc}/response/+`,
-        `$share/rpcp-group/${MqttPrefixUrl}/+/${mqttScopeEnum.rpc}/response/+/persistent`,
+        `${MqttPrefixUrl}/+/${mqttScopeEnum.rpc}/+/response/+`,
+        `$share/rpcp-group/${MqttPrefixUrl}/+/${mqttScopeEnum.rpc}/+/response/+/persistent`,
         `${MqttPrefixUrl}/status/response/+`,
       ];
       topics.forEach((topic) => {
@@ -95,9 +95,10 @@ export class MqttService implements OnModuleInit {
         await this.telemetryService.saveData(device.id, {
           data: message,
         });
-      } else if (scope === mqttScopeEnum.rpc && splitedTopic.length > 5) {
-        const rpcId = splitedTopic[5];
-        if (splitedTopic.length > 6 && splitedTopic[6] === 'persistent') {
+      } else if (scope === mqttScopeEnum.rpc && splitedTopic.length > 6) {
+        if (splitedTopic[4] === 'oneway') return;
+        const rpcId = splitedTopic[6];
+        if (splitedTopic.length > 7 && splitedTopic[7] === 'persistent') {
           // share group
           const isAllowed = await this.rateLimitService.isAllowed(`mqtt:rpcp:${device.id}`, 6, 2);
           if (!isAllowed) return;

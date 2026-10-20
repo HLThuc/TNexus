@@ -1,16 +1,9 @@
 import { IsSafeObject } from '@/shared/decorators/is-safe-object.decorator';
 import type { TelemetryBodyData } from '@/telemetry/constants/telemetry.data';
 import { ApiProperty } from '@nestjs/swagger';
-import { IsBoolean, IsEnum, IsNotEmptyObject, IsNumber, IsObject, IsOptional, Max, Min } from 'class-validator';
-import { RpcTypeEnum } from '../constants/rpc.data';
+import { IsBoolean, IsNotEmptyObject, IsNumber, IsObject, IsOptional, Max, Min } from 'class-validator';
 
 export class rpcRequestDto {
-  @IsEnum(RpcTypeEnum)
-  @ApiProperty({
-    example: RpcTypeEnum.TWOWAY,
-  })
-  type!: RpcTypeEnum;
-
   /**
    * unit: second
    */

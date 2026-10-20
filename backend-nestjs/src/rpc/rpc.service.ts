@@ -68,7 +68,7 @@ export class RpcService implements OnModuleInit {
     expiresAt.setTime(expiresAt.getTime() + timeout * 1000);
     const rpcPersistent = this.rpcPersistentRepository.create({
       deviceId,
-      status: RpcPersistentStatusEnum.PROCESSING,
+      status: isTwoWay ? RpcPersistentStatusEnum.PROCESSING : RpcPersistentStatusEnum.SUCCESSFUL,
       isTwoWay,
       expiresAt,
       timeout,

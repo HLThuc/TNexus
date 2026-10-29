@@ -182,10 +182,16 @@ export class TelemetryService {
       deviceId,
       metricNames,
     );
+    let filterKeys: string[] = [];
+    if (metricNames.length && restKeys.length) {
+      filterKeys = restKeys;
+    } else {
+      filterKeys = metricNames;
+    }
     const rawData: DeviceLatestMetric[] = await this.deviceLatestMetricRepository.find({
       where: {
         deviceId: deviceId,
-        ...(restKeys.length && { metricName: In(restKeys) }),
+        ...(filterKeys.length && { metricName: In(filterKeys) }),
       },
       withDeleted: true,
     });

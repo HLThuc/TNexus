@@ -16,7 +16,7 @@ import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { DataSource } from 'typeorm/browser';
 import { AttributeData, AttributeScopeEnum, SaveAttributeType } from './constants/attribute.data';
-import { DeleteAttributeDto, GetAttributeDto } from './dto/attribute.dto';
+import { DeleteAttributeDto } from './dto/attribute.dto';
 import { Attribute } from './entities/attribute.entity';
 import { SharedAttributeUpdateEvent } from './events/shared-attribute-update.event';
 
@@ -221,14 +221,18 @@ export class AttributeService {
     }
   }
 
-  async getAttribute(query: GetAttributeDto, currentUser: JwtPayload, deviceId: string): Promise<AttributeData> {
-    await this.deviceService.validateDeviceOwnership(deviceId, currentUser);
-    const keys = query.metricName || [];
+  async getAttribute(
+    deviceId: string,
+    metricNames: string[],
+    scope: AttributeScopeEnum,
+    currentUser?: JwtPayload,
+  ): Promise<AttributeData> {
+    if (currentUser) await this.deviceService.validateDeviceOwnership(deviceId, currentUser);
     const result = await this.attributeRepository.find({
       where: {
         deviceId: deviceId,
-        scope: query.scope,
-        ...(keys.length && { key: In(keys) }),
+        scope,
+        ...(metricNames.length && { key: In(metricNames) }),
       },
     });
     if (!result) return {};
@@ -243,10 +247,14 @@ export class AttributeService {
     }, initData);
   }
 
-  async deleteAttribute(query: DeleteAttributeDto, currentUser: JwtPayload, deviceId: string): Promise<boolean> {
+  async deleteAttribute(
+    query: DeleteAttributeDto,
+    currentUser: JwtPayload,
+    deviceId: string,
+    scope: AttributeScopeEnum,
+  ): Promise<boolean> {
     await this.deviceService.validateDeviceOwnership(deviceId, currentUser);
     const keys = query.metricName;
-    const scope = query.scope;
     const filterdKeys = await this.attributeRepository
       .createQueryBuilder('at')
       .select('at.key', 'key')
@@ -259,7 +267,7 @@ export class AttributeService {
     const existingKeys = filterdKeys.map((item) => item.key);
     const res = await this.attributeRepository.delete({
       deviceId: deviceId,
-      scope: query.scope,
+      scope,
       key: In(existingKeys),
     });
     if (res.affected !== 0) {
@@ -276,7 +284,7 @@ export class AttributeService {
         payload: JSON.stringify(wsData),
       };
       await publishWebsocketMessage(this.redisService, AttributeScopeToWsChanel[scope], wsMessage);
-      await this.ruleService.checkDeleteThreshold(deviceId, query.scope, keys);
+      await this.ruleService.checkDeleteThreshold(deviceId, scope, keys);
       await this.deleteCacheMetrics(deviceId, scope);
       return true;
     }

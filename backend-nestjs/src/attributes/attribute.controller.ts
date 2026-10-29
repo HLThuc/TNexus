@@ -5,10 +5,9 @@ import { UserRateLimitGuard } from '@/rate-limit/guards/user-rate-limit.guard';
 import { ApiV1Prefix } from '@/shared/configs/api-prefix.config';
 import { NotEmptyPipe } from '@/shared/pipes/not-empty.pipe';
 import { CurrentUserDto } from '@/users/dto/user.dto';
-import { BadRequestException, Body, Controller, Delete, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseEnumPipe, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiQuery, ApiTags } from '@nestjs/swagger';
-import { isEnum } from 'class-validator';
 import { AttributeService } from './attribute.service';
 import { AttributeData, AttributeScopeEnum } from './constants/attribute.data';
 import { DeleteAttributeDto, GetAttributeDto, SaveAttributeDto } from './dto/attribute.dto';
@@ -20,7 +19,7 @@ import { DeleteAttributeDto, GetAttributeDto, SaveAttributeDto } from './dto/att
 export class AttributeController {
   constructor(private readonly attributeService: AttributeService) {}
 
-  @Post('devices/:deviceId/:scope')
+  @Post(':scope/devices/:deviceId')
   @UserRateLimit(10, 10)
   @DeviceRateLimit(5, 10)
   @ApiOperation({
@@ -46,16 +45,13 @@ export class AttributeController {
     @CurrentUser() currentUser: CurrentUserDto,
     @Body() body: SaveAttributeDto,
     @Param('deviceId', NotEmptyPipe) deviceId: string,
-    @Param('scope', NotEmptyPipe) scope: AttributeScopeEnum,
+    @Param('scope', new ParseEnumPipe(AttributeScopeEnum)) scope: AttributeScopeEnum,
   ): Promise<{ success: boolean }> {
-    if (!isEnum(scope, AttributeScopeEnum)) {
-      throw new BadRequestException('invalid input scope');
-    }
     await this.attributeService.saveAttribute(deviceId, scope, body, currentUser);
     return { success: true };
   }
 
-  @Get('devices/:deviceId')
+  @Get(':scope/devices/:deviceId')
   @UserRateLimit(20, 10)
   @DeviceRateLimit(10, 10)
   @ApiOperation({
@@ -70,12 +66,12 @@ export class AttributeController {
     type: String,
     description: 'Device Id (e.g. 1, 2...).',
   })
-  @ApiQuery({
+  @ApiParam({
     name: 'scope',
     required: true,
     type: String,
     enum: AttributeScopeEnum,
-    description: 'Attribute scope.',
+    description: 'Device attribute scope',
   })
   @ApiQuery({
     name: 'metricName',
@@ -90,15 +86,16 @@ export class AttributeController {
     @CurrentUser() currentUser: CurrentUserDto,
     @Query() query: GetAttributeDto,
     @Param('deviceId', NotEmptyPipe) deviceId: string,
+    @Param('scope', new ParseEnumPipe(AttributeScopeEnum)) scope: AttributeScopeEnum,
   ): Promise<{ success: boolean; data: AttributeData }> {
-    const data = await this.attributeService.getAttribute(query, currentUser, deviceId);
+    const data = await this.attributeService.getAttribute(deviceId, query.metricName || [], scope, currentUser);
     return {
       success: true,
       data: data,
     };
   }
 
-  @Delete('devices/:deviceId')
+  @Delete(':scope/devices/:deviceId')
   @UserRateLimit(20, 10)
   @DeviceRateLimit(10, 10)
   @ApiOperation({
@@ -113,12 +110,12 @@ export class AttributeController {
     type: String,
     description: 'Device Id (e.g. 1, 2...).',
   })
-  @ApiQuery({
+  @ApiParam({
     name: 'scope',
     required: true,
     type: String,
     enum: AttributeScopeEnum,
-    description: 'Attribute scope.',
+    description: 'Device attribute scope',
   })
   @ApiQuery({
     name: 'metricName',
@@ -133,8 +130,9 @@ export class AttributeController {
     @CurrentUser() currentUser: CurrentUserDto,
     @Query() query: DeleteAttributeDto,
     @Param('deviceId', NotEmptyPipe) deviceId: string,
+    @Param('scope', new ParseEnumPipe(AttributeScopeEnum)) scope: AttributeScopeEnum,
   ): Promise<{ success: boolean }> {
-    const res = await this.attributeService.deleteAttribute(query, currentUser, deviceId);
+    const res = await this.attributeService.deleteAttribute(query, currentUser, deviceId, scope);
     return { success: res };
   }
 }

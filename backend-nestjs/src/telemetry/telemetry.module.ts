@@ -8,6 +8,7 @@ import { DeviceLatestMetricCacheService } from './device-latest-metric-cache.ser
 import { DeviceLatestMetric } from './entities/device-latest-metric.entity';
 import { Telemetry } from './entities/telemetry.entity';
 import { TelemetryBatchService } from './telemetry-batch.service';
+import { TelemetryTransportController } from './telemetry-transport.controller';
 import { TelemetryController } from './telemetry.controller';
 import { TelemetryService } from './telemetry.service';
 
@@ -20,7 +21,7 @@ import { TelemetryService } from './telemetry.service';
     RulesModule,
   ],
   exports: [Telemetry, TelemetryService],
-  controllers: [TelemetryController],
+  controllers: [TelemetryController, TelemetryTransportController],
   providers: [Telemetry, TelemetryService, TelemetryBatchService, DeviceLatestMetricCacheService],
 })
 export class TelemetryModule {}

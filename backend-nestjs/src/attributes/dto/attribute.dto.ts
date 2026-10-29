@@ -2,9 +2,7 @@ import { IsSafeObject } from '@/shared/decorators/is-safe-object.decorator';
 import type { TelemetryBodyData } from '@/telemetry/constants/telemetry.data';
 import { DeleteTelemetryDto, GetTelemetryDto } from '@/telemetry/dto/telemetry.dto';
 import { ApiProperty } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
-import { IsEnum, IsNotEmpty, IsNotEmptyObject, IsObject } from 'class-validator';
-import { AttributeScopeEnum } from '../constants/attribute.data';
+import { IsNotEmptyObject, IsObject } from 'class-validator';
 
 export class SaveAttributeDto {
   @IsObject({ message: 'Body must be a JSON object' })
@@ -21,16 +19,6 @@ export class SaveAttributeDto {
   data!: TelemetryBodyData;
 }
 
-export class GetAttributeDto extends GetTelemetryDto {
-  @IsNotEmpty()
-  @IsEnum(AttributeScopeEnum)
-  @Type(() => String)
-  scope!: AttributeScopeEnum;
-}
+export class GetAttributeDto extends GetTelemetryDto {}
 
-export class DeleteAttributeDto extends DeleteTelemetryDto {
-  @IsNotEmpty()
-  @IsEnum(AttributeScopeEnum)
-  @Type(() => String)
-  scope!: AttributeScopeEnum;
-}
+export class DeleteAttributeDto extends DeleteTelemetryDto {}

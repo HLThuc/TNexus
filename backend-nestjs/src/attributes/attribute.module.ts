@@ -4,6 +4,7 @@ import { RulesModule } from '@/rules/rule.module';
 import { UserModule } from '@/users/user.module';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { AttributeTransportController } from './attribute-transport.controller';
 import { AttributeController } from './attribute.controller';
 import { AttributeService } from './attribute.service';
 import { Attribute } from './entities/attribute.entity';
@@ -11,7 +12,7 @@ import { Attribute } from './entities/attribute.entity';
 @Module({
   imports: [TypeOrmModule.forFeature([Attribute]), UserModule, DeviceModule, RulesModule, RedisModule],
   exports: [AttributeService],
-  controllers: [AttributeController],
+  controllers: [AttributeController, AttributeTransportController],
   providers: [AttributeService],
 })
 export class AttributesModule {}

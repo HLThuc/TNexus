@@ -128,6 +128,7 @@ export class TelemetryBufferDto {
   @IsNotEmpty()
   deviceId!: string;
 
+  @Type(() => Number)
   @IsNumber()
   @Min(1)
   timestamp!: number;

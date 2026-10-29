@@ -119,7 +119,7 @@ export class FlushTelemetryCron implements OnModuleInit, OnModuleDestroy {
           const { deviceId, metricName, timestamp, value } = data;
           if (!deviceObj[deviceId]) deviceObj[deviceId] = {};
           const record: Partial<Telemetry> = {
-            timestamp: new Date(Number(timestamp)),
+            timestamp: new Date(timestamp),
             deviceId,
             metricName,
           };

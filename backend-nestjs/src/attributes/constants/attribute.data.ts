@@ -1,4 +1,4 @@
-import { Jsonb } from '@/shared/data/common.data';
+import { Jsonb, MetricDataType } from '@/shared/data/common.data';
 import { TelemetryBodyData } from '@/telemetry/constants/telemetry.data';
 import { SaveAttributeDto } from '../dto/attribute.dto';
 
@@ -9,7 +9,7 @@ export enum AttributeScopeEnum {
 }
 
 export class AttributeSingleData {
-  value!: any;
+  value!: MetricDataType;
   createdAt!: Date;
   updatedAt!: Date | null;
 }

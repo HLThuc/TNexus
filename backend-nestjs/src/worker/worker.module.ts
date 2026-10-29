@@ -3,6 +3,8 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import * as dotenv from 'dotenv';
+import * as path from 'path';
 import { AuthWorkerModule } from './auth/auth.worker.module';
 import { DeviceWorkerModule } from './devices/device.worker.module';
 import { MqttWorkerModule } from './mqtt/mqtt.worker.module';
@@ -11,6 +13,13 @@ import { RpcWorkerModule } from './rpc/rpc.worker.module';
 import { TaskWorkerModule } from './tasks/task.worker.module';
 import { UserWorkerModule } from './users/user.worker.module';
 import { WebsocketModule } from './websockets/websocket.module';
+
+if (process.env.ENVIRONMENT === 'development') {
+  dotenv.config({
+    path: path.resolve(process.cwd(), '.env'),
+    override: true,
+  });
+}
 
 @Module({
   imports: [

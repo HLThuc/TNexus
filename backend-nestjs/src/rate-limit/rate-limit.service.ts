@@ -10,6 +10,7 @@ export class RateLimitService {
     local windowMs = tonumber(ARGV[2])
     local windowSec = tonumber(ARGV[3])
     local now = tonumber(ARGV[4])
+    local raiseValue = tonumber(ARGV[5])
 
     local curr = tonumber(redis.call('GET', currKey) or 0)
     local prev = tonumber(redis.call('GET', prevKey) or 0)
@@ -21,7 +22,7 @@ export class RateLimitService {
       return 0
     end
 
-    redis.call('INCR', currKey)
+    redis.call('INCRBY', currKey, raiseValue)
     redis.call('EXPIRE', currKey, windowSec * 3)
     return 1
   `;
@@ -43,7 +44,28 @@ export class RateLimitService {
       windowsMs,
       windowSec,
       now,
+      1,
     );
     return res === 1;
+  }
+
+  async raiseValue(key: string, limit: number, windowSec: number, value: number): Promise<void> {
+    const now = Date.now();
+    const windowsMs = windowSec * 1000;
+    const currentWindow = Math.floor(now / windowsMs);
+    const lastWindow = currentWindow - 1;
+    const currentKey = `rlm:${key}:${currentWindow}`;
+    const lastKey = `rlm:${key}:${lastWindow}`;
+    await this.redisService.redisClient.eval(
+      this.luaCheckLimit,
+      2,
+      currentKey,
+      lastKey,
+      limit,
+      windowsMs,
+      windowSec,
+      now,
+      value,
+    );
   }
 }

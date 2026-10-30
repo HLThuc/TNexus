@@ -13,6 +13,11 @@ async function bootstrap() {
       transform: true, // Automatically convert data types (e.g., string '123' -> number 123)
     }),
   );
+  app.enableCors({
+    origin: '*',
+    methods: ['GET', 'PUT', 'PATCH', 'POST', 'DELETE'],
+    credentials: false,
+  });
   app.use(express.json({ limit: '32kb' }));
   app.use(express.urlencoded({ limit: '32kb', extended: true }));
   const config = new DocumentBuilder()

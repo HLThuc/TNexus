@@ -16,6 +16,11 @@ type DeviceAttribute = {
   createdAt?: string | number
   updatedAt?: string | number
 }
+type TelemetryPoint = {
+  metricName: string
+  value: unknown
+  timestamp?: string | number
+}
 type AttributeScope = 'CLIENT' | 'SERVER' | 'SHARED'
 
 const props = defineProps<{ deviceId: string }>()
@@ -39,7 +44,7 @@ const isEditingName = ref(false)
 const errorMessage = ref('')
 const feedback = ref('')
 const statusMessage = ref('')
-const activeTab = ref<'general' | 'attributes'>('general')
+const activeTab = ref<'general' | 'attributes' | 'telemetry'>('general')
 const attributeScope = ref<AttributeScope>('CLIENT')
 const attributes = ref<DeviceAttribute[]>([])
 const isLoadingAttributes = ref(false)
@@ -53,6 +58,19 @@ const attributeDialogMode = ref<'create' | 'edit' | null>(null)
 const attributeEditingKey = ref('')
 const attributeKeyInput = ref('')
 const attributeValueInput = ref('')
+const telemetryPoints = ref<TelemetryPoint[]>([])
+const isLoadingTelemetry = ref(false)
+const telemetryError = ref('')
+const telemetryNotice = ref('')
+const telemetryFilter = ref('')
+const telemetryPage = ref(1)
+const telemetryPageSize = 4
+const historyPoint = ref<TelemetryPoint | null>(null)
+const historyPoints = ref<TelemetryPoint[]>([])
+const isLoadingHistory = ref(false)
+const historyError = ref('')
+const historyStartDate = ref('')
+const historyEndDate = ref('')
 const dialogElement = ref<HTMLElement | null>(null)
 const ownerControlElement = ref<HTMLElement | null>(null)
 const hasChanges = computed(
@@ -103,6 +121,30 @@ const attributeRangeStart = computed(() =>
 )
 const attributeRangeEnd = computed(() =>
   Math.min(attributePage.value * attributePageSize, filteredAttributes.value.length),
+)
+const filteredTelemetry = computed(() => {
+  const search = telemetryFilter.value.trim().toLowerCase()
+  return telemetryPoints.value.filter((point) => {
+    if (!search) return true
+    return `${point.metricName} ${formatAttributeValue(point.value)}`.toLowerCase().includes(search)
+  })
+})
+const visibleTelemetry = computed(() => {
+  const start = (telemetryPage.value - 1) * telemetryPageSize
+  return filteredTelemetry.value.slice(start, start + telemetryPageSize)
+})
+const telemetryTotalPages = computed(() =>
+  Math.max(1, Math.ceil(filteredTelemetry.value.length / telemetryPageSize)),
+)
+const telemetryPageNumbers = computed(() => {
+  const start = Math.max(1, Math.min(telemetryPage.value - 1, telemetryTotalPages.value - 2))
+  return Array.from({ length: Math.min(telemetryTotalPages.value, 3) }, (_, index) => start + index)
+})
+const telemetryRangeStart = computed(() =>
+  filteredTelemetry.value.length ? (telemetryPage.value - 1) * telemetryPageSize + 1 : 0,
+)
+const telemetryRangeEnd = computed(() =>
+  Math.min(telemetryPage.value * telemetryPageSize, filteredTelemetry.value.length),
 )
 
 function formatAttributeValue(value: unknown): string {
@@ -202,6 +244,220 @@ function normalizeAttributes(payload: unknown): DeviceAttribute[] {
   })
 }
 
+function normalizeTelemetry(payload: unknown): TelemetryPoint[] {
+  if (Array.isArray(payload)) {
+    return payload.flatMap((item): TelemetryPoint[] => {
+      if (!item || typeof item !== 'object') return []
+      const record = item as Record<string, unknown>
+      const metricName = record.metricName ?? record.name ?? record.key ?? record.metric
+      if (typeof metricName !== 'string') return []
+      const timestamp = record.timestamp ?? record.ts ?? record.time ?? record.createdAt
+      return [
+        {
+          metricName,
+          value: 'value' in record ? record.value : record.data,
+          timestamp:
+            typeof timestamp === 'string' || typeof timestamp === 'number' ? timestamp : undefined,
+        },
+      ]
+    })
+  }
+
+  if (!payload || typeof payload !== 'object') return []
+  const record = payload as Record<string, unknown>
+  for (const wrapper of ['telemetry', 'latest', 'items', 'data', 'values']) {
+    const wrapped = record[wrapper]
+    if (wrapped && typeof wrapped === 'object') return normalizeTelemetry(wrapped)
+  }
+
+  const metricName = record.metricName ?? record.name ?? record.key ?? record.metric
+  if (typeof metricName === 'string' && ('value' in record || 'data' in record)) {
+    const timestamp = record.timestamp ?? record.ts ?? record.time ?? record.createdAt
+    return [
+      {
+        metricName,
+        value: 'value' in record ? record.value : record.data,
+        timestamp:
+          typeof timestamp === 'string' || typeof timestamp === 'number' ? timestamp : undefined,
+      },
+    ]
+  }
+
+  return Object.entries(record).map(([name, entry]) => {
+    if (entry && typeof entry === 'object' && !Array.isArray(entry)) {
+      const fields = entry as Record<string, unknown>
+      const timestamp = fields.timestamp ?? fields.ts ?? fields.time ?? fields.createdAt
+      return {
+        metricName: name,
+        value: 'value' in fields ? fields.value : entry,
+        timestamp:
+          typeof timestamp === 'string' || typeof timestamp === 'number' ? timestamp : undefined,
+      }
+    }
+    return { metricName: name, value: entry }
+  })
+}
+
+function normalizeTelemetryHistory(payload: unknown, metricName: string): TelemetryPoint[] {
+  if (typeof payload === 'string') {
+    try {
+      return normalizeTelemetryHistory(JSON.parse(payload), metricName)
+    } catch {
+      return []
+    }
+  }
+
+  if (Array.isArray(payload)) {
+    return payload.flatMap((item): TelemetryPoint[] => {
+      if (Array.isArray(item)) return normalizeTelemetryHistory(item, metricName)
+      if (!item || typeof item !== 'object') return []
+
+      const sample = item as Record<string, unknown>
+      const timestamp = sample.timestamp ?? sample.ts ?? sample.time ?? sample.createdAt
+      if (!('value' in sample) && !('data' in sample)) return []
+      return [
+        {
+          metricName,
+          value: 'value' in sample ? sample.value : sample.data,
+          timestamp:
+            typeof timestamp === 'string' || typeof timestamp === 'number' ? timestamp : undefined,
+        },
+      ]
+    })
+  }
+
+  if (!payload || typeof payload !== 'object') return []
+  const record = payload as Record<string, unknown>
+  const timestamp = record.timestamp ?? record.ts ?? record.time ?? record.createdAt
+  if ('value' in record || 'data' in record) {
+    return [
+      {
+        metricName,
+        value: 'value' in record ? record.value : record.data,
+        timestamp:
+          typeof timestamp === 'string' || typeof timestamp === 'number' ? timestamp : undefined,
+      },
+    ]
+  }
+
+  if (metricName in record) return normalizeTelemetryHistory(record[metricName], metricName)
+
+  for (const wrapper of ['history', 'items', 'data', 'values', 'telemetry']) {
+    const wrapped = record[wrapper]
+    if (wrapped !== undefined && wrapped !== payload) {
+      const points = normalizeTelemetryHistory(wrapped, metricName)
+      if (points.length) return points
+    }
+  }
+
+  return []
+}
+
+function formatTelemetryDate(value?: string | number): string {
+  if (value === undefined || value === null || value === '') return '—'
+  const numericValue = typeof value === 'number' || /^\d+$/.test(value) ? Number(value) : null
+  const timestamp =
+    numericValue === null
+      ? Date.parse(String(value))
+      : numericValue < 1e12
+        ? numericValue * 1000
+        : numericValue
+  const date = new Date(timestamp)
+  if (Number.isNaN(date.getTime())) return String(value)
+  const parts = [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, '0'),
+    String(date.getDate()).padStart(2, '0'),
+  ]
+  const time = [
+    String(date.getHours()).padStart(2, '0'),
+    String(date.getMinutes()).padStart(2, '0'),
+    String(date.getSeconds()).padStart(2, '0'),
+  ]
+  return `${parts.join('-')} ${time.join(':')}`
+}
+
+function toDateTimeLocal(date: Date): string {
+  const offsetDate = new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
+  return offsetDate.toISOString().slice(0, 16)
+}
+
+async function loadTelemetry(): Promise<void> {
+  if (!device.value) return
+  isLoadingTelemetry.value = true
+  telemetryError.value = ''
+  try {
+    const response = await apiRequest<unknown>(
+      `/telemetry/devices/${encodeURIComponent(device.value.id)}/latest`,
+    )
+    telemetryPoints.value = normalizeTelemetry(response.data)
+    telemetryPage.value = 1
+  } catch (error) {
+    telemetryError.value = error instanceof Error ? error.message : 'Unable to load telemetry.'
+  } finally {
+    isLoadingTelemetry.value = false
+  }
+}
+
+async function loadTelemetryHistory(): Promise<void> {
+  if (!device.value || !historyPoint.value) return
+  const startTs = Date.parse(historyStartDate.value)
+  const endTs = Date.parse(historyEndDate.value)
+  if (!Number.isFinite(startTs) || !Number.isFinite(endTs) || startTs >= endTs) {
+    historyError.value = 'Choose a valid time range. The start must be before the end.'
+    return
+  }
+
+  isLoadingHistory.value = true
+  historyError.value = ''
+  try {
+    const query = new URLSearchParams({
+      startTs: String(startTs),
+      endTs: String(endTs),
+      metricName: historyPoint.value.metricName,
+    })
+    const response = await apiRequest<unknown>(
+      `/telemetry/devices/${encodeURIComponent(device.value.id)}/history?${query.toString()}`,
+    )
+    historyPoints.value = normalizeTelemetryHistory(response.data, historyPoint.value.metricName)
+  } catch (error) {
+    historyError.value =
+      error instanceof Error ? error.message : 'Unable to load telemetry history.'
+  } finally {
+    isLoadingHistory.value = false
+  }
+}
+
+function openTelemetryHistory(point: TelemetryPoint): void {
+  historyPoint.value = point
+  historyPoints.value = []
+  historyError.value = ''
+  const end = new Date()
+  historyEndDate.value = toDateTimeLocal(end)
+  historyStartDate.value = toDateTimeLocal(new Date(end.getTime() - 24 * 60 * 60 * 1000))
+  void loadTelemetryHistory()
+}
+
+function closeTelemetryHistory(): void {
+  if (isLoadingHistory.value) return
+  historyPoint.value = null
+}
+
+async function copyTelemetryValue(value: unknown): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(formatAttributeValue(value))
+    telemetryNotice.value = 'Telemetry value copied.'
+  } catch {
+    telemetryError.value = 'Unable to copy the telemetry value.'
+  }
+  window.setTimeout(() => (telemetryNotice.value = ''), 2600)
+}
+
+function explainTelemetryIsReadOnly(): void {
+  telemetryNotice.value = 'Telemetry is reported periodically by the physical device.'
+  window.setTimeout(() => (telemetryNotice.value = ''), 2600)
+}
+
 async function loadAttributes(): Promise<void> {
   if (!device.value) return
   isLoadingAttributes.value = true
@@ -219,9 +475,10 @@ async function loadAttributes(): Promise<void> {
   }
 }
 
-function selectTab(tab: 'general' | 'attributes'): void {
+function selectTab(tab: 'general' | 'attributes' | 'telemetry'): void {
   activeTab.value = tab
   if (tab === 'attributes' && device.value) void loadAttributes()
+  if (tab === 'telemetry' && device.value) void loadTelemetry()
 }
 
 function changeAttributeScope(event: Event): void {
@@ -322,6 +579,10 @@ watch(attributeFilter, () => {
   attributePage.value = 1
 })
 
+watch(telemetryFilter, () => {
+  telemetryPage.value = 1
+})
+
 async function loadDevice(): Promise<void> {
   isLoading.value = true
   errorMessage.value = ''
@@ -334,6 +595,7 @@ async function loadDevice(): Promise<void> {
     deviceName.value = response.data.name
     selectedOwnerId.value = response.data.userId
     if (activeTab.value === 'attributes') void loadAttributes()
+    if (activeTab.value === 'telemetry') void loadTelemetry()
 
     try {
       const ownerResponse = await apiRequest<Profile>(
@@ -524,7 +786,15 @@ onUnmounted(() => {
           >
             Attributes
           </button>
-          <button class="tab-button" type="button" disabled title="Coming soon">Telemetry</button>
+          <button
+            class="tab-button"
+            :class="{ 'is-active': activeTab === 'telemetry' }"
+            type="button"
+            :aria-current="activeTab === 'telemetry' ? 'page' : undefined"
+            @click="selectTab('telemetry')"
+          >
+            Telemetry
+          </button>
           <button class="tab-button" type="button" disabled title="Coming soon">Alarms</button>
         </nav>
 
@@ -730,7 +1000,11 @@ onUnmounted(() => {
             </div>
           </template>
 
-          <section v-else class="attributes-panel" aria-label="Device attributes">
+          <section
+            v-else-if="activeTab === 'attributes'"
+            class="attributes-panel"
+            aria-label="Device attributes"
+          >
             <div class="attributes-toolbar">
               <label class="scope-field">
                 <span>Attribute scope</span>
@@ -956,6 +1230,259 @@ onUnmounted(() => {
               </form>
             </div>
           </section>
+          <section v-else class="telemetry-panel" aria-label="Device telemetry">
+            <div class="telemetry-toolbar">
+              <label class="telemetry-view-field">
+                <span>Telemetry view</span>
+                <select aria-label="Telemetry view">
+                  <option>Latest Telemetry</option>
+                </select>
+              </label>
+              <div class="attribute-tools telemetry-tools">
+                <label class="attribute-search">
+                  <svg viewBox="0 0 20 20" aria-hidden="true">
+                    <circle cx="8.5" cy="8.5" r="5.5" />
+                    <path d="m13 13 4 4" />
+                  </svg>
+                  <input
+                    v-model="telemetryFilter"
+                    type="search"
+                    placeholder="Filter telemetry…"
+                    aria-label="Filter telemetry"
+                  />
+                </label>
+                <button
+                  class="attribute-add-button"
+                  type="button"
+                  title="Telemetry is reported by the device"
+                  @click="explainTelemetryIsReadOnly"
+                >
+                  <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>
+                  Add
+                </button>
+              </div>
+            </div>
+
+            <p v-if="telemetryError" class="modal-error telemetry-error" role="alert">
+              {{ telemetryError }}
+            </p>
+
+            <div class="attribute-table-wrap telemetry-table-wrap">
+              <table class="attribute-table telemetry-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Metric name</th>
+                    <th scope="col">Value</th>
+                    <th scope="col">Timestamp</th>
+                    <th scope="col">Date time</th>
+                    <th scope="col" class="attribute-actions-heading">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-if="isLoadingTelemetry">
+                    <td colspan="5">
+                      <div class="attribute-state" role="status">
+                        <span class="spinner" aria-hidden="true"></span>Loading telemetry…
+                      </div>
+                    </td>
+                  </tr>
+                  <template v-else>
+                    <tr v-for="point in visibleTelemetry" :key="point.metricName">
+                      <td class="telemetry-metric">{{ point.metricName }}</td>
+                      <td class="attribute-value" :title="formatAttributeValue(point.value)">
+                        {{ formatAttributeValue(point.value) || '—' }}
+                      </td>
+                      <td class="attribute-date">{{ point.timestamp ?? '—' }}</td>
+                      <td class="attribute-date">{{ formatTelemetryDate(point.timestamp) }}</td>
+                      <td>
+                        <div class="attribute-row-actions">
+                          <button
+                            class="attribute-action"
+                            type="button"
+                            :aria-label="`View ${point.metricName} history`"
+                            title="View history"
+                            @click="openTelemetryHistory(point)"
+                          >
+                            <svg viewBox="0 0 20 20" aria-hidden="true">
+                              <circle cx="10" cy="10" r="7" />
+                              <path d="M10 6v4l2.7 1.6" />
+                            </svg>
+                          </button>
+                          <button
+                            class="attribute-action"
+                            type="button"
+                            :aria-label="`Copy ${point.metricName} value`"
+                            title="Copy value"
+                            @click="copyTelemetryValue(point.value)"
+                          >
+                            <svg viewBox="0 0 20 20" aria-hidden="true">
+                              <rect x="6.5" y="6.5" width="9" height="10" rx="1.5" />
+                              <path
+                                d="M13.5 6.5V5A1.5 1.5 0 0 0 12 3.5H5A1.5 1.5 0 0 0 3.5 5v8A1.5 1.5 0 0 0 5 14.5h1.5"
+                              />
+                            </svg>
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  </template>
+                  <tr v-if="!isLoadingTelemetry && visibleTelemetry.length === 0">
+                    <td colspan="5">
+                      <div class="attribute-empty">
+                        <strong>{{
+                          telemetryFilter ? 'No matching telemetry' : 'No telemetry yet'
+                        }}</strong>
+                        <span>{{
+                          telemetryFilter
+                            ? 'Try another metric name or value.'
+                            : 'Telemetry points reported by this device will appear here.'
+                        }}</span>
+                      </div>
+                    </td>
+                  </tr>
+                </tbody>
+                <tfoot v-if="!isLoadingTelemetry">
+                  <tr>
+                    <td colspan="5">
+                      <div class="attribute-table-footer">
+                        <span>
+                          Showing
+                          <strong>{{ telemetryRangeStart }}–{{ telemetryRangeEnd }}</strong> of
+                          {{ filteredTelemetry.length }} telemetry points
+                        </span>
+                        <nav class="attribute-pagination" aria-label="Telemetry pages">
+                          <button
+                            type="button"
+                            aria-label="Previous page"
+                            :disabled="telemetryPage <= 1"
+                            @click="telemetryPage--"
+                          >
+                            <svg viewBox="0 0 16 16" aria-hidden="true">
+                              <path d="m10 3-5 5 5 5" />
+                            </svg>
+                          </button>
+                          <button
+                            v-for="pageNumber in telemetryPageNumbers"
+                            :key="pageNumber"
+                            type="button"
+                            :class="{ 'is-current': pageNumber === telemetryPage }"
+                            :aria-current="pageNumber === telemetryPage ? 'page' : undefined"
+                            @click="telemetryPage = pageNumber"
+                          >
+                            {{ pageNumber }}
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="Next page"
+                            :disabled="telemetryPage >= telemetryTotalPages"
+                            @click="telemetryPage++"
+                          >
+                            <svg viewBox="0 0 16 16" aria-hidden="true">
+                              <path d="m6 3 5 5-5 5" />
+                            </svg>
+                          </button>
+                        </nav>
+                      </div>
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+
+            <div class="attribute-info-banner" role="note">
+              <span class="attribute-info-icon" aria-hidden="true">i</span>
+              <p>
+                Telemetry data is reported periodically by the physical device and represents live
+                time-series values. Click the history icon to view time-series history.
+              </p>
+            </div>
+
+            <div
+              v-if="historyPoint"
+              class="attribute-editor-backdrop telemetry-history-backdrop"
+              @click.self="closeTelemetryHistory"
+            >
+              <section
+                class="telemetry-history-dialog"
+                role="dialog"
+                aria-modal="true"
+                :aria-label="`${historyPoint.metricName} telemetry history`"
+              >
+                <div class="attribute-editor-heading">
+                  <div>
+                    <h3>{{ historyPoint.metricName }} history</h3>
+                    <p>Telemetry samples for {{ device?.name || 'this device' }}</p>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Close history"
+                    :disabled="isLoadingHistory"
+                    @click="closeTelemetryHistory"
+                  >
+                    ×
+                  </button>
+                </div>
+                <form class="history-range" @submit.prevent="loadTelemetryHistory">
+                  <label>
+                    Start
+                    <input v-model="historyStartDate" type="datetime-local" />
+                  </label>
+                  <label>
+                    End
+                    <input v-model="historyEndDate" type="datetime-local" />
+                  </label>
+                  <button class="save-button" type="submit" :disabled="isLoadingHistory">
+                    {{ isLoadingHistory ? 'Loading…' : 'Apply range' }}
+                  </button>
+                </form>
+                <p v-if="historyError" class="modal-error" role="alert">{{ historyError }}</p>
+                <div class="history-table-wrap">
+                  <table class="history-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Value</th>
+                        <th scope="col">Timestamp</th>
+                        <th scope="col">Date time</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr v-if="isLoadingHistory">
+                        <td colspan="3">
+                          <div class="attribute-state" role="status">
+                            <span class="spinner" aria-hidden="true"></span>Loading history…
+                          </div>
+                        </td>
+                      </tr>
+                      <tr
+                        v-for="(point, index) in historyPoints"
+                        v-else
+                        :key="`${point.timestamp}-${index}`"
+                      >
+                        <td>{{ formatAttributeValue(point.value) || '—' }}</td>
+                        <td>{{ point.timestamp ?? '—' }}</td>
+                        <td>{{ formatTelemetryDate(point.timestamp) }}</td>
+                      </tr>
+                      <tr v-if="!isLoadingHistory && historyPoints.length === 0">
+                        <td colspan="3" class="history-empty">
+                          No history points in this time range.
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+                <div class="attribute-editor-actions">
+                  <button
+                    class="cancel-button"
+                    type="button"
+                    :disabled="isLoadingHistory"
+                    @click="closeTelemetryHistory"
+                  >
+                    Close
+                  </button>
+                </div>
+              </section>
+            </div>
+          </section>
         </div>
 
         <footer v-if="activeTab === 'general'" class="modal-footer">
@@ -972,7 +1499,7 @@ onUnmounted(() => {
             </button>
           </div>
         </footer>
-        <footer v-else class="modal-footer attributes-footer">
+        <footer v-else-if="activeTab === 'attributes'" class="modal-footer attributes-footer">
           <span class="feedback-message" role="status">{{ attributeNotice }}</span>
           <div class="footer-actions">
             <button class="cancel-button" type="button" @click="close">Close</button>
@@ -986,6 +1513,23 @@ onUnmounted(() => {
                 <path d="M16 8a6 6 0 0 0-10-3L4 7m0-4v4h4M4 12a6 6 0 0 0 10 3l2-2m0 4v-4h-4" />
               </svg>
               {{ isLoadingAttributes ? 'Refreshing…' : 'Refresh Data' }}
+            </button>
+          </div>
+        </footer>
+        <footer v-else class="modal-footer attributes-footer">
+          <span class="feedback-message" role="status">{{ telemetryNotice }}</span>
+          <div class="footer-actions">
+            <button class="cancel-button" type="button" @click="close">Close</button>
+            <button
+              class="save-button"
+              type="button"
+              :disabled="isLoadingTelemetry"
+              @click="loadTelemetry"
+            >
+              <svg viewBox="0 0 20 20" aria-hidden="true">
+                <path d="M16 8a6 6 0 0 0-10-3L4 7m0-4v4h4M4 12a6 6 0 0 0 10 3l2-2m0 4v-4h-4" />
+              </svg>
+              {{ isLoadingTelemetry ? 'Refreshing…' : 'Refresh Data' }}
             </button>
           </div>
         </footer>
@@ -1171,6 +1715,162 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 22px;
+}
+.telemetry-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+.telemetry-toolbar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+}
+.telemetry-view-field {
+  display: grid;
+  width: min(256px, 100%);
+  gap: 7px;
+  color: #727787;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.45px;
+  text-transform: uppercase;
+}
+.telemetry-view-field select {
+  width: 100%;
+  height: 44px;
+  padding: 0 14px;
+  border: 1px solid #d5dae5;
+  border-radius: 8px;
+  outline: 0;
+  background: #fff;
+  color: #202233;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+  box-shadow: 0 1px 2px rgb(22 24 38 / 5%);
+}
+.telemetry-view-field select:focus {
+  border-color: #645ce0;
+  box-shadow: 0 0 0 3px rgb(79 70 199 / 12%);
+}
+.telemetry-tools {
+  align-items: center;
+}
+.telemetry-error {
+  margin: -7px 0 -7px;
+}
+.telemetry-table-wrap {
+  height: 310px;
+}
+.telemetry-table tbody {
+  height: 217px;
+}
+.telemetry-table .telemetry-metric {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.telemetry-table td:nth-child(3),
+.telemetry-table td:nth-child(4) {
+  color: #727787;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.telemetry-history-dialog {
+  width: min(720px, 100%);
+  max-height: min(640px, calc(100vh - 40px));
+  overflow-y: auto;
+  padding: 24px;
+  border: 1px solid #dde0e7;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 24px 60px rgb(22 24 38 / 22%);
+}
+.history-range {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.history-range label {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 6px;
+  color: #727787;
+  font-size: 12px;
+  font-weight: 600;
+}
+.history-range input {
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  box-sizing: border-box;
+  padding: 0 9px;
+  border: 1px solid #d5dae5;
+  border-radius: 7px;
+  color: #202233;
+  font: inherit;
+  font-size: 12px;
+}
+.history-range input:focus {
+  border-color: #645ce0;
+  outline: 0;
+  box-shadow: 0 0 0 3px rgb(79 70 199 / 12%);
+}
+.history-range .save-button {
+  min-height: 40px;
+  padding: 0 14px;
+  white-space: nowrap;
+}
+.history-table-wrap {
+  max-height: 310px;
+  overflow: auto;
+  border: 1px solid #d5dae5;
+  border-radius: 8px;
+}
+.history-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+.history-table th {
+  position: sticky;
+  top: 0;
+  height: 40px;
+  padding: 0 12px;
+  background: #f8fafc;
+  color: #727787;
+  font-size: 11px;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
+.history-table td {
+  height: 44px;
+  padding: 0 12px;
+  border-top: 1px solid #edeef3;
+  color: #596078;
+  font-size: 12px;
+}
+.history-table td:nth-child(2),
+.history-table td:nth-child(3) {
+  color: #727787;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+}
+.history-table .history-empty {
+  height: 100px;
+  color: #727787;
+  text-align: center;
+}
+.telemetry-history-dialog .attribute-editor-actions {
+  margin-top: 16px;
 }
 .attributes-toolbar {
   display: flex;
@@ -2070,7 +2770,15 @@ onUnmounted(() => {
     flex-direction: column;
     gap: 14px;
   }
+  .telemetry-toolbar {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 14px;
+  }
   .scope-field {
+    width: 100%;
+  }
+  .telemetry-view-field {
     width: 100%;
   }
   .attribute-tools {
@@ -2088,6 +2796,12 @@ onUnmounted(() => {
   }
   .attribute-info-banner {
     align-items: flex-start;
+  }
+  .history-range {
+    flex-wrap: wrap;
+  }
+  .history-range label {
+    flex-basis: calc(50% - 6px);
   }
   .general-form {
     grid-template-columns: 1fr;
@@ -2125,6 +2839,15 @@ onUnmounted(() => {
   }
   .attribute-editor {
     padding: 18px;
+  }
+  .telemetry-history-dialog {
+    padding: 18px;
+  }
+  .history-range label {
+    flex-basis: 100%;
+  }
+  .history-range .save-button {
+    width: 100%;
   }
 }
 </style>

@@ -51,7 +51,7 @@ export class TelemetryService {
             existingMap[field] = true
             newKeysCount = newKeysCount + 1
             table.insert(keysToAdd, field)
-            table.insert(keysToAdd, true)
+            table.insert(keysToAdd, '1')
         end
     end
 

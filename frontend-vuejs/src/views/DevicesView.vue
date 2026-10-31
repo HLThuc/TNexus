@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import WorkspaceLayout from '@/components/WorkspaceLayout.vue'
 import DeviceGeneralModal from '@/components/DeviceGeneralModal.vue'
+import AddDeviceModal from '@/components/AddDeviceModal.vue'
 import { apiRequest } from '@/services/api'
 
 type Device = { id: string; name: string; status: string }
@@ -14,6 +15,7 @@ type PageInfo = {
   canPrev: boolean
 }
 
+const DEVICE_ROW_HEIGHT = 71
 const devices = ref<Device[]>([])
 const page = ref(1)
 const pageInfo = ref<PageInfo>({
@@ -27,9 +29,15 @@ const pageInfo = ref<PageInfo>({
 const isLoading = ref(false)
 const deletingDeviceId = ref('')
 const selectedDeviceId = ref('')
+const isAddDeviceOpen = ref(false)
 const errorMessage = ref('')
 const notice = ref('')
+const deviceListElement = ref<HTMLElement | null>(null)
+const tableHeaderElement = ref<HTMLElement | null>(null)
+const listFooterElement = ref<HTMLElement | null>(null)
+const errorMessageElement = ref<HTMLElement | null>(null)
 let noticeTimeout: number | undefined
+let loadRequestId = 0
 
 const pageNumbers = computed(() => {
   const total = pageInfo.value.totalPage
@@ -53,26 +61,61 @@ function openDevice(device: Device): void {
   selectedDeviceId.value = device.id
 }
 
+function calculatePageLimit(): boolean {
+  const list = deviceListElement.value
+  const tableHeader = tableHeaderElement.value
+  const footer = listFooterElement.value
+  if (!list || !tableHeader || !footer) return false
+
+  const errorElement = errorMessageElement.value
+  const errorHeight = errorElement
+    ? errorElement.getBoundingClientRect().height +
+      Number.parseFloat(window.getComputedStyle(errorElement).marginBottom)
+    : 0
+  const availableHeight =
+    list.clientHeight -
+    tableHeader.getBoundingClientRect().height -
+    footer.getBoundingClientRect().height -
+    errorHeight -
+    2
+  const nextLimit = Math.max(1, Math.floor(availableHeight / DEVICE_ROW_HEIGHT))
+
+  if (nextLimit === pageInfo.value.limit) return false
+  pageInfo.value = { ...pageInfo.value, limit: nextLimit }
+  return true
+}
+
+function recalculatePageLimit(): void {
+  if (!calculatePageLimit()) return
+  if (page.value !== 1) page.value = 1
+  else void loadDevices()
+}
+
 async function loadDevices(): Promise<void> {
+  const requestId = ++loadRequestId
+  const requestedPage = page.value
+  const requestedLimit = pageInfo.value.limit
   isLoading.value = true
   errorMessage.value = ''
   try {
     const response = await apiRequest<Device[]>(
-      `/devices?limit=${pageInfo.value.limit}&page=${page.value}`,
+      `/devices?limit=${requestedLimit}&page=${requestedPage}`,
     )
+    if (requestId !== loadRequestId) return
     devices.value = Array.isArray(response.data) ? response.data : []
     pageInfo.value = response.pagination || {
       ...pageInfo.value,
-      page: page.value,
+      page: requestedPage,
       totalItem: devices.value.length,
       totalPage: devices.value.length ? 1 : 0,
       canNext: false,
       canPrev: false,
     }
   } catch (error) {
+    if (requestId !== loadRequestId) return
     errorMessage.value = error instanceof Error ? error.message : 'Unable to load devices.'
   } finally {
-    isLoading.value = false
+    if (requestId === loadRequestId) isLoading.value = false
   }
 }
 
@@ -92,26 +135,48 @@ async function deleteDevice(device: Device): Promise<void> {
   }
 }
 
+async function handleDeviceCreated(): Promise<void> {
+  isAddDeviceOpen.value = false
+  page.value = 1
+  await loadDevices()
+  showNotice('Device added successfully.')
+}
+
 watch(page, () => void loadDevices())
-onMounted(() => void loadDevices())
+onMounted(() => {
+  calculatePageLimit()
+  void loadDevices()
+  window.addEventListener('resize', recalculatePageLimit)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', recalculatePageLimit)
+})
 </script>
 
 <template>
   <WorkspaceLayout>
     <div class="devices-page">
       <div class="devices-heading">
-        <div class="heading-title">
-          <h2>Device list</h2>
-          <span class="device-count">{{ pageInfo.totalItem }}</span>
+        <div class="heading-copy">
+          <div class="heading-title">
+            <h2>Device list</h2>
+            <span class="device-count">{{ pageInfo.totalItem }}</span>
+          </div>
+          <p>View connection status and manage your devices.</p>
         </div>
-        <p>View connection status and manage your devices.</p>
+        <button class="add-device-button" type="button" @click="isAddDeviceOpen = true">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>
+          Add device
+        </button>
       </div>
 
-      <section class="device-list" aria-label="Device list">
-        <p v-if="errorMessage" class="error-message" role="alert">{{ errorMessage }}</p>
+      <section ref="deviceListElement" class="device-list" aria-label="Device list">
+        <p v-if="errorMessage" ref="errorMessageElement" class="error-message" role="alert">
+          {{ errorMessage }}
+        </p>
         <div class="table-scroll">
           <table>
-            <thead>
+            <thead ref="tableHeaderElement">
               <tr>
                 <th scope="col">Device name</th>
                 <th scope="col">Status</th>
@@ -206,7 +271,7 @@ onMounted(() => void loadDevices())
           </table>
         </div>
 
-        <footer class="list-footer">
+        <footer ref="listFooterElement" class="list-footer">
           <span class="range-label"
             >Showing {{ rangeStart }}–{{ rangeEnd }} of {{ pageInfo.totalItem }} devices</span
           >
@@ -247,6 +312,11 @@ onMounted(() => void loadDevices())
       </section>
     </div>
     <div v-if="notice" class="toast-message" role="status">{{ notice }}</div>
+    <AddDeviceModal
+      v-if="isAddDeviceOpen"
+      @close="isAddDeviceOpen = false"
+      @created="handleDeviceCreated"
+    />
     <DeviceGeneralModal
       v-if="selectedDeviceId"
       :key="selectedDeviceId"
@@ -270,7 +340,16 @@ onMounted(() => void loadDevices())
   flex-direction: column;
 }
 .devices-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
   margin-bottom: 56px;
+}
+.heading-copy > p {
+  margin: 8px 0 0;
+  color: #727787;
+  font-size: 14px;
 }
 .heading-title {
   display: flex;
@@ -296,17 +375,49 @@ onMounted(() => void loadDevices())
   font-size: 12px;
   font-weight: 600;
 }
-.devices-heading > p {
-  margin: 8px 0 0;
-  color: #727787;
-  font-size: 14px;
+.add-device-button {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 15px;
+  border: 1px solid #4f46c7;
+  border-radius: 8px;
+  background: #4f46c7;
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    box-shadow 140ms ease;
+}
+.add-device-button:hover {
+  background: #433bb6;
+}
+.add-device-button:focus-visible {
+  outline: 3px solid rgb(79 70 199 / 25%);
+  outline-offset: 2px;
+}
+.add-device-button svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-width: 1.8;
 }
 .device-list {
   display: flex;
   flex: 1;
   flex-direction: column;
+  min-height: 0;
 }
 .table-scroll {
+  flex: 1;
+  min-height: 0;
   overflow-x: auto;
   border: 1px solid #dde0e7;
   border-radius: 8px;
@@ -589,6 +700,10 @@ button.pagination-button {
   }
 }
 @media (max-width: 520px) {
+  .devices-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
   .list-footer {
     align-items: flex-start;
     flex-direction: column;

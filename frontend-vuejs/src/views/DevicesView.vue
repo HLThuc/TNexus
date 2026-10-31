@@ -1,0 +1,612 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from 'vue'
+import WorkspaceLayout from '@/components/WorkspaceLayout.vue'
+import DeviceGeneralModal from '@/components/DeviceGeneralModal.vue'
+import { apiRequest } from '@/services/api'
+
+type Device = { id: string; name: string; status: string }
+type PageInfo = {
+  page: number
+  limit: number
+  totalPage: number
+  totalItem: number
+  canNext: boolean
+  canPrev: boolean
+}
+
+const devices = ref<Device[]>([])
+const page = ref(1)
+const pageInfo = ref<PageInfo>({
+  page: 1,
+  limit: 10,
+  totalPage: 0,
+  totalItem: 0,
+  canNext: false,
+  canPrev: false,
+})
+const isLoading = ref(false)
+const deletingDeviceId = ref('')
+const selectedDeviceId = ref('')
+const errorMessage = ref('')
+const notice = ref('')
+let noticeTimeout: number | undefined
+
+const pageNumbers = computed(() => {
+  const total = pageInfo.value.totalPage
+  const start = Math.max(1, Math.min(page.value - 2, total - 4))
+  return Array.from({ length: Math.min(total, 5) }, (_, index) => start + index)
+})
+const rangeStart = computed(() =>
+  pageInfo.value.totalItem === 0 ? 0 : (pageInfo.value.page - 1) * pageInfo.value.limit + 1,
+)
+const rangeEnd = computed(() =>
+  Math.min(pageInfo.value.page * pageInfo.value.limit, pageInfo.value.totalItem),
+)
+
+function showNotice(message: string): void {
+  notice.value = message
+  if (noticeTimeout) window.clearTimeout(noticeTimeout)
+  noticeTimeout = window.setTimeout(() => (notice.value = ''), 3000)
+}
+
+function openDevice(device: Device): void {
+  selectedDeviceId.value = device.id
+}
+
+async function loadDevices(): Promise<void> {
+  isLoading.value = true
+  errorMessage.value = ''
+  try {
+    const response = await apiRequest<Device[]>(
+      `/devices?limit=${pageInfo.value.limit}&page=${page.value}`,
+    )
+    devices.value = Array.isArray(response.data) ? response.data : []
+    pageInfo.value = response.pagination || {
+      ...pageInfo.value,
+      page: page.value,
+      totalItem: devices.value.length,
+      totalPage: devices.value.length ? 1 : 0,
+      canNext: false,
+      canPrev: false,
+    }
+  } catch (error) {
+    errorMessage.value = error instanceof Error ? error.message : 'Unable to load devices.'
+  } finally {
+    isLoading.value = false
+  }
+}
+
+async function deleteDevice(device: Device): Promise<void> {
+  if (!window.confirm(`Delete “${device.name}”? This action cannot be undone.`)) return
+  deletingDeviceId.value = device.id
+  errorMessage.value = ''
+  try {
+    await apiRequest(`/devices/${encodeURIComponent(device.id)}`, { method: 'DELETE' })
+    showNotice(`${device.name} was deleted.`)
+    if (devices.value.length === 1 && page.value > 1) page.value -= 1
+    else await loadDevices()
+  } catch (error) {
+    errorMessage.value = error instanceof Error ? error.message : 'Unable to delete this device.'
+  } finally {
+    deletingDeviceId.value = ''
+  }
+}
+
+watch(page, () => void loadDevices())
+onMounted(() => void loadDevices())
+</script>
+
+<template>
+  <WorkspaceLayout>
+    <div class="devices-page">
+      <div class="devices-heading">
+        <div class="heading-title">
+          <h2>Device list</h2>
+          <span class="device-count">{{ pageInfo.totalItem }}</span>
+        </div>
+        <p>View connection status and manage your devices.</p>
+      </div>
+
+      <section class="device-list" aria-label="Device list">
+        <p v-if="errorMessage" class="error-message" role="alert">{{ errorMessage }}</p>
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Device name</th>
+                <th scope="col">Status</th>
+                <th scope="col" class="actions-heading">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="device in devices"
+                :key="device.id"
+                class="clickable-row"
+                tabindex="0"
+                :aria-label="`Open details for ${device.name}`"
+                @click="openDevice(device)"
+                @keydown.enter="openDevice(device)"
+                @keydown.space.prevent="openDevice(device)"
+              >
+                <td>
+                  <div class="device-name">
+                    <span class="device-icon" aria-hidden="true">
+                      <svg viewBox="0 0 24 24">
+                        <path
+                          d="M12 9.5v2.7m0 0H5.5c-.8 0-1.5.7-1.5 1.5v3.8c0 .8.7 1.5 1.5 1.5h13c.8 0 1.5-.7 1.5-1.5v-3.8c0-.8-.7-1.5-1.5-1.5H12Zm3.1-4.3c-.8-.7-1.9-1.1-3.1-1.1s-2.3.4-3.1 1.1m7.1-2.8c-1.1-1-2.5-1.5-4-1.5s-2.9.5-4 1.5M7.2 16.3h.01m3.3 0h.01"
+                        />
+                      </svg>
+                    </span>
+                    <span class="device-name-text">{{ device.name }}</span>
+                  </div>
+                </td>
+                <td>
+                  <span
+                    class="status-pill"
+                    :class="device.status.toLowerCase() === 'online' ? 'is-online' : 'is-offline'"
+                  >
+                    <i aria-hidden="true"></i>
+                    {{ device.status.toLowerCase() === 'online' ? 'Online' : 'Offline' }}
+                  </span>
+                </td>
+                <td>
+                  <div class="row-actions">
+                    <button
+                      class="action-button"
+                      type="button"
+                      :aria-label="`Edit ${device.name}`"
+                      title="View device details"
+                      @click.stop="openDevice(device)"
+                      @keydown.stop
+                    >
+                      <svg viewBox="0 0 20 20" aria-hidden="true">
+                        <path
+                          d="m11.5 4.5 4 4M4 16l3.3-.7L16.1 6.5a1.8 1.8 0 0 0-2.6-2.6l-9 9L4 16Z"
+                        />
+                      </svg>
+                    </button>
+                    <button
+                      class="action-button"
+                      type="button"
+                      :aria-label="`Delete ${device.name}`"
+                      title="Delete device"
+                      :disabled="deletingDeviceId === device.id"
+                      @click.stop="deleteDevice(device)"
+                      @keydown.stop
+                    >
+                      <svg viewBox="0 0 20 20" aria-hidden="true">
+                        <path d="M4.5 6h11M8 6V4.5h4V6m2.5 0-.7 10H6.2L5.5 6m3 3v4m3-4v4" />
+                      </svg>
+                    </button>
+                  </div>
+                </td>
+              </tr>
+              <tr v-if="!isLoading && devices.length === 0">
+                <td colspan="3">
+                  <div class="empty-state">
+                    <span class="empty-icon" aria-hidden="true">
+                      <svg viewBox="0 0 24 24">
+                        <path
+                          d="M12 9.5v2.7m0 0H5.5c-.8 0-1.5.7-1.5 1.5v3.8c0 .8.7 1.5 1.5 1.5h13c.8 0 1.5-.7 1.5-1.5v-3.8c0-.8-.7-1.5-1.5-1.5H12Zm3.1-4.3c-.8-.7-1.9-1.1-3.1-1.1s-2.3.4-3.1 1.1m7.1-2.8c-1.1-1-2.5-1.5-4-1.5s-2.9.5-4 1.5"
+                        />
+                      </svg>
+                    </span>
+                    <strong>No devices yet</strong>
+                    <p>Devices connected to your workspace will appear here.</p>
+                  </div>
+                </td>
+              </tr>
+              <tr v-if="isLoading">
+                <td colspan="3">
+                  <div class="loading-state"><span class="spinner"></span>Loading devices…</div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <footer class="list-footer">
+          <span class="range-label"
+            >Showing {{ rangeStart }}–{{ rangeEnd }} of {{ pageInfo.totalItem }} devices</span
+          >
+          <nav class="pagination" aria-label="Device list pages">
+            <button
+              class="pagination-button pagination-previous"
+              type="button"
+              :disabled="!pageInfo.canPrev || isLoading"
+              @click="page = Math.max(1, page - 1)"
+            >
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m10 3-5 5 5 5" /></svg>
+              Previous
+            </button>
+            <button
+              v-for="pageNumber in pageNumbers"
+              :key="pageNumber"
+              class="pagination-button page-number"
+              :class="{ 'is-current': pageNumber === pageInfo.page }"
+              type="button"
+              :aria-current="pageNumber === pageInfo.page ? 'page' : undefined"
+              :aria-label="`Page ${pageNumber}`"
+              :disabled="isLoading"
+              @click="page = pageNumber"
+            >
+              {{ pageNumber }}
+            </button>
+            <button
+              class="pagination-button pagination-next"
+              type="button"
+              :disabled="!pageInfo.canNext || isLoading"
+              @click="page = page + 1"
+            >
+              Next
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5" /></svg>
+            </button>
+          </nav>
+        </footer>
+      </section>
+    </div>
+    <div v-if="notice" class="toast-message" role="status">{{ notice }}</div>
+    <DeviceGeneralModal
+      v-if="selectedDeviceId"
+      :key="selectedDeviceId"
+      :device-id="selectedDeviceId"
+      @close="selectedDeviceId = ''"
+      @saved="
+        (updatedDevice) => {
+          const listDevice = devices.find((item) => item.id === updatedDevice.id)
+          if (listDevice) listDevice.name = updatedDevice.name
+          showNotice('Device changes saved.')
+        }
+      "
+    />
+  </WorkspaceLayout>
+</template>
+
+<style scoped>
+.devices-page {
+  display: flex;
+  min-height: calc(100vh - 190px);
+  flex-direction: column;
+}
+.devices-heading {
+  margin-bottom: 56px;
+}
+.heading-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.heading-title h2 {
+  margin: 0;
+  color: #202233;
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.3px;
+}
+.device-count {
+  display: inline-grid;
+  min-width: 24px;
+  height: 24px;
+  place-items: center;
+  padding: 0 7px;
+  border-radius: 12px;
+  background: #f0effb;
+  color: #4f46c7;
+  font-size: 12px;
+  font-weight: 600;
+}
+.devices-heading > p {
+  margin: 8px 0 0;
+  color: #727787;
+  font-size: 14px;
+}
+.device-list {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+.table-scroll {
+  overflow-x: auto;
+  border: 1px solid #dde0e7;
+  border-radius: 8px;
+  background: #fff;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+thead {
+  background: #f7f8ff;
+}
+th {
+  height: 47px;
+  padding: 0 23px;
+  color: #727787;
+  font-size: 12px;
+  font-weight: 400;
+}
+th:first-child,
+td:first-child {
+  width: 58%;
+}
+th:nth-child(2),
+td:nth-child(2) {
+  width: 26%;
+}
+th.actions-heading,
+td:last-child {
+  width: 16%;
+  text-align: right;
+}
+td {
+  height: 71px;
+  padding: 0 23px;
+  border-top: 1px solid #edeef3;
+  color: #202233;
+  font-size: 14px;
+}
+.clickable-row {
+  cursor: pointer;
+}
+.clickable-row:hover {
+  background: #fbfbff;
+}
+.clickable-row:focus-visible {
+  outline: 2px solid rgb(79 70 199 / 40%);
+  outline-offset: -2px;
+}
+.device-name {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.device-icon,
+.empty-icon {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 8px;
+  background: #f0effb;
+  color: #4f46c7;
+}
+.device-icon svg,
+.empty-icon svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
+}
+.device-name-text {
+  font-weight: 500;
+}
+.status-pill {
+  display: inline-flex;
+  min-height: 25px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 11px;
+  border-radius: 13px;
+  font-size: 12px;
+}
+.status-pill i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #727787;
+}
+.status-pill.is-online {
+  background: #edf8f2;
+  color: #23845b;
+}
+.status-pill.is-online i {
+  background: #23845b;
+}
+.status-pill.is-offline {
+  background: #f3f4f7;
+  color: #727787;
+}
+.row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 18px;
+}
+.action-button {
+  display: grid;
+  width: 26px;
+  height: 30px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #727787;
+  cursor: pointer;
+}
+.action-button:hover:not(:disabled) {
+  color: #4f46c7;
+}
+.action-button:disabled {
+  cursor: wait;
+  opacity: 0.5;
+}
+.action-button svg {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.6;
+}
+.list-footer {
+  display: flex;
+  min-height: 60px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: auto;
+  padding-top: 22px;
+  border-top: 1px solid #edeef3;
+  color: #727787;
+  font-size: 13px;
+}
+.pagination {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pagination-button {
+  display: inline-flex;
+  min-width: 36px;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 0 11px;
+  border: 1px solid #edeef3;
+  border-radius: 8px;
+  background: #fff;
+  color: #727787;
+  font-size: 13px;
+}
+button.pagination-button {
+  cursor: pointer;
+}
+.pagination-button:not(:disabled):hover {
+  border-color: #c9c6ef;
+  color: #4f46c7;
+}
+.pagination-button:disabled {
+  color: #b5b9c5;
+  cursor: not-allowed;
+}
+.pagination-button svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.6;
+}
+.page-number {
+  border-color: transparent;
+  background: transparent;
+}
+.page-number.is-current {
+  background: #f0effb;
+  color: #4f46c7;
+  font-weight: 600;
+}
+.error-message {
+  margin: 0 0 12px;
+  color: #b42318;
+  font-size: 13px;
+}
+.empty-state,
+.loading-state {
+  display: flex;
+  min-height: 160px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: #727787;
+  text-align: center;
+}
+.empty-state strong {
+  color: #202233;
+  font-size: 14px;
+}
+.empty-state p {
+  margin: 0;
+  font-size: 12px;
+}
+.empty-icon {
+  width: 36px;
+  height: 36px;
+}
+.loading-state {
+  min-height: 88px;
+  flex-direction: row;
+  font-size: 13px;
+}
+.spinner {
+  width: 17px;
+  height: 17px;
+  border: 2px solid #e4e3f3;
+  border-top-color: #4f46c7;
+  border-radius: 50%;
+  animation: spin 0.75s linear infinite;
+}
+.toast-message {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 10;
+  padding: 12px 16px;
+  border: 1px solid #e6e5f4;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgb(34 39 61 / 12%);
+  color: #34364a;
+  font-size: 13px;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (max-width: 760px) {
+  .devices-page {
+    min-height: calc(100vh - 150px);
+  }
+  .devices-heading {
+    margin-bottom: 36px;
+  }
+  th,
+  td {
+    padding-right: 14px;
+    padding-left: 14px;
+  }
+  th:first-child,
+  td:first-child {
+    min-width: 190px;
+  }
+  th:nth-child(2),
+  td:nth-child(2) {
+    min-width: 120px;
+  }
+  th.actions-heading,
+  td:last-child {
+    min-width: 112px;
+  }
+}
+@media (max-width: 520px) {
+  .list-footer {
+    align-items: flex-start;
+    flex-direction: column;
+    padding-top: 16px;
+  }
+  .pagination {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .pagination-previous,
+  .pagination-next {
+    min-width: 40px;
+    font-size: 0;
+  }
+  .pagination-previous svg,
+  .pagination-next svg {
+    width: 18px;
+    height: 18px;
+  }
+}
+</style>

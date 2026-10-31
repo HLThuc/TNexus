@@ -7,6 +7,7 @@ import { UserStatusEnum } from '@/users/constants/user.data';
 import { UserService } from '@/users/user.service';
 import {
   BadRequestException,
+  ConflictException,
   HttpException,
   HttpStatus,
   Injectable,
@@ -155,14 +156,26 @@ export class AuthService implements OnModuleInit {
   }
 
   async sendOtp(email: string): Promise<void> {
+    const TTL_SECONDS = 900; // 15 minute
     const redisKey = `otp:${email}`;
-    const allowed = await this.rateLimitService.isAllowed(redisKey, 1, 60);
-    if (!allowed) {
-      throw new HttpException('too many request', HttpStatus.TOO_MANY_REQUESTS);
+    const expiredAt = await this.redisService.redisClient.expiretime(redisKey);
+    const elapsedTime = expiredAt - Date.now() / 1000;
+    if (elapsedTime > 0 && TTL_SECONDS - elapsedTime < 60) {
+      const remainTime = 60 - (TTL_SECONDS - elapsedTime);
+      throw new HttpException(
+        {
+          statusCode: HttpStatus.TOO_MANY_REQUESTS,
+          message: 'You have requested an OTP too recently. Please try again later.',
+          data: { remainTime },
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    const user = await this.usersService.findByEmail(email);
+    if (user) {
+      throw new ConflictException('This email is already in use.');
     }
     const otp = this.generateOtp();
-    const TTL_SECONDS = 300; // 5 minute
-    // Save OTP to Redis with TTL 300s
     const data = { otp, remainRetry: 3 };
     await this.redisService.redisClient.pipeline().hset(redisKey, data).expire(redisKey, TTL_SECONDS).exec();
     // Send Otp use Email via Resend
@@ -194,17 +207,37 @@ export class AuthService implements OnModuleInit {
     }
     const newUser = await this.usersService.createUser(data, null);
     await this.redisService.del(redisKey);
-    return newUser;
+    return {
+      id: newUser.id,
+      email: newUser.email,
+      name: newUser.name,
+      parentId: newUser.parentId,
+      role: newUser.role,
+      status: newUser.status,
+    };
   }
 
   async forgotPassword(email: string): Promise<void> {
+    const TTL_SECONDS = 1800; // 30 minutes
+    const redisKey = `token:${email}`;
     const user = await this.usersService.findByEmail(email);
     if (!user) {
       throw new HttpException('email not found!', HttpStatus.NOT_FOUND);
     }
+    const expiredAt = await this.redisService.redisClient.expiretime(redisKey);
+    const elapsedTime = expiredAt - Date.now() / 1000;
+    if (elapsedTime > 0 && TTL_SECONDS - elapsedTime < 60) {
+      const remainTime = 60 - (TTL_SECONDS - elapsedTime);
+      throw new HttpException(
+        {
+          statusCode: HttpStatus.TOO_MANY_REQUESTS,
+          message: 'Too many requests. Please try again in a minute.',
+          data: { remainTime },
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
     const token = randomBytes(32).toString('hex');
-    const redisKey = `token:${email}`;
-    const TTL_SECONDS = 300; // 5 minutes
     await this.redisService.set(redisKey, token, TTL_SECONDS);
     const resetUrl = `${this.frontEndUrl}/reset-password?token=${token}&email=${email}`;
     const emailData: EmailForgotPassword = {

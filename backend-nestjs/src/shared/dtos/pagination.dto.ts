@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsNumber, IsOptional, Max, Min } from 'class-validator';
+import { IsNumber, IsOptional, IsString, Max, Min } from 'class-validator';
 
 export class PaginationQueryDto {
   @IsOptional()
@@ -7,6 +7,11 @@ export class PaginationQueryDto {
   @IsNumber()
   @Min(1)
   page?: number;
+
+  @IsOptional()
+  @Type(() => String)
+  @IsString()
+  lastId?: string;
 
   @IsOptional()
   @Type(() => Number)
@@ -23,4 +28,10 @@ export class PaginationResponse {
   totalPage!: number;
   canNext!: boolean;
   canPrev!: boolean;
+}
+
+export class CursorBasedPagiResponse {
+  limit!: number;
+  lastId!: string;
+  hasNextPage!: boolean;
 }

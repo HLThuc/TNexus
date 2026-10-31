@@ -11,7 +11,6 @@ import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger'
 import { DeviceData } from './constants/device.data';
 import { DeviceService } from './device.service';
 import { CreateDeviceDto, GetDevicePagiDto, UpdateDeviceDto } from './dto/device.dto';
-import { Device } from './entities/device.entity';
 
 @ApiTags('3. devices')
 @Controller(`${ApiV1Prefix}/devices`)
@@ -31,7 +30,7 @@ export class DeviceController {
   async createDevice(
     @CurrentUser() currentUser: CurrentUserDto,
     @Body() body: CreateDeviceDto,
-  ): Promise<{ success: boolean; data: Device }> {
+  ): Promise<{ success: boolean; data: DeviceData }> {
     const newDevice = await this.deviceService.createDevice(body, currentUser);
     return {
       success: true,

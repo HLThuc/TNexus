@@ -1,8 +1,16 @@
 import { UserRoleEnum } from '@/users/constants/user.data';
-import { CreateUserDto } from '@/users/dto/user.dto';
 import { User } from '@/users/entities/user.entity';
 import { ApiProperty } from '@nestjs/swagger';
-import { IsEmail, IsIn, IsNotEmpty, IsString, IsStrongPassword, MaxLength, MinLength } from 'class-validator';
+import {
+  IsEmail,
+  IsIn,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  IsStrongPassword,
+  MaxLength,
+  MinLength,
+} from 'class-validator';
 
 export class LoginDto {
   @IsNotEmpty()
@@ -72,7 +80,31 @@ export class verifyOtpDto extends sendOtpDto {
   otp!: string;
 }
 
-export class registerUserDto extends CreateUserDto {
+export class registerUserDto {
+  @IsNotEmpty()
+  @IsEmail()
+  @ApiProperty({
+    example: 'abc@example.com',
+    description: 'Register Email',
+  })
+  email!: string;
+
+  @IsString()
+  @ApiProperty({
+    example: 'admin1',
+    description: 'user name',
+  })
+  name!: string;
+
+  @IsNotEmpty()
+  @IsString()
+  @IsStrongPassword()
+  @ApiProperty({
+    example: '123456Aa@',
+    description: 'strong user password',
+  })
+  password!: string;
+
   @IsNotEmpty()
   @IsString()
   @ApiProperty({
@@ -81,15 +113,12 @@ export class registerUserDto extends CreateUserDto {
   })
   otp!: string;
 
+  @IsOptional()
   @IsNotEmpty()
   @IsIn([UserRoleEnum.USER], {
     message: `The role must be user only`,
   })
-  @ApiProperty({
-    example: 'user',
-    description: 'role of registering user',
-  })
-  declare role: UserRoleEnum;
+  role?: UserRoleEnum;
 }
 
 export class resetPasswordDto {

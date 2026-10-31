@@ -19,6 +19,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { ApiExcludeController } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { AttributeService } from './attribute.service';
 import { AttributeData, AttributeScopeEnum } from './constants/attribute.data';
@@ -26,6 +27,7 @@ import { GetAttributeDto, SaveAttributeDto } from './dto/attribute.dto';
 
 @Controller(`${ApiV1Prefix}/transport`)
 @UseGuards(IpRateLimitGuard)
+@ApiExcludeController()
 export class AttributeTransportController {
   private logger = new Logger(AttributeTransportController.name);
   static readonly rateLimitExtraKey = 'at-t';

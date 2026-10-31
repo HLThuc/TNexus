@@ -55,7 +55,7 @@ export class AuthController {
   }
 
   @Post('send-otp')
-  @IpRateLimit(1, 60)
+  @IpRateLimit(20, 30)
   @ApiOperation({
     summary: 'Send OTP for Email Verification',
     description: 'Sends an OTP to the provided email address for user registration or email verification purposes.',
@@ -87,7 +87,7 @@ export class AuthController {
     summary: 'Request Password Reset',
     description: "Sends a password reset OTP to the user's email address for initiating the password recovery process.",
   })
-  @IpRateLimit(2, 60)
+  @IpRateLimit(20, 30)
   async forgotPassword(@Body() body: sendOtpDto): Promise<{ success: boolean; message: string }> {
     await this.authService.forgotPassword(body.email);
     return {

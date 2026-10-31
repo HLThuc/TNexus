@@ -5,7 +5,7 @@ import { RolesGuard } from '@/auth/guards/roles.guard';
 import { UserRateLimit } from '@/rate-limit/constants/rate-limit.data';
 import { UserRateLimitGuard } from '@/rate-limit/guards/user-rate-limit.guard';
 import { ApiV1Prefix } from '@/shared/configs/api-prefix.config';
-import { PaginationQueryDto, PaginationResponse } from '@/shared/dtos/pagination.dto';
+import { CursorBasedPagiResponse, PaginationQueryDto, PaginationResponse } from '@/shared/dtos/pagination.dto';
 import { NotEmptyPipe } from '@/shared/pipes/not-empty.pipe';
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
@@ -85,6 +85,12 @@ export class UserController {
     description: 'Page number (e.g. 1, 2...). Default: 1',
   })
   @ApiQuery({
+    name: 'lastId',
+    required: false,
+    type: String,
+    description: 'last item id (e.g. 1, 2...). Default: use page',
+  })
+  @ApiQuery({
     name: 'limit',
     required: false,
     type: Number,
@@ -96,10 +102,10 @@ export class UserController {
   ): Promise<{
     success: boolean;
     data: SafeUser[];
-    pagination: PaginationResponse;
+    pagination: PaginationResponse | CursorBasedPagiResponse;
   }> {
-    const { page, limit } = pagi;
-    const users = await this.userService.getUsers(currentUser, page || 1, limit || 10);
+    const { page, limit, lastId } = pagi;
+    const users = await this.userService.getUsers(currentUser, page, lastId, limit || 10);
     return {
       success: true,
       ...users,

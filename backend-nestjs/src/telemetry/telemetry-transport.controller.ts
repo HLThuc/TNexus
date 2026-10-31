@@ -7,6 +7,7 @@ import { ApiV1Prefix } from '@/shared/configs/api-prefix.config';
 import { MetricDataType } from '@/shared/data/common.data';
 import { NotEmptyPipe } from '@/shared/pipes/not-empty.pipe';
 import { Body, Controller, Get, Logger, NotFoundException, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { ApiExcludeController } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { TelemetryLatestData } from './constants/telemetry.data';
 import { GetTelemetryDto, saveTelemetryDto } from './dto/telemetry.dto';
@@ -14,6 +15,7 @@ import { TelemetryService } from './telemetry.service';
 
 @Controller(`${ApiV1Prefix}/transport`)
 @UseGuards(IpRateLimitGuard)
+@ApiExcludeController()
 export class TelemetryTransportController {
   private logger = new Logger(TelemetryTransportController.name);
   static readonly rateLimitExtraKey = 'tlm-t';

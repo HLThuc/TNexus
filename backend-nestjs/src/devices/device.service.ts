@@ -75,7 +75,7 @@ export class DeviceService implements OnModuleInit {
     this.userMaxDevice = +this.configService.get<number>('NORMAL_USER_MAX_DEVICE', 2);
   }
 
-  async createDevice(payload: CreateDeviceDto, currentUser: JwtPayload): Promise<Device> {
+  async createDevice(payload: CreateDeviceDto, currentUser: JwtPayload): Promise<DeviceData> {
     // if userId in query param and this userId different to current user id
     if (payload.userId && payload.userId !== currentUser.id) {
       await this.userService.validateUserManager(currentUser, payload.userId);
@@ -101,7 +101,8 @@ export class DeviceService implements OnModuleInit {
     if (!res) {
       throw new HttpException('create new device failed', HttpStatus.BAD_REQUEST);
     }
-    return res;
+    const { id, name, status, token } = res;
+    return { id, name, status, token, userId };
   }
 
   async getDeviceFromUserId(

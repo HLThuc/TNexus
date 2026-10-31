@@ -1,7 +1,7 @@
 import { JwtPayload } from '@/auth/constants/auth.data';
-import { SafeUser } from '@/auth/dto/auth.dto';
+import { registerUserDto, SafeUser } from '@/auth/dto/auth.dto';
 import { RedisService } from '@/redis/redis.service';
-import { PaginationResponse } from '@/shared/dtos/pagination.dto';
+import { CursorBasedPagiResponse, PaginationResponse } from '@/shared/dtos/pagination.dto';
 import { deleteWeboskcetTopic } from '@/shared/utils/websocket.ultil';
 import { ForbiddenException, HttpException, HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -41,7 +41,8 @@ export class UserService {
     return this.userRepository.findOne({ where: { email } });
   }
 
-  async createUser(payload: CreateUserDto, currentUser: JwtPayload | null): Promise<SafeUser> {
+  async createUser(payload: CreateUserDto | registerUserDto, currentUser: JwtPayload | null): Promise<SafeUser> {
+    if (!payload.role) payload.role = UserRoleEnum.USER;
     if (currentUser && UserRoleMap[currentUser.role] >= UserRoleMap[payload.role]) {
       throw new ForbiddenException(
         `The '${currentUser.role}' role account does not have sufficient authority to create an account with the '${payload.role}' role.`,
@@ -63,8 +64,14 @@ export class UserService {
       role: role,
     });
     const newUser = await this.userRepository.save(newAdmin);
-    const { passwordHash, ...safeUser } = newUser;
-    return safeUser;
+    return {
+      id: newUser.id,
+      email: newUser.email,
+      name: newUser.name,
+      parentId: newUser.parentId,
+      role: newUser.role,
+      status: newUser.status,
+    };
   }
 
   async findById(id: string): Promise<SafeUser | null> {
@@ -106,7 +113,7 @@ export class UserService {
     return await this.validateAndGetUser(id);
   }
 
-  async getUsers(
+  private async getUserOffsetBased(
     currentUser: JwtPayload,
     page: number,
     limit: number,
@@ -143,14 +150,14 @@ export class UserService {
       currentUser.role === UserRoleEnum.SUPER_ADMIN
         ? await this.userRepository
             .createQueryBuilder('adm')
-            .select(['adm.id', 'adm.email', 'adm.name', 'adm.role', 'adm.status', 'adm.parent_id'])
+            .select(['adm.id', 'adm.email', 'adm.name', 'adm.role', 'adm.status', 'adm.parentId'])
             .take(limit)
             .skip(offset)
             .orderBy('adm.id', 'ASC')
             .getMany()
         : await this.userRepository
             .createQueryBuilder('adm')
-            .select(['adm.id', 'adm.email', 'adm.name', 'adm.role', 'adm.status', 'adm.parent_id'])
+            .select(['adm.id', 'adm.email', 'adm.name', 'adm.role', 'adm.status', 'adm.parentId'])
             .where('adm.id = :currentUserId', { currentUserId: currentUser.id })
             .orWhere('adm.parent_id = :currentUserId', {
               currentUserId: currentUser.id,
@@ -159,12 +166,8 @@ export class UserService {
             .skip(offset)
             .orderBy('adm.id', 'ASC')
             .getMany();
-    const usersResult = users.map((user) => {
-      const { passwordHash, ...safeUser } = user;
-      return safeUser;
-    });
     return {
-      data: usersResult,
+      data: users,
       pagination: {
         page: page,
         limit: limit,
@@ -174,6 +177,62 @@ export class UserService {
         canPrev: page > 1,
       },
     };
+  }
+
+  private async getUserCursorBased(
+    currentUser: JwtPayload,
+    lastId: string,
+    limit: number,
+  ): Promise<{ data: SafeUser[]; pagination: CursorBasedPagiResponse }> {
+    const users =
+      currentUser.role === UserRoleEnum.SUPER_ADMIN
+        ? await this.userRepository
+            .createQueryBuilder('adm')
+            .select(['adm.id', 'adm.email', 'adm.name', 'adm.role', 'adm.status', 'adm.parentId'])
+            .where('adm.id > :lastId', { lastId })
+            .take(limit + 1)
+            .orderBy('adm.id', 'ASC')
+            .getMany()
+        : await this.userRepository
+            .createQueryBuilder('adm')
+            .select(['adm.id', 'adm.email', 'adm.name', 'adm.role', 'adm.status', 'adm.parentId'])
+            .where('(adm.id > :lastId) AND (adm.parent_id = :currentUserId OR adm.id = :currentUserId)', {
+              lastId,
+              currentUserId: currentUser.id,
+            })
+            .take(limit + 1)
+            .orderBy('adm.id', 'ASC')
+            .getMany();
+    if (users.length === limit + 1) {
+      return {
+        data: users.slice(0, users.length - 1),
+        pagination: {
+          limit: limit,
+          lastId,
+          hasNextPage: true,
+        },
+      };
+    }
+    return {
+      data: users,
+      pagination: {
+        limit: limit,
+        lastId,
+        hasNextPage: false,
+      },
+    };
+  }
+
+  async getUsers(
+    currentUser: JwtPayload,
+    page: number | undefined,
+    lastId: string | undefined,
+    limit: number,
+  ): Promise<{ data: SafeUser[]; pagination: PaginationResponse | CursorBasedPagiResponse }> {
+    if (page !== undefined || lastId === undefined) {
+      return await this.getUserOffsetBased(currentUser, page || 1, limit);
+    }
+    return await this.getUserCursorBased(currentUser, lastId || '0', limit);
   }
 
   async deleteUser(id: string, currentRole: UserRoleEnum): Promise<boolean> {

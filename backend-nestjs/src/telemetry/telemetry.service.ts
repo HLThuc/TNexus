@@ -251,7 +251,7 @@ export class TelemetryService {
         metricName: In(metricNames),
         timestamp: Between(new Date(queryData.startTs), new Date(queryData.endTs)),
       },
-      take: queryData.limit || 500,
+      take: queryData.limit || 50,
     });
     // data in redis queue batch, has not yet flush to DB
     const dbResults: TelemetryHistoryData = {};

@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import WorkspaceLayout from '@/components/WorkspaceLayout.vue'
 import DeviceGeneralModal from '@/components/DeviceGeneralModal.vue'
-import AddDeviceModal from '@/components/AddDeviceModal.vue'
+import AddDeviceModal from '@/components/CreateDeviceModal.vue'
 import { apiRequest } from '@/services/api'
 
 type Device = { id: string; name: string; status: string }

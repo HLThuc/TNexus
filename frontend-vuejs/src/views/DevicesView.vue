@@ -44,6 +44,10 @@ const pageNumbers = computed(() => {
   const start = Math.max(1, Math.min(page.value - 2, total - 4))
   return Array.from({ length: Math.min(total, 5) }, (_, index) => start + index)
 })
+const tableHeight = computed(() => 49 + pageInfo.value.limit * DEVICE_ROW_HEIGHT)
+const placeholderRows = computed(() =>
+  devices.value.length > 0 ? Math.max(0, pageInfo.value.limit - devices.value.length) : 0,
+)
 const rangeStart = computed(() =>
   pageInfo.value.totalItem === 0 ? 0 : (pageInfo.value.page - 1) * pageInfo.value.limit + 1,
 )
@@ -174,7 +178,7 @@ onBeforeUnmount(() => {
         <p v-if="errorMessage" ref="errorMessageElement" class="error-message" role="alert">
           {{ errorMessage }}
         </p>
-        <div class="table-scroll">
+        <div class="table-scroll" :style="{ height: `${tableHeight}px` }">
           <table>
             <thead ref="tableHeaderElement">
               <tr>
@@ -246,6 +250,14 @@ onBeforeUnmount(() => {
                     </button>
                   </div>
                 </td>
+              </tr>
+              <tr
+                v-for="slot in placeholderRows"
+                :key="`empty-slot-${slot}`"
+                class="placeholder-row"
+                aria-hidden="true"
+              >
+                <td colspan="3"></td>
               </tr>
               <tr v-if="!isLoading && devices.length === 0">
                 <td colspan="3">
@@ -336,7 +348,8 @@ onBeforeUnmount(() => {
 <style scoped>
 .devices-page {
   display: flex;
-  min-height: calc(100vh - 190px);
+  height: calc(100vh - 240px);
+  min-height: 360px;
   flex-direction: column;
 }
 .devices-heading {
@@ -344,7 +357,7 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   gap: 20px;
-  margin-bottom: 56px;
+  margin-bottom: 40px;
 }
 .heading-copy > p {
   margin: 8px 0 0;
@@ -416,9 +429,10 @@ onBeforeUnmount(() => {
   min-height: 0;
 }
 .table-scroll {
-  flex: 1;
-  min-height: 0;
+  box-sizing: border-box;
+  flex: 0 0 auto;
   overflow-x: auto;
+  overflow-y: hidden;
   border: 1px solid #dde0e7;
   border-radius: 8px;
   background: #fff;
@@ -457,6 +471,9 @@ td {
   border-top: 1px solid #edeef3;
   color: #202233;
   font-size: 14px;
+}
+.placeholder-row td {
+  border-top-color: #f3f4f8;
 }
 .clickable-row {
   cursor: pointer;
@@ -557,12 +574,12 @@ td {
 }
 .list-footer {
   display: flex;
-  min-height: 60px;
+  min-height: 30px;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
   margin-top: auto;
-  padding-top: 22px;
+  padding-top: 32px;
   border-top: 1px solid #edeef3;
   color: #727787;
   font-size: 13px;
@@ -676,10 +693,11 @@ button.pagination-button {
 }
 @media (max-width: 760px) {
   .devices-page {
-    min-height: calc(100vh - 150px);
+    height: calc(100vh - 150px);
+    min-height: 360px;
   }
   .devices-heading {
-    margin-bottom: 36px;
+    margin-bottom: 20px;
   }
   th,
   td {
@@ -707,7 +725,7 @@ button.pagination-button {
   .list-footer {
     align-items: flex-start;
     flex-direction: column;
-    padding-top: 16px;
+    padding-top: 26px;
   }
   .pagination {
     width: 100%;

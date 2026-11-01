@@ -2639,7 +2639,8 @@ onUnmounted(() => {
 }
 .help-column .owner-help {
   min-height: 141px;
-  padding-top: 64px;
+  margin-top: 6px;
+  padding-top: 30px;
   border-top: 1px solid #edeef3;
 }
 .info-icon {

@@ -55,26 +55,26 @@ services:
       - tnexus-network
 
   # Frontend Service (Vue.js)
-  # frontend:
-  #   image: ghcr.io/hlthuc/tnexus/frontend-vuejs:latest
-  #   expose:
-  #     - 8080
-  #   depends_on:
-  #     - backend
-  #   deploy:
-  #     resources:
-  #       limits:
-  #         cpus: "0.4"
-  #         memory: 256M
-  #   logging:
-  #     driver: json-file
-  #     options:
-  #       max-size: "10m"
-  #       max-file: "5"
-  #   restart: unless-stopped
-  #   command: yarn preview -- --host 0.0.0.0 --port 8080
-  #   networks:
-  #     - tnexus-network
+  frontend:
+    image: ghcr.io/hlthuc/tnexus/frontend-vuejs:latest
+    expose:
+      - 8080
+    depends_on:
+      - backend
+    deploy:
+      resources:
+        limits:
+          cpus: "0.4"
+          memory: 256M
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    restart: unless-stopped
+    command: yarn preview -- --host 0.0.0.0 --port 8080
+    networks:
+      - tnexus-network
 
   # PostgreSQL Database
   postgres:

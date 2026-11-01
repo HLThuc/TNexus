@@ -92,4 +92,20 @@ else
   warn "backend-nestjs/.env.example not found, skipping backend-nestjs/.env creation."
 fi
 
+# --- Copy frontend-vuejs/.env.example to frontend-vuejs/.env (only if .env does not exist) ---
+if [[ -f "frontend-vuejs/.env.example" ]]; then
+  if [[ ! -f "$TARGET_DIR/frontend-vuejs/.env" ]]; then
+    mkdir -p $TARGET_DIR/frontend-vuejs
+    log "Creating frontend-vuejs/.env from frontend-vuejs/.env.example (first time setup)..."
+    cp frontend-vuejs/.env.example "$TARGET_DIR/frontend-vuejs/.env"
+    chown "$DEPLOY_USER:$DEPLOY_USER" "$TARGET_DIR/frontend-vuejs/.env"
+    chmod 600 "$TARGET_DIR/frontend-vuejs/.env"
+    warn "Don't forget to edit $TARGET_DIR/frontend-vuejs/.env with real production secrets!"
+  else
+    warn "frontend-vuejs/.env already exists in $TARGET_DIR, skipping to avoid overwriting secrets."
+  fi
+else
+  warn "frontend-vuejs/.env.example not found, skipping frontend-vuejs/.env creation."
+fi
+
 log "Sync completed successfully."

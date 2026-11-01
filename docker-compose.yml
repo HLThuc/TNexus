@@ -48,6 +48,7 @@ services:
     build:
       context: ./frontend-vuejs
       dockerfile: Dockerfile
+      target: dev
     ports:
       - "${FRONTEND_PORT:-8080}:8080"
     depends_on:

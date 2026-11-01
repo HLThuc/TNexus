@@ -1,6 +1,10 @@
 # Frontend (TNexus)
 tnexus.thuchl.io.vn {
-    reverse_proxy frontend:8080
+    reverse_proxy frontend:80
+
+    handle /api/* {
+        reverse_proxy backend:3456
+    }
 }
 
 # Backend API

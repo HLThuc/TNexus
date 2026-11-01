@@ -8,7 +8,7 @@ export type ApiPayload = {
   [key: string]: unknown
 }
 
-const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000/api/v1').replace(
+const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || 'https://api.thuchl.io.vn/api/v1').replace(
   /\/$/,
   '',
 )

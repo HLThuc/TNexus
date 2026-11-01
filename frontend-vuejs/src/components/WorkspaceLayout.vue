@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { apiRequest, unwrapData } from '@/services/api'
 import { postAuth } from '@/services/auth'
@@ -11,9 +11,24 @@ const router = useRouter()
 const profile = ref<Profile | null>(null)
 const isLoggingOut = ref(false)
 const profileError = ref('')
+const profileMenu = ref<HTMLElement | null>(null)
+const isProfileMenuOpen = ref(false)
 const pageTitle = computed(() => String(route.meta.title || 'Dashboard'))
 
+function handleDocumentPointerDown(event: PointerEvent): void {
+  if (event.target instanceof Node && !profileMenu.value?.contains(event.target)) {
+    isProfileMenuOpen.value = false
+  }
+}
+
+function handleDocumentKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape') isProfileMenuOpen.value = false
+}
+
 onMounted(async () => {
+  document.addEventListener('pointerdown', handleDocumentPointerDown)
+  document.addEventListener('keydown', handleDocumentKeydown)
+
   const accessToken = sessionStorage.getItem('tnexus_access_token')
   if (!accessToken) {
     await router.replace({ name: 'login' })
@@ -31,8 +46,14 @@ onMounted(async () => {
   }
 })
 
+onBeforeUnmount(() => {
+  document.removeEventListener('pointerdown', handleDocumentPointerDown)
+  document.removeEventListener('keydown', handleDocumentKeydown)
+})
+
 async function logout(): Promise<void> {
   const accessToken = sessionStorage.getItem('tnexus_access_token') || ''
+  isProfileMenuOpen.value = false
   isLoggingOut.value = true
   try {
     if (accessToken) await postAuth('/auth/logout', { accessToken })
@@ -120,8 +141,16 @@ async function logout(): Promise<void> {
             </svg>
             <span class="notification-count" aria-label="99 notifications">99</span>
           </button>
-          <details class="profile-menu">
-            <summary class="profile-trigger">
+          <div ref="profileMenu" class="profile-menu">
+            <button
+              class="profile-trigger"
+              :class="{ 'profile-trigger--open': isProfileMenuOpen }"
+              type="button"
+              aria-controls="profile-dropdown"
+              :aria-expanded="isProfileMenuOpen"
+              :aria-label="isProfileMenuOpen ? 'Close user menu' : 'Open user menu'"
+              @click="isProfileMenuOpen = !isProfileMenuOpen"
+            >
               <span class="profile-avatar" aria-hidden="true">
                 <svg viewBox="0 0 24 24">
                   <circle cx="12" cy="8" r="3.5" />
@@ -131,8 +160,8 @@ async function logout(): Promise<void> {
               <svg class="chevron" viewBox="0 0 20 20" aria-hidden="true">
                 <path d="m6.5 12 3.5-3.5 3.5 3.5" />
               </svg>
-            </summary>
-            <div class="profile-dropdown">
+            </button>
+            <div v-if="isProfileMenuOpen" id="profile-dropdown" class="profile-dropdown">
               <div class="dropdown-account">
                 <strong>{{ profile?.name || 'TNexus user' }}</strong
                 ><span>{{ profile?.email || '—' }}</span>
@@ -142,7 +171,7 @@ async function logout(): Promise<void> {
                 {{ isLoggingOut ? 'Logging out…' : 'Logout' }}
               </button>
             </div>
-          </details>
+          </div>
         </div>
       </header>
       <main class="workspace-content"><slot /></main>
@@ -348,13 +377,20 @@ a {
   align-items: center;
   gap: 6px;
   padding: 7px 8px;
+  border: 0;
   border-radius: 8px;
-  background: #f0effb;
-  list-style: none;
+  background: transparent;
+  color: inherit;
   cursor: pointer;
+  transition: background 0.15s;
 }
-.profile-trigger::-webkit-details-marker {
-  display: none;
+.profile-trigger:hover,
+.profile-trigger--open {
+  background: #f0effb;
+}
+.profile-trigger:focus-visible {
+  outline: 3px solid rgb(79 70 199 / 24%);
+  outline-offset: 3px;
 }
 .profile-avatar {
   display: grid;
@@ -382,6 +418,11 @@ a {
   stroke-width: 1.6;
   stroke-linecap: round;
   stroke-linejoin: round;
+  transform: rotate(180deg);
+  transition: transform 0.15s ease;
+}
+.profile-trigger--open .chevron {
+  transform: rotate(0);
 }
 .profile-dropdown {
   position: absolute;

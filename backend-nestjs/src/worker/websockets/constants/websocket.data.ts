@@ -26,4 +26,4 @@ export interface BaseWsBoardcastBody {
   id: string;
 }
 
-export type WsChannels = 'CLIENT-ATTRIBUTE' | 'DEVICE-EVENT' | 'SERVER-ATTRIBUTE' | 'SHARED-ATTRIBUTE' | 'TELEMETRY';
+export type WsChannels = 'CLIENT-ATTRIBUTE' | 'EVENT' | 'SERVER-ATTRIBUTE' | 'SHARED-ATTRIBUTE' | 'TELEMETRY';

@@ -1,11 +1,10 @@
 import { JwtFullData, JwtPayload } from '@/auth/constants/auth.data';
-import { DeviceEventService } from '@/device-events/device-event.service';
+import { EventService } from '@/events/event.service';
 import { RedisService } from '@/redis/redis.service';
 import { PaginationResponse } from '@/shared/dtos/pagination.dto';
 import { isPlainObject, validateInstance } from '@/shared/utils/common.util';
 import { UserRoleEnum } from '@/users/constants/user.data';
 import { UserService } from '@/users/user.service';
-import { CommonJobEvent } from '@/worker/queue/events/common-queue.event';
 import {
   BadRequestException,
   ForbiddenException,
@@ -21,7 +20,6 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { Queue } from 'bullmq';
 import { randomUUID } from 'crypto';
 import { clearTimeout, setTimeout } from 'timers';
 import { Repository } from 'typeorm';
@@ -65,7 +63,7 @@ export class DeviceService implements OnModuleInit {
     private readonly userService: UserService,
     private readonly redisService: RedisService,
     private readonly eventEmitter: EventEmitter2,
-    private readonly deviceEventService: DeviceEventService,
+    private readonly eventService: EventService,
     private readonly configService: ConfigService,
     @InjectDataSource()
     private readonly dataSource: DataSource,
@@ -386,53 +384,6 @@ export class DeviceService implements OnModuleInit {
       } catch {
         this.logger.error(`failed when parse device status response: ${strPayload}`);
       }
-    }
-  }
-
-  async handleStatusJob(deviceInfo: DeviceData): Promise<void> {
-    await this.deviceEventService.pushEventStatusEvent(deviceInfo);
-  }
-
-  handleDeviceStatusEvent(deviceInfo: DeviceData): void {
-    const jobId = `device:status:${deviceInfo.id}`;
-    const jobName = 'device:status';
-    if (deviceInfo.status === DeviceStatusEnum.OFFLINE) {
-      this.eventEmitter.emit(
-        CommonJobEvent.EVENT,
-        new CommonJobEvent({
-          name: jobName,
-          data: deviceInfo,
-          opts: { jobId, removeOnComplete: true, delay: 30_000 },
-          callback: async (queue: Queue) => {
-            const existingJob = await queue.getJob(jobId);
-            if (existingJob) {
-              const jobData = validateInstance(DeviceDataDto, existingJob.data);
-              const status = jobData.status;
-              if (status === DeviceStatusEnum.OFFLINE) return false; // skip create a new job
-            }
-            return true;
-          },
-        }),
-      );
-    } else {
-      this.eventEmitter.emit(
-        CommonJobEvent.EVENT,
-        new CommonJobEvent({
-          name: jobName,
-          data: deviceInfo,
-          opts: { jobId, removeOnComplete: true },
-          callback: async (queue: Queue) => {
-            const existingJob = await queue.getJob(jobId);
-            if (existingJob) {
-              const jobData = validateInstance(DeviceDataDto, existingJob.data);
-              const status = jobData.status;
-              if (status === DeviceStatusEnum.OFFLINE) await queue.remove(jobId);
-              return false;
-            }
-            return true;
-          },
-        }),
-      );
     }
   }
 

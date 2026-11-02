@@ -5,6 +5,7 @@ import { EventEmitterModule } from '@nestjs/event-emitter';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import * as dotenv from 'dotenv';
 import * as path from 'path';
+import { AttributeWorkerModule } from './attributes/attribute.worker.module';
 import { AuthWorkerModule } from './auth/auth.worker.module';
 import { DeviceWorkerModule } from './devices/device.worker.module';
 import { MqttWorkerModule } from './mqtt/mqtt.worker.module';
@@ -37,6 +38,7 @@ if (process.env.ENVIRONMENT === 'development') {
     UserWorkerModule,
     WebsocketModule,
     AuthWorkerModule,
+    AttributeWorkerModule,
   ],
   providers: [],
 })

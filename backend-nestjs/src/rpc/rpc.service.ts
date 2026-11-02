@@ -1,10 +1,8 @@
 import { JwtPayload } from '@/auth/constants/auth.data';
-import { DeviceData, DeviceStatusEnum } from '@/devices/constants/device.data';
+import { DeviceStatusEnum } from '@/devices/constants/device.data';
 import { DeviceService } from '@/devices/device.service';
 import { MqttPrefixUrl } from '@/shared/configs/api-prefix.config';
 import { PaginationResponse } from '@/shared/dtos/pagination.dto';
-import { isNullableJsonb } from '@/shared/utils/common.util';
-import { CommonJobEvent } from '@/worker/queue/events/common-queue.event';
 import {
   BadRequestException,
   Injectable,
@@ -17,12 +15,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { randomUUID } from 'crypto';
 import { DataSource, MoreThan, Repository } from 'typeorm';
-import {
-  RpcPendingRequest,
-  RpcPersistentStatusEnum,
-  RpcPersistentUpdateReturn,
-  RpcRequest,
-} from './constants/rpc.data';
+import { RpcPendingRequest, RpcPersistentStatusEnum, RpcRequest } from './constants/rpc.data';
 import { RpcPersistent } from './entities/rpc-persistent.entity';
 import { SendRpcEvent } from './events/send-rpc.event';
 
@@ -154,76 +147,13 @@ export class RpcService implements OnModuleInit {
     return { data: result };
   }
 
-  async handleResponse(device: DeviceData, rpcId: string, data: unknown, persistent: boolean): Promise<void> {
+  handleResponse(rpcId: string, data: unknown): void {
     const pendingRequest = this.pendingRequests.get(rpcId);
     if (pendingRequest) {
       clearTimeout(pendingRequest.timer);
       this.pendingRequests.delete(rpcId);
       pendingRequest.resolve(data);
-    } else if (persistent) {
-      if (!isNullableJsonb(data)) return;
-      const rpcPers = await this.rpcPersistentRepository.findOne({
-        where: {
-          id: rpcId,
-          status: RpcPersistentStatusEnum.PROCESSING,
-          expiresAt: MoreThan(new Date()),
-        },
-      });
-      if (!rpcPers) return;
-      rpcPers.status = RpcPersistentStatusEnum.SUCCESSFUL;
-      rpcPers.response = data;
-      await this.rpcPersistentRepository.save(rpcPers);
-      // continue next one queued in DB
-      const deviceStatus = await this.deviceService.getStatusByToken(device.token);
-      if (deviceStatus === DeviceStatusEnum.ONLINE) {
-        this.eventEmitter.emit(
-          CommonJobEvent.EVENT,
-          new CommonJobEvent({
-            name: 'rpc:persistent',
-            data: { deviceId: device.id },
-            opts: { delay: 350, removeOnComplete: true },
-          }),
-        );
-      }
     }
-  }
-
-  async sendRpcPersistentAfterOnline(deviceId: string): Promise<void> {
-    if (!deviceId) return;
-    const deviceStatus = await this.deviceService.getStatusById(deviceId);
-    if (deviceStatus === DeviceStatusEnum.OFFLINE) return;
-    const queuedRpc: RpcPersistentUpdateReturn = await this.rpcPersistentRepository.query(
-      `
-      WITH target AS (
-        SELECT id 
-        FROM rpc_persistent 
-        WHERE device_id = $1 
-          AND status = $2 
-          AND expires_at > NOW()
-        ORDER BY created_at ASC
-        LIMIT 1
-        FOR UPDATE SKIP LOCKED
-      )
-      UPDATE rpc_persistent 
-      SET status = $3, updated_at = NOW()
-      FROM target
-      WHERE rpc_persistent.id = target.id
-      RETURNING rpc_persistent.id, rpc_persistent.request;
-    `,
-      [deviceId, RpcPersistentStatusEnum.QUEUED, RpcPersistentStatusEnum.PROCESSING],
-    );
-    if (!queuedRpc[1]) return; // affect
-    const rpcPers = queuedRpc[0];
-    const rcp = rpcPers[0];
-    const device = await this.deviceService.validateAndGetDevice(deviceId);
-    const requestTopic = `${MqttPrefixUrl}/${device.token}/rpc/request/${rcp.id}/persistent`;
-    this.eventEmitter.emit(
-      SendRpcEvent.EVENT,
-      new SendRpcEvent({
-        topic: requestTopic,
-        data: rcp.request,
-      }),
-    );
   }
 
   async getRpcPersistentByDeviceId(

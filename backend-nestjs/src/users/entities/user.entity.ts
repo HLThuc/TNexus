@@ -1,5 +1,6 @@
-import { UserDeviceEvent } from '@/device-events/entities/user-device-event.entity';
 import { Device } from '@/devices/entities/device.entity';
+import { UserEventPointer } from '@/events/entities/user-event-pointer.entity';
+import { UserEvent } from '@/events/entities/user-event.entity';
 import { Rule } from '@/rules/entities/rule.entity';
 import { Exclude } from 'class-transformer';
 import {
@@ -71,6 +72,9 @@ export class User {
   @OneToMany(() => Rule, (rule) => rule.user)
   rules?: Rule[];
 
-  @OneToMany(() => UserDeviceEvent, (userDeviceEvent) => userDeviceEvent.user)
-  userDeviceEvents?: UserDeviceEvent[];
+  @OneToMany(() => UserEvent, (userEvent) => userEvent.user)
+  userEvents?: UserEvent[];
+
+  @OneToMany(() => UserEventPointer, (userEventPointer) => userEventPointer.user)
+  userEventPointer?: UserEventPointer;
 }

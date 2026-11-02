@@ -1,9 +1,11 @@
-import { DeviceService } from '@/devices/device.service';
+import { DeviceStatusEnum } from '@/devices/constants/device.data';
 import { DeviceDataDto, DeviceIdDto } from '@/devices/dto/device.dto';
+import { EventData, EventStatusEnum, EventTypeEnum } from '@/events/constants/event.data';
+import { EventService } from '@/events/event.service';
 import { QueueNameEnum } from '@/queue/constants/rule-queue.data';
-import { RpcService } from '@/rpc/rpc.service';
 import { bullMqRedisClient } from '@/shared/configs/redis.config';
 import { validateInstance } from '@/shared/utils/common.util';
+import { RpcWorkerService } from '@/worker/rpc/rpc.worker.service';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { Job, Worker } from 'bullmq';
 
@@ -13,8 +15,8 @@ export class CommonQueueWorker implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(CommonQueueWorker.name);
 
   constructor(
-    private readonly deviceService: DeviceService,
-    private readonly rpcService: RpcService,
+    private readonly rpcWorkerService: RpcWorkerService,
+    private readonly eventService: EventService,
   ) {}
 
   onModuleInit() {
@@ -53,8 +55,15 @@ export class CommonQueueWorker implements OnModuleInit, OnModuleDestroy {
 
   private async handleDeviceStatus(job: Job): Promise<void> {
     try {
-      const data = validateInstance(DeviceDataDto, job.data);
-      await this.deviceService.handleStatusJob(data);
+      const deviceData = validateInstance(DeviceDataDto, job.data);
+      const isOnline = deviceData.status === DeviceStatusEnum.ONLINE;
+      const event: EventData = {
+        type: isOnline ? EventTypeEnum.DEVICE_ONLINE : EventTypeEnum.DEVICE_OFFLINE,
+        status: EventStatusEnum.ACTIVE,
+        detail: { deviceId: deviceData.id },
+        message: isOnline ? `device ${deviceData.name} is now online` : `device ${deviceData.name} is offline`,
+      };
+      await this.eventService.pushEvent(event, deviceData.userId);
     } catch (err) {
       this.logger.error(`handle device status error: ${err}`);
     }
@@ -63,7 +72,7 @@ export class CommonQueueWorker implements OnModuleInit, OnModuleDestroy {
   private async sendRpcPersistent(job: Job): Promise<void> {
     try {
       const data = validateInstance(DeviceIdDto, job.data);
-      await this.rpcService.sendRpcPersistentAfterOnline(data.deviceId);
+      await this.rpcWorkerService.sendRpcPersistentAfterOnline(data.deviceId);
     } catch (err) {
       this.logger.log(`error when send rpc persistent: ${err}`);
     }

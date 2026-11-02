@@ -1,6 +1,6 @@
 import { Attribute } from '@/attributes/entities/attribute.entity';
-import { DeviceEvent } from '@/device-events/entities/device-event.entity';
 import { Device } from '@/devices/entities/device.entity';
+import { Event } from '@/events/entities/event.entity';
 import { DeviceLatestMetric } from '@/telemetry/entities/device-latest-metric.entity';
 import { User } from '@/users/entities/user.entity';
 import { Injectable, Logger } from '@nestjs/common';
@@ -20,11 +20,11 @@ export class CleanDatabaseCron {
     private readonly deviceRepository: Repository<Device>,
     @InjectRepository(Attribute)
     private readonly attributeRepository: Repository<Attribute>,
-    @InjectRepository(DeviceEvent)
-    private readonly deviceEventRepository: Repository<DeviceEvent>,
+    @InjectRepository(Event)
+    private readonly eventRepository: Repository<Event>,
   ) {}
 
-  async cleanDeviceEvents() {
+  async cleanEvents() {
     const PURGE_THRESHOLD_DAYS = 14;
     const thresholdDate = new Date();
     thresholdDate.setDate(thresholdDate.getDate() - PURGE_THRESHOLD_DAYS);
@@ -33,11 +33,11 @@ export class CleanDatabaseCron {
     let affected = 0;
 
     do {
-      const result = await this.deviceEventRepository
+      const result = await this.eventRepository
         .createQueryBuilder()
         .delete()
-        .from(DeviceEvent)
-        .where('id IN (SELECT id FROM device_events WHERE timestamp < :thresholdDate LIMIT 2000)', { thresholdDate })
+        .from(Event)
+        .where('id IN (SELECT id FROM events WHERE timestamp < :thresholdDate LIMIT 2000)', { thresholdDate })
         .execute();
 
       affected = result.affected || 0;
@@ -49,7 +49,7 @@ export class CleanDatabaseCron {
     } while (affected > 0);
 
     if (totalDeleted > 0) {
-      this.logger.log(`Purged total ${totalDeleted} events from device_events in batches.`);
+      this.logger.log(`Purged total ${totalDeleted} events from events in batches.`);
     }
   }
 
@@ -129,5 +129,6 @@ export class CleanDatabaseCron {
     await this.cleanUsers();
     await this.cleanDevices();
     await this.cleanAttributes();
+    await this.cleanEvents();
   }
 }

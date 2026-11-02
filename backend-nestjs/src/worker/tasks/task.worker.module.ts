@@ -1,6 +1,6 @@
 import { Attribute } from '@/attributes/entities/attribute.entity';
-import { DeviceEvent } from '@/device-events/entities/device-event.entity';
 import { Device } from '@/devices/entities/device.entity';
+import { Event } from '@/events/entities/event.entity';
 import { RedisModule } from '@/redis/redis.module';
 import { Rule } from '@/rules/entities/rule.entity';
 import { DeviceLatestMetric } from '@/telemetry/entities/device-latest-metric.entity';
@@ -13,7 +13,7 @@ import { FlushTelemetryCron } from './flush-telemetry.cron';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Telemetry, DeviceLatestMetric, User, Device, Attribute, Rule, DeviceEvent]),
+    TypeOrmModule.forFeature([Telemetry, DeviceLatestMetric, User, Device, Attribute, Rule, Event]),
     RedisModule,
   ],
   providers: [CleanDatabaseCron, FlushTelemetryCron],

@@ -1,7 +1,7 @@
 import WebSocket from 'ws';
 
 // Khởi tạo kết nối tới WS Gateway NestJS
-const WS_URL = 'wss://api.thuchl.io.vn/ws/v1';
+const WS_URL = 'ws://localhost:4000/ws/v1';
 const ws = new WebSocket(WS_URL);
 
 const TARGET_DEVICE_ID = '1';
@@ -16,8 +16,8 @@ async function test() {
   const subscribePayload = {
     event: 'subscribe',
     data: {
-      channel: 'DEVICE-EVENT',
-      jwt: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJlbWFpbCI6Imh1eW5obGV0aHVjNzZAZ21haWwuY29tIiwiaWQiOiIxIiwicm9sZSI6IlNVUEVSX0FETUlOIiwic3RhdHVzIjoiQUNUSVZFIiwiaWF0IjoxNzkyMzI1MjA1LCJleHAiOjE3OTI5MzAwMDV9.CqWXU9ZXdbUa33mpr3loVHElMWTSfqrJycGH3GkeGfQ',
+      channel: 'EVENT',
+      jwt: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJlbWFpbCI6ImFkbWluQGV4YW1wbGUuY29tIiwiaWQiOiIxIiwicm9sZSI6IlNVUEVSX0FETUlOIiwic3RhdHVzIjoiQUNUSVZFIiwiaWF0IjoxNzkzNjA2NDYxLCJleHAiOjE3OTQyMTEyNjF9.rkHNpqIwH4LjidvkPzEselQ1vQPK2WNkY6lX-Tef950',
     },
   };
 
@@ -25,7 +25,7 @@ async function test() {
     event: 'subscribe',
     data: {
       channel: 'CLIENT-ATTRIBUTE',
-      jwt: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJlbWFpbCI6Imh1eW5obGV0aHVjNzZAZ21haWwuY29tIiwiaWQiOiIxIiwicm9sZSI6IlNVUEVSX0FETUlOIiwic3RhdHVzIjoiQUNUSVZFIiwiaWF0IjoxNzkyMzI1MjA1LCJleHAiOjE3OTI5MzAwMDV9.CqWXU9ZXdbUa33mpr3loVHElMWTSfqrJycGH3GkeGfQ',
+      jwt: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJlbWFpbCI6ImFkbWluQGV4YW1wbGUuY29tIiwiaWQiOiIxIiwicm9sZSI6IlNVUEVSX0FETUlOIiwic3RhdHVzIjoiQUNUSVZFIiwiaWF0IjoxNzkzNjA2NDYxLCJleHAiOjE3OTQyMTEyNjF9.rkHNpqIwH4LjidvkPzEselQ1vQPK2WNkY6lX-Tef950',
     },
   };
 

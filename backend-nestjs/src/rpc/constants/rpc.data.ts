@@ -20,6 +20,7 @@ export enum RpcPersistentStatusEnum {
 export type rpcPersIdRq = {
   id: string;
   request: TelemetryBodyData;
+  is_two_way: boolean;
 };
 
 export type NewestRpcPersistent = {

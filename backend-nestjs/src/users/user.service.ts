@@ -304,7 +304,7 @@ export class UserService {
     if (validatingUser.parentId !== currentUser.id) thr();
   }
 
-  async getManagerIds(id: string): Promise<string[]> {
+  async getIdAndManagerIds(id: string): Promise<string[]> {
     const user = await this.validateAndGetUser(id);
     const superAdminId = await this.getSuperAdminId();
     if (user.role === UserRoleEnum.SUPER_ADMIN) {

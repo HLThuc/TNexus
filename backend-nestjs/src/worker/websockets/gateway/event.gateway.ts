@@ -1,5 +1,5 @@
-import { DeviceEvent } from '@/device-events/entities/device-event.entity';
 import { DeviceService } from '@/devices/device.service';
+import { Event } from '@/events/entities/event.entity';
 import { RedisService } from '@/redis/redis.service';
 import { Injectable } from '@nestjs/common';
 import { BaseWebsocketGateway } from '../abstracts/websocket.gateway';
@@ -7,8 +7,8 @@ import type { WebsocketClient, WsChannels, WsSubscribePayload } from '../constan
 import { WebsocketService } from '../websocket.service';
 
 @Injectable()
-export class DeviceEventGateway extends BaseWebsocketGateway {
-  readonly channel: WsChannels = 'DEVICE-EVENT';
+export class EventGateway extends BaseWebsocketGateway {
+  readonly channel: WsChannels = 'EVENT';
   constructor(
     readonly deviceService: DeviceService,
     readonly websocketService: WebsocketService,
@@ -21,11 +21,10 @@ export class DeviceEventGateway extends BaseWebsocketGateway {
     return true;
   }
 
-  broadcast(payload: DeviceEvent, topics: string[]): void {
-    const { deviceId, message, type, detail, timestamp } = payload;
+  broadcast(payload: Event, topics: string[]): void {
+    const { message, type, detail, timestamp } = payload;
     const content = JSON.stringify({
       event: `${this.channel}:${type}`,
-      deviceId,
       data: {
         message,
         detail,

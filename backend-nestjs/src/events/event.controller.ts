@@ -4,19 +4,19 @@ import { UserRateLimitGuard } from '@/rate-limit/guards/user-rate-limit.guard';
 import { ApiV1Prefix } from '@/shared/configs/api-prefix.config';
 import { NotEmptyPipe } from '@/shared/pipes/not-empty.pipe';
 import { CurrentUserDto } from '@/users/dto/user.dto';
-import { Controller, Get, Param, Patch, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
-import { DeviceEventService } from './device-event.service';
-import { GetDeviceEventDto } from './dto/device-event.dto';
-import { DeviceEvent } from './entities/device-event.entity';
+import { GetEventDto, UptoIdDto } from './dto/event.dto';
+import { Event } from './entities/event.entity';
+import { EventService } from './event.service';
 
-@ApiTags('8. device events')
-@Controller(`${ApiV1Prefix}/device-events`)
+@ApiTags('8. notifications')
+@Controller(`${ApiV1Prefix}/notifications`)
 @ApiBearerAuth('JWT-auth')
 @UseGuards(AuthGuard('jwt'), UserRateLimitGuard)
-export class DeviceEventController {
-  constructor(private readonly deviceEventService: DeviceEventService) {}
+export class EventController {
+  constructor(private readonly eventService: EventService) {}
 
   @Get()
   @UserRateLimit(10, 60)
@@ -43,12 +43,12 @@ export class DeviceEventController {
     description:
       'Retrieve a list of device events, optionally filtered by user ID, with pagination support using limit and lastId parameters.',
   })
-  async getDeviceEvents(
+  async getEvents(
     @CurrentUser() currentUser: CurrentUserDto,
-    @Query() query: GetDeviceEventDto,
-  ): Promise<{ success: boolean; data: DeviceEvent[] }> {
-    const data = await this.deviceEventService.getEventsOfUsers(query, currentUser);
-    return { success: true, data };
+    @Query() query: GetEventDto,
+  ): Promise<{ success: boolean; data: Event[]; count: number; lastId: string | null }> {
+    const result = await this.eventService.getEventsOfUsers(query, currentUser);
+    return { success: true, ...result };
   }
 
   @Patch(':id')
@@ -61,7 +61,17 @@ export class DeviceEventController {
     @CurrentUser() currentUser: CurrentUserDto,
     @Param('id', NotEmptyPipe) id: string,
   ): Promise<{ success: boolean }> {
-    const success = await this.deviceEventService.setEventToRead(currentUser.id, id);
+    const success = await this.eventService.setEventToRead(currentUser.id, id);
     return { success };
+  }
+
+  @Post('read-pointer')
+  @UserRateLimit(15, 10)
+  async markAllAsRead(
+    @CurrentUser() currentUser: CurrentUserDto,
+    @Body() query: UptoIdDto,
+  ): Promise<{ success: boolean }> {
+    await this.eventService.markAllAsRead(currentUser, query.uptoId);
+    return { success: true };
   }
 }

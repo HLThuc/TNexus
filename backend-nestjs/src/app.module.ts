@@ -6,9 +6,9 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AttributesModule } from './attributes/attribute.module';
 import { AuthModule } from './auth/auth.module';
 import { AppDataSource } from './database/data-source';
-import { DeviceEventsModule } from './device-events/device-event.module';
 import { DeviceModule } from './devices/device.module';
 import { EmailModule } from './email/email.module';
+import { EventModule } from './events/event.module';
 import { MqttModule } from './mqtt/mqtt.module';
 import { QueueModule } from './queue/queue.module';
 import { RateLimitModule } from './rate-limit/rate-limit.module';
@@ -41,7 +41,7 @@ import { UserModule } from './users/user.module';
     QueueModule,
     MqttModule,
     RpcModule,
-    DeviceEventsModule,
+    EventModule,
     RateLimitModule,
   ],
   controllers: [],

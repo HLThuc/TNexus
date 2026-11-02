@@ -36,7 +36,6 @@ export class MqttService implements OnModuleInit {
       const topics: string[] = [
         `$share/telemetry-group/${MqttPrefixUrl}/+/${mqttScopeEnum.telemetry}`,
         `${MqttPrefixUrl}/+/${mqttScopeEnum.rpc}/+/response/+`,
-        `$share/rpcp-group/${MqttPrefixUrl}/+/${mqttScopeEnum.rpc}/+/response/+/persistent`,
         `${MqttPrefixUrl}/status/response/+`,
       ];
       topics.forEach((topic) => {
@@ -98,13 +97,8 @@ export class MqttService implements OnModuleInit {
       } else if (scope === mqttScopeEnum.rpc && splitedTopic.length > 6) {
         if (splitedTopic[4] === 'oneway') return;
         const rpcId = splitedTopic[6];
-        if (splitedTopic.length > 7 && splitedTopic[7] === 'persistent') {
-          // share group
-          const isAllowed = await this.rateLimitService.isAllowed(`mqtt:rpcp:${device.id}`, 6, 2);
-          if (!isAllowed) return;
-          return await this.rpcService.handleResponse(device, rpcId, message, true);
-        } else {
-          return await this.rpcService.handleResponse(device, rpcId, message, false);
+        if (splitedTopic.length === 7) {
+          return this.rpcService.handleResponse(rpcId, message);
         }
       }
     } catch (error) {

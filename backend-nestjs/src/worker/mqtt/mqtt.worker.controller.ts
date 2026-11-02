@@ -21,6 +21,7 @@ import {
   type MqttAclPayload,
   type MqttAuthPayload,
 } from '../../mqtt/constants/mqtt.data';
+import { DeviceWorkerService } from '../devices/device.worker.service';
 import { CommonJobEvent } from '../queue/events/common-queue.event';
 
 @ApiExcludeController()
@@ -32,6 +33,7 @@ export class MqttWorkerController implements OnModuleInit {
   constructor(
     private readonly configService: ConfigService,
     private readonly deviceService: DeviceService,
+    private readonly deviceWorkerService: DeviceWorkerService,
     private readonly eventEmitter: EventEmitter2,
   ) {}
 
@@ -58,7 +60,9 @@ export class MqttWorkerController implements OnModuleInit {
       throw new UnauthorizedException('invalid Device Token');
     }
     device.status = DeviceStatusEnum.ONLINE;
-    this.deviceService.handleDeviceStatusEvent(device);
+    this.deviceWorkerService
+      .handleDeviceStatusEvent(device)
+      .catch((err) => this.logger.error(`hand device status online error: ${err}`));
     this.eventEmitter.emit(
       CommonJobEvent.EVENT,
       new CommonJobEvent({
@@ -123,7 +127,9 @@ export class MqttWorkerController implements OnModuleInit {
     const device = await this.deviceService.getDeviceCacheByToken(body.clientId);
     if (device) {
       device.status = DeviceStatusEnum.OFFLINE;
-      this.deviceService.handleDeviceStatusEvent(device);
+      this.deviceWorkerService
+        .handleDeviceStatusEvent(device)
+        .catch((err) => this.logger.error(`hand device status offline error: ${err}`));
     }
   }
 }

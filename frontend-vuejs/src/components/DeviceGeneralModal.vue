@@ -2032,11 +2032,11 @@ onUnmounted(() => {
 }
 .attribute-table th:nth-child(1),
 .attribute-table tbody td:nth-child(1) {
-  width: 17%;
+  width: 20%;
 }
 .attribute-table th:nth-child(2),
 .attribute-table tbody td:nth-child(2) {
-  width: 33%;
+  width: 30%;
 }
 .attribute-table th:nth-child(3),
 .attribute-table th:nth-child(4),

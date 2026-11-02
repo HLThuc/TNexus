@@ -7,7 +7,7 @@ import { NotEmptyPipe } from '@/shared/pipes/not-empty.pipe';
 import { CurrentUserDto } from '@/users/dto/user.dto';
 import { Body, Controller, Delete, Get, Param, ParseEnumPipe, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
-import { ApiBearerAuth, ApiOperation, ApiParam, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { AttributeService } from './attribute.service';
 import { AttributeData, AttributeScopeEnum } from './constants/attribute.data';
 import { DeleteAttributeDto, GetAttributeDto, SaveAttributeDto } from './dto/attribute.dto';
@@ -40,6 +40,21 @@ export class AttributeController {
     type: String,
     enum: AttributeScopeEnum,
     description: 'Device attribute scope',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Attribute saved successfully',
+    content: {
+      'application/json': {
+        examples: {
+          saveExample: {
+            value: {
+              success: true,
+            },
+          },
+        },
+      },
+    },
   })
   async pushAttribute(
     @CurrentUser() currentUser: CurrentUserDto,
@@ -81,6 +96,28 @@ export class AttributeController {
       "Attribute metricName(s) (e.g., 'status', or multiple values like 'status,name'). \
         Supports comma-separated metricNames in a single query parameter.",
     example: ['status', 'name'],
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Attributes retrieved successfully',
+    content: {
+      'application/json': {
+        examples: {
+          getExample: {
+            value: {
+              success: true,
+              data: {
+                status: {
+                  value: 'ok',
+                  createdAt: '2026-10-02T11:32:58.570Z',
+                  updatedAt: '2026-10-31T10:31:00.302Z',
+                },
+              },
+            },
+          },
+        },
+      },
+    },
   })
   async getAttribute(
     @CurrentUser() currentUser: CurrentUserDto,
@@ -125,6 +162,21 @@ export class AttributeController {
       "Attribute metricName(s) (e.g., 'status', or multiple values like 'status,name'). \
         Supports comma-separated metricNames in a single query parameter.",
     example: ['status', 'name'],
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Attributes deleted successfully',
+    content: {
+      'application/json': {
+        examples: {
+          deleteExample: {
+            value: {
+              success: true,
+            },
+          },
+        },
+      },
+    },
   })
   async deleteAttribute(
     @CurrentUser() currentUser: CurrentUserDto,

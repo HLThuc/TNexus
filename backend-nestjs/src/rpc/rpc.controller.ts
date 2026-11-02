@@ -6,9 +6,9 @@ import { ApiV1Prefix } from '@/shared/configs/api-prefix.config';
 import { PaginationQueryDto, PaginationResponse } from '@/shared/dtos/pagination.dto';
 import { NotEmptyPipe } from '@/shared/pipes/not-empty.pipe';
 import { CurrentUserDto } from '@/users/dto/user.dto';
-import { Body, Controller, Delete, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
-import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { rpcRequestDto } from './dto/rpc.dto';
 import { RpcPersistent } from './entities/rpc-persistent.entity';
 import { RpcService } from './rpc.service';
@@ -28,6 +28,30 @@ export class RpcController {
     description:
       'This endpoint allows authorized users to send a remote procedure call (RPC) request to a specific \
       device. The request is queued for execution and returns the ID of the persistent RPC entry.',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'The RPC one-way request has been queued successfully',
+    content: {
+      'application/json': {
+        examples: {
+          persistentSuccessExample: {
+            value: {
+              success: true,
+              data: {
+                rpcPersistentId: 'f4f4af56-9acb-4588-8957-aa4465329cf8',
+              },
+              message: 'rpc persisten request has been queued',
+            },
+          },
+          nonPersistentSucessExample: {
+            value: {
+              success: true,
+            },
+          },
+        },
+      },
+    },
   })
   async sendRpcRequest(
     @Body() body: rpcRequestDto,
@@ -50,17 +74,43 @@ export class RpcController {
       'This endpoint allows authorized users to send a remote procedure call (RPC) request to a specific \
       device. The request is queued for execution and returns the ID of the persistent RPC entry.',
   })
+  @ApiResponse({
+    status: 200,
+    description: 'The RPC two-way request has been queued successfully',
+    content: {
+      'application/json': {
+        examples: {
+          persistentSuccessExample: {
+            value: {
+              success: true,
+              data: {
+                rpcPersistentId: 'f4f4af56-9acb-4588-8957-aa4465329cf8',
+              },
+              message: 'rpc persisten request has been queued',
+            },
+          },
+          nonPersistentSucessExample: {
+            value: {
+              success: true,
+              data: { data_response: 'device' },
+            },
+          },
+        },
+      },
+    },
+  })
   async sendTwowayRpcRequest(
     @Body() body: rpcRequestDto,
     @Param('deviceId', NotEmptyPipe) deviceId: string,
     @CurrentUser() currentUser: CurrentUserDto,
-  ): Promise<{ success: boolean; data: unknown; message?: string }> {
+  ): Promise<{ success: boolean; data?: unknown; message?: string }> {
     const result = await this.rpcService.sendRpcTwowayRequest(deviceId, body, currentUser);
     if (result.id) {
-      return { success: true, data: { rpcPersistentId: result }, message: 'rpc persisten request has been queued' };
-    } else {
-      return { success: true, data: result };
+      return { success: true, data: { rpcPersistentId: result.id }, message: 'rpc persisten request has been queued' };
+    } else if (result.data) {
+      return { success: true, data: result.data };
     }
+    return { success: false };
   }
 
   @Get('persistent/devices/:deviceId')
@@ -84,6 +134,52 @@ export class RpcController {
       'Fetches all persistent RPC requests associated with a specific device, paginated by page and limit parameters. \
       Returns the list of requests along with pagination metadata.',
   })
+  @ApiResponse({
+    status: 200,
+    description: 'The persistent RPC requests retrieved successfully',
+    content: {
+      'application/json': {
+        examples: {
+          successExample: {
+            value: {
+              success: true,
+              data: [
+                {
+                  id: 'ca7f8721-9a9f-49f6-bc71-c943b1729a1b',
+                  deviceId: '1',
+                  status: 'SUCCESSFUL',
+                  isTwoWay: true,
+                  expiresAt: '2026-11-02T14:26:16.799Z',
+                  timeout: 5,
+                  request: {
+                    status: 'ok',
+                  },
+                  response: {
+                    result: {
+                      deviceTime: 1793629571.8881671,
+                      relayState: true,
+                    },
+                    status: 'SUCCESS',
+                    executedMethod: null,
+                  },
+                  createdAt: '2026-11-02T14:26:11.843Z',
+                  updatedAt: '2026-11-02T14:26:13.901Z',
+                },
+              ],
+              pagination: {
+                page: 1,
+                limit: 20,
+                totalItem: 1,
+                totalPage: 1,
+                canNext: false,
+                canPrev: false,
+              },
+            },
+          },
+        },
+      },
+    },
+  })
   async getRpcPersistentByDeviceId(
     @Param('deviceId', NotEmptyPipe) deviceId: string,
     @Query() pagi: PaginationQueryDto,
@@ -99,8 +195,37 @@ export class RpcController {
     summary: 'Retrieve a specific persistent RPC request by ID',
     description: 'Retrieves detailed information about a single persistent RPC request identified by its unique ID.',
   })
+  @ApiResponse({
+    status: 200,
+    description: 'The persistent RPC request retrieved successfully',
+    content: {
+      'application/json': {
+        examples: {
+          successExample: {
+            value: {
+              success: true,
+              data: {
+                id: 'f8805834-4364-49f7-a4ee-b8245beb9fd2',
+                deviceId: '1',
+                status: 'EXPIRED',
+                isTwoWay: true,
+                expiresAt: '2026-10-14T04:44:26.722Z',
+                timeout: 500,
+                request: {
+                  status: 'ok',
+                },
+                response: null,
+                createdAt: '2026-10-14T04:36:06.768Z',
+                updatedAt: null,
+              },
+            },
+          },
+        },
+      },
+    },
+  })
   async getRpcPersistentById(
-    @Param('persistentId', NotEmptyPipe) id: string,
+    @Param('persistentId', NotEmptyPipe, ParseUUIDPipe) id: string,
   ): Promise<{ success: boolean; data: RpcPersistent }> {
     const data = await this.rpcService.getRpcPersistentById(id);
     return { success: true, data };
@@ -114,7 +239,39 @@ export class RpcController {
       'Deletes a specific persistent RPC request identified by its unique ID. Returns a success status indicating \
       whether the deletion was successful.',
   })
-  async deleteRpcPersistent(@Param('persistentId', NotEmptyPipe) persistentId: string): Promise<{ success: boolean }> {
+  @ApiResponse({
+    status: 200,
+    description: 'The persistent RPC request deleted successfully',
+    content: {
+      'application/json': {
+        examples: {
+          successExample: {
+            value: {
+              success: true,
+            },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'Failed to delete the persistent RPC request',
+    content: {
+      'application/json': {
+        examples: {
+          failedExample: {
+            value: {
+              success: false,
+            },
+          },
+        },
+      },
+    },
+  })
+  async deleteRpcPersistent(
+    @Param('persistentId', NotEmptyPipe, ParseUUIDPipe) persistentId: string,
+  ): Promise<{ success: boolean }> {
     const success = await this.rpcService.deleteRpcPersistent(persistentId);
     return { success };
   }

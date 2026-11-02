@@ -6,7 +6,7 @@ import { NotEmptyPipe } from '@/shared/pipes/not-empty.pipe';
 import { CurrentUserDto } from '@/users/dto/user.dto';
 import { Body, Controller, Delete, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
-import { ApiBearerAuth, ApiBody, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiBody, ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { CreateRuleExamples, UpdateRuleExamples } from './constants/rule.example';
 import { CreateRuleDto, GetRulesByUserIdQuery, UpdateRuleDto } from './dto/rule.dto';
 import { Rule } from './entities/rule.entity';
@@ -30,6 +30,57 @@ export class RuleController {
     description:
       'Creates a new rule based on the provided data, including conditions and actions. \
       The user making the request will be associated as the owner of this rule.',
+  })
+  @ApiResponse({
+    status: 201,
+    description: 'The rule has been successfully created.',
+    content: {
+      'application/json': {
+        examples: {
+          createRuleExample: {
+            value: {
+              success: true,
+              data: {
+                id: '6',
+                userId: '1',
+                name: 'Temperature Alert Rule',
+                isActive: true,
+                condition: {
+                  type: 'THRESHOLD',
+                  deviceId: '1',
+                  metricName: 'temperature',
+                  scope: 'CLIENT',
+                  operator: '>',
+                  value: 80,
+                },
+                minInterval: 500,
+                createdAt: '2026-10-31T11:30:52.680Z',
+                updatedAt: null,
+                ruleActions: [
+                  {
+                    id: '6',
+                    ruleId: '6',
+                    actionType: 'NOTIFICATION',
+                    subCondition: {
+                      type: 'TIME_RANGE',
+                      from: '10:00',
+                      to: '23:00',
+                      tzOffset: 420,
+                    },
+                    actionConfig: {
+                      channel: 'EMAIL',
+                      target: 'admin@example.com',
+                      content: 'temperature has reach limit',
+                    },
+                    executionOrder: 0,
+                  },
+                ],
+              },
+            },
+          },
+        },
+      },
+    },
   })
   async createNewRule(
     @CurrentUser() currentUserdto: CurrentUserDto,
@@ -56,6 +107,57 @@ export class RuleController {
       'Retrieves a list of rules, optionally filtered by user ID. ' +
       'Supports pagination via page and limit query parameters.',
   })
+  @ApiResponse({
+    status: 200,
+    description: 'List of rules retrieved successfully.',
+    content: {
+      'application/json': {
+        examples: {
+          getRulesExample: {
+            value: {
+              success: true,
+              data: [
+                {
+                  id: '6',
+                  userId: '1',
+                  name: 'Temperature Alert Rule',
+                  isActive: true,
+                  condition: {
+                    type: 'THRESHOLD',
+                    scope: 'CLIENT',
+                    value: 80,
+                    deviceId: '1',
+                    operator: '>',
+                    metricName: 'temperature',
+                  },
+                  minInterval: 500,
+                  ruleActions: [
+                    {
+                      id: '6',
+                      ruleId: '6',
+                      actionType: 'NOTIFICATION',
+                      subCondition: {
+                        to: '23:00',
+                        from: '10:00',
+                        type: 'TIME_RANGE',
+                        tzOffset: 420,
+                      },
+                      actionConfig: {
+                        target: 'admin@example.com',
+                        channel: 'EMAIL',
+                        content: 'temperature has reach limit',
+                      },
+                      executionOrder: 0,
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+        },
+      },
+    },
+  })
   async getRules(
     @CurrentUser() currentUserdto: CurrentUserDto,
     @Query() query: GetRulesByUserIdQuery,
@@ -75,6 +177,55 @@ export class RuleController {
     description:
       'Retrieves the details of a specific rule identified by its unique ID. \
       Access is restricted to authorized users only.',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Rule retrieved successfully.',
+    content: {
+      'application/json': {
+        examples: {
+          getRuleByIdExample: {
+            value: {
+              success: true,
+              data: {
+                id: '6',
+                userId: '1',
+                name: 'Temperature Alert Rule',
+                isActive: true,
+                condition: {
+                  type: 'THRESHOLD',
+                  scope: 'CLIENT',
+                  value: 80,
+                  deviceId: '1',
+                  operator: '>',
+                  metricName: 'temperature',
+                },
+                minInterval: 500,
+                ruleActions: [
+                  {
+                    id: '6',
+                    ruleId: '6',
+                    actionType: 'NOTIFICATION',
+                    subCondition: {
+                      to: '23:00',
+                      from: '10:00',
+                      type: 'TIME_RANGE',
+                      tzOffset: 420,
+                    },
+                    actionConfig: {
+                      target: 'admin@example.com',
+                      channel: 'EMAIL',
+                      content: 'temperature has reach limit',
+                    },
+                    executionOrder: 0,
+                  },
+                ],
+              },
+            },
+          },
+        },
+      },
+    },
   })
   async getRuleByDeviceId(
     @CurrentUser() currentUserdto: CurrentUserDto,
@@ -99,6 +250,56 @@ export class RuleController {
       'Updates the details of an existing rule identified by its ID. ' +
       'The request body should contain updated information for the rule.',
   })
+  @ApiResponse({
+    status: 200,
+    description: 'Rule updated successfully.',
+    content: {
+      'application/json': {
+        examples: {
+          updateRuleExample: {
+            value: {
+              success: true,
+              data: {
+                id: '6',
+                userId: '1',
+                name: 'Temperature Alert Rule',
+                condition: {
+                  type: 'THRESHOLD',
+                  deviceId: '1',
+                  metricName: 'temperature',
+                  scope: 'CLIENT',
+                  operator: '>',
+                  value: 80,
+                },
+                minInterval: 500,
+                isActive: true,
+                updatedAt: '2026-10-31T11:38:03.177Z',
+                ruleActions: [
+                  {
+                    id: '7',
+                    ruleId: '6',
+                    actionType: 'NOTIFICATION',
+                    subCondition: {
+                      type: 'TIME_RANGE',
+                      from: '10:00',
+                      to: '23:00',
+                      tzOffset: 420,
+                    },
+                    actionConfig: {
+                      channel: 'EMAIL',
+                      target: 'admin@example.com',
+                      content: 'temperature has reach limit',
+                    },
+                    executionOrder: 0,
+                  },
+                ],
+              },
+            },
+          },
+        },
+      },
+    },
+  })
   async updateRule(
     @CurrentUser() currentUserdto: CurrentUserDto,
     @Body() body: UpdateRuleDto,
@@ -116,6 +317,21 @@ export class RuleController {
   @ApiOperation({
     summary: 'Delete a rule',
     description: 'Deletes the rule identified by its unique ID. Only authorized users can perform this action.',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Rule deleted successfully.',
+    content: {
+      'application/json': {
+        examples: {
+          deleteRuleExample: {
+            value: {
+              success: true,
+            },
+          },
+        },
+      },
+    },
   })
   async deleteRule(
     @CurrentUser() currentUserdto: CurrentUserDto,

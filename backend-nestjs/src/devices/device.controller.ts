@@ -7,7 +7,7 @@ import { NotEmptyPipe } from '@/shared/pipes/not-empty.pipe';
 import { CurrentUserDto } from '@/users/dto/user.dto';
 import { Body, Controller, Delete, Get, Logger, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
-import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { DeviceData } from './constants/device.data';
 import { DeviceService } from './device.service';
 import { CreateDeviceDto, GetDevicePagiDto, UpdateDeviceDto } from './dto/device.dto';
@@ -26,6 +26,28 @@ export class DeviceController {
   @ApiOperation({
     summary: 'Create a new device',
     description: 'Creates a new device for the specified user or current user if no user ID is provided.',
+  })
+  @ApiResponse({
+    status: 201,
+    description: 'Device created successfully',
+    content: {
+      'application/json': {
+        examples: {
+          createExample: {
+            value: {
+              success: true,
+              data: {
+                id: '5',
+                name: 'Device name',
+                status: 'offline',
+                token: 'dcf6c572-ce0f-47cc-b41b-a87e5ca4223f',
+                userId: '1',
+              },
+            },
+          },
+        },
+      },
+    },
   })
   async createDevice(
     @CurrentUser() currentUser: CurrentUserDto,
@@ -63,6 +85,45 @@ export class DeviceController {
     type: Number,
     description: 'Number of items per page (e.g. 10, 20...). Default: 10',
   })
+  @ApiResponse({
+    status: 200,
+    description: 'Devices retrieved successfully',
+    content: {
+      'application/json': {
+        examples: {
+          getExample: {
+            value: {
+              success: true,
+              data: [
+                {
+                  id: '4',
+                  userId: '1',
+                  name: 'Device name 1',
+                  token: '161782e4-8dbf-420a-9699-0f3adab98067',
+                  status: 'offline',
+                },
+                {
+                  id: '5',
+                  userId: '1',
+                  name: 'Device name 2',
+                  token: 'dcf6c572-ce0f-47cc-b41b-a87e5ca4223f',
+                  status: 'offline',
+                },
+              ],
+              pagination: {
+                page: 1,
+                limit: 10,
+                totalPage: 1,
+                totalItem: 2,
+                canNext: false,
+                canPrev: false,
+              },
+            },
+          },
+        },
+      },
+    },
+  })
   async getDevice(
     @CurrentUser() currentUser: CurrentUserDto,
     @Query() query: GetDevicePagiDto,
@@ -85,6 +146,28 @@ export class DeviceController {
     description: 'Retrieve device data based on the device ID.',
   })
   @UserRateLimit(10, 60)
+  @ApiResponse({
+    status: 200,
+    description: 'Device retrieved successfully',
+    content: {
+      'application/json': {
+        examples: {
+          getExample: {
+            value: {
+              success: true,
+              data: {
+                id: '1',
+                name: 'Device1',
+                status: 'offline',
+                token: 'f7c217d6-d4f5-4e17-b2b7-6fd3d6bbc595',
+                userId: '1',
+              },
+            },
+          },
+        },
+      },
+    },
+  })
   async getDeviceById(
     @CurrentUser() currentUser: CurrentUserDto,
     @Param('id', NotEmptyPipe) id: string,
@@ -103,6 +186,29 @@ export class DeviceController {
     description:
       'Updates an existing device. If the current user is not admin, they can only update their own devices.',
   })
+  @ApiResponse({
+    status: 200,
+    description: 'Device updated successfully',
+    content: {
+      'application/json': {
+        examples: {
+          updateExample: {
+            value: {
+              success: true,
+              data: {
+                id: '5',
+                name: 'Device1',
+                status: 'offline',
+                token: 'dcf6c572-ce0f-47cc-b41b-a87e5ca4223f',
+                userId: '1',
+                updatedAt: '2026-10-31T09:58:24.375Z',
+              },
+            },
+          },
+        },
+      },
+    },
+  })
   async updateDevice(
     @CurrentUser() currentUser: CurrentUserDto,
     @Body() body: UpdateDeviceDto,
@@ -120,6 +226,21 @@ export class DeviceController {
   @ApiOperation({
     summary: 'Delete a device',
     description: 'Deletes the specified device by ID.',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Device deleted successfully',
+    content: {
+      'application/json': {
+        examples: {
+          deleteExample: {
+            value: {
+              success: true,
+            },
+          },
+        },
+      },
+    },
   })
   async deleteDevice(
     @CurrentUser() currentUser: CurrentUserDto,

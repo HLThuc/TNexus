@@ -2,7 +2,7 @@ import { IpRateLimit } from '@/rate-limit/constants/rate-limit.data';
 import { IpRateLimitGuard } from '@/rate-limit/guards/ip-rate-limit.guard';
 import { ApiV1Prefix } from '@/shared/configs/api-prefix.config';
 import { Body, Controller, Post, UseGuards } from '@nestjs/common';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { AuthService } from './auth.service';
 import {
   LoginDto,
@@ -27,6 +27,30 @@ export class AuthController {
       'Authenticates a user with email and password, returning a login response including access token and user details.',
   })
   @IpRateLimit(10, 60)
+  @ApiResponse({
+    status: 200,
+    description: 'Login successful',
+    content: {
+      'application/json': {
+        examples: {
+          loginExample: {
+            value: {
+              accessToken: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXV...',
+              refreshToken: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXV...',
+              user: {
+                id: '1',
+                email: 'admin@example.com',
+                name: 'Super Admin',
+                parentId: null,
+                role: 'SUPER_ADMIN',
+                status: 'ACTIVE',
+              },
+            },
+          },
+        },
+      },
+    },
+  })
   async login(@Body() loginDto: LoginDto): Promise<LoginResponse> {
     return await this.authService.login(loginDto.email, loginDto.password);
   }
@@ -37,6 +61,22 @@ export class AuthController {
     summary: 'Refresh Access Token',
     description:
       'Generates a new access token using a valid refresh token. This endpoint is used to extend the user session without requiring re-authentication.',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Token refreshed successfully',
+    content: {
+      'application/json': {
+        examples: {
+          refreshExample: {
+            value: {
+              accessToken: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpX...',
+              refreshToken: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXV...',
+            },
+          },
+        },
+      },
+    },
   })
   async refresh(@Body() refreshDto: RefreshDto): Promise<{ accessToken: string; refreshToken: string }> {
     return await this.authService.refresh(refreshDto.refreshToken);
@@ -49,6 +89,21 @@ export class AuthController {
       'Invalidates the provided access token, effectively logging out the user. The refresh token is also invalidated to prevent further token refreshes.',
   })
   @IpRateLimit(10, 60)
+  @ApiResponse({
+    status: 200,
+    description: 'Logout successful',
+    content: {
+      'application/json': {
+        examples: {
+          logoutExample: {
+            value: {
+              success: true,
+            },
+          },
+        },
+      },
+    },
+  })
   async logout(@Body() logoutDto: LogoutDto): Promise<{ success: boolean }> {
     await this.authService.logout(logoutDto.accessToken);
     return { success: true };
@@ -59,6 +114,41 @@ export class AuthController {
   @ApiOperation({
     summary: 'Send OTP for Email Verification',
     description: 'Sends an OTP to the provided email address for user registration or email verification purposes.',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'OTP sent successfully',
+    content: {
+      'application/json': {
+        examples: {
+          sendOtpSuccessExample: {
+            value: {
+              success: true,
+              message: 'The OTP is being processed and will be sent soon.',
+            },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 429,
+    description: 'Too many requests',
+    content: {
+      'application/json': {
+        examples: {
+          sendOtpFailExample: {
+            value: {
+              statusCode: 429,
+              message: 'You have requested an OTP too recently. Please try again later.',
+              data: {
+                remainTime: 56.740999937057495,
+              },
+            },
+          },
+        },
+      },
+    },
   })
   async sendOtp(@Body() body: sendOtpDto): Promise<{ success: boolean; message: string }> {
     await this.authService.sendOtp(body.email);
@@ -74,6 +164,29 @@ export class AuthController {
     description: 'Registers a new user with the provided details and returns the created user data.',
   })
   @IpRateLimit(10, 60)
+  @ApiResponse({
+    status: 200,
+    description: 'User registered successfully',
+    content: {
+      'application/json': {
+        examples: {
+          registerExample: {
+            value: {
+              success: true,
+              data: {
+                id: '4',
+                parentId: null,
+                email: 'abc@xyz.com',
+                name: 'user1',
+                role: 'USER',
+                status: 'ACTIVE',
+              },
+            },
+          },
+        },
+      },
+    },
+  })
   async register(@Body() body: registerUserDto) {
     const newUser = await this.authService.register(body);
     return {
@@ -88,6 +201,41 @@ export class AuthController {
     description: "Sends a password reset OTP to the user's email address for initiating the password recovery process.",
   })
   @IpRateLimit(20, 30)
+  @ApiResponse({
+    status: 200,
+    description: 'Password reset OTP sent successfully',
+    content: {
+      'application/json': {
+        examples: {
+          forgotPasswordExample: {
+            value: {
+              success: true,
+              message: 'The OTP is being processed and will be sent soon.',
+            },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 429,
+    description: 'Too many requests',
+    content: {
+      'application/json': {
+        examples: {
+          forgotPasswordFailExample: {
+            value: {
+              statusCode: 429,
+              message: 'Too many requests. Please try again in a minute.',
+              data: {
+                remainTime: 27.282999992370605,
+              },
+            },
+          },
+        },
+      },
+    },
+  })
   async forgotPassword(@Body() body: sendOtpDto): Promise<{ success: boolean; message: string }> {
     await this.authService.forgotPassword(body.email);
     return {
@@ -102,6 +250,22 @@ export class AuthController {
     description: "Resets the user's password using the provided email, new password, and token from the reset request.",
   })
   @IpRateLimit(10, 60)
+  @ApiResponse({
+    status: 200,
+    description: 'Password reset successfully',
+    content: {
+      'application/json': {
+        examples: {
+          resetPasswordExample: {
+            value: {
+              success: true,
+              message: 'Password has been reset successfully!',
+            },
+          },
+        },
+      },
+    },
+  })
   async resetPassword(@Body() body: resetPasswordDto): Promise<{ success: boolean; message: string }> {
     const success = await this.authService.resetPassword(body.email, body.newPassword, body.token);
     return {

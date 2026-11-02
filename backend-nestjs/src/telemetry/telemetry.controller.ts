@@ -8,7 +8,7 @@ import { NotEmptyPipe } from '@/shared/pipes/not-empty.pipe';
 import { CurrentUserDto } from '@/users/dto/user.dto';
 import { Body, Controller, Delete, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
-import { ApiBearerAuth, ApiOperation, ApiParam, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import type { TelemetryHistorySingleData, TelemetryLatestData } from './constants/telemetry.data';
 import { DeleteTelemetryDto, GetTelemetryDto, GetTelemetryHistoryDto, saveTelemetryDto } from './dto/telemetry.dto';
 import { TelemetryService } from './telemetry.service';
@@ -32,6 +32,21 @@ export class TelemetryController {
     required: true,
     type: String,
     description: 'Device Id (e.g. 1, 2...).',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Success response',
+    content: {
+      'application/json': {
+        examples: {
+          successExample: {
+            value: {
+              success: true,
+            },
+          },
+        },
+      },
+    },
   })
   async saveData(
     @CurrentUser() currentUser: CurrentUserDto,
@@ -88,6 +103,39 @@ export class TelemetryController {
     enum: OrderByEnum,
     description: 'order (e.g. ASC, DEC).',
   })
+  @ApiResponse({
+    status: 200,
+    description: 'Success response with telemetry history data',
+    content: {
+      'application/json': {
+        examples: {
+          successExample: {
+            value: {
+              success: true,
+              data: {
+                key1: [
+                  {
+                    timestamp: 1793239278690,
+                    value: 27,
+                  },
+                  {
+                    timestamp: 1793242964574,
+                    value: 27,
+                  },
+                ],
+                temperature: [
+                  {
+                    timestamp: 1793441649177,
+                    value: 27,
+                  },
+                ],
+              },
+            },
+          },
+        },
+      },
+    },
+  })
   async getData(
     @CurrentUser() currentUser: CurrentUserDto,
     @Query() query: GetTelemetryHistoryDto,
@@ -124,6 +172,31 @@ export class TelemetryController {
       "Telemetry metricName(s) (e.g., 'temperature', or multiple values like 'temp,humidity'). Supports comma-separated metricNames in a single query parameter.",
     example: ['temperature', 'humidity'],
   })
+  @ApiResponse({
+    status: 200,
+    description: 'Success response with latest telemetry data',
+    content: {
+      'application/json': {
+        examples: {
+          successExample: {
+            value: {
+              success: true,
+              data: {
+                key1: {
+                  timestamp: 1793242964574,
+                  value: 27,
+                },
+                temperature: {
+                  timestamp: 1793441649177,
+                  value: 27,
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  })
   async getlatestData(
     @CurrentUser() currentUser: CurrentUserDto,
     @Query() query: GetTelemetryDto,
@@ -156,6 +229,21 @@ export class TelemetryController {
     description:
       "Telemetry metricName(s) to delete (e.g., 'temperature', or multiple values like 'temp,humidity'). Supports comma-separated metricNames in a single query parameter.",
     example: ['temperature'],
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Success response',
+    content: {
+      'application/json': {
+        examples: {
+          successExample: {
+            value: {
+              success: true,
+            },
+          },
+        },
+      },
+    },
   })
   async deleteTelemetryData(
     @CurrentUser() currentUser: CurrentUserDto,

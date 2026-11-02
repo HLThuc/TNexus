@@ -6,7 +6,7 @@ import { NotEmptyPipe } from '@/shared/pipes/not-empty.pipe';
 import { CurrentUserDto } from '@/users/dto/user.dto';
 import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
-import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { GetEventDto, UptoIdDto } from './dto/event.dto';
 import { Event } from './entities/event.entity';
 import { EventService } from './event.service';
@@ -19,7 +19,7 @@ export class EventController {
   constructor(private readonly eventService: EventService) {}
 
   @Get()
-  @UserRateLimit(10, 60)
+  @UserRateLimit(3, 5)
   @ApiQuery({
     name: 'userId',
     required: false,
@@ -43,6 +43,45 @@ export class EventController {
     description:
       'Retrieve a list of device events, optionally filtered by user ID, with pagination support using limit and lastId parameters.',
   })
+  @ApiResponse({
+    status: 200,
+    description: 'Success response for getting events',
+    content: {
+      'application/json': {
+        examples: {
+          successExample: {
+            value: {
+              success: true,
+              data: [
+                {
+                  id: '6',
+                  type: 'DEVICE_OFFLINE',
+                  status: 'ACTIVE',
+                  message: 'device Device1 is offline',
+                  detail: {
+                    deviceId: '1',
+                  },
+                  timestamp: '2026-11-02T08:33:33.738Z',
+                },
+                {
+                  id: '7',
+                  type: 'DEVICE_ONLINE',
+                  status: 'ACTIVE',
+                  message: 'device Device1 is now online',
+                  detail: {
+                    deviceId: '1',
+                  },
+                  timestamp: '2026-11-02T08:35:55.082Z',
+                },
+              ],
+              count: 34,
+              lastId: '39',
+            },
+          },
+        },
+      },
+    },
+  })
   async getEvents(
     @CurrentUser() currentUser: CurrentUserDto,
     @Query() query: GetEventDto,
@@ -57,6 +96,21 @@ export class EventController {
     summary: 'Mark device event as read',
     description: 'Update a specific device event to mark it as read by the current user.',
   })
+  @ApiResponse({
+    status: 200,
+    description: 'Success response for marking event as read',
+    content: {
+      'application/json': {
+        examples: {
+          successExample: {
+            value: {
+              success: true,
+            },
+          },
+        },
+      },
+    },
+  })
   async setRead(
     @CurrentUser() currentUser: CurrentUserDto,
     @Param('id', NotEmptyPipe) id: string,
@@ -67,6 +121,21 @@ export class EventController {
 
   @Post('read-pointer')
   @UserRateLimit(15, 10)
+  @ApiResponse({
+    status: 200,
+    description: 'Success response for marking all events as read',
+    content: {
+      'application/json': {
+        examples: {
+          successExample: {
+            value: {
+              success: true,
+            },
+          },
+        },
+      },
+    },
+  })
   async markAllAsRead(
     @CurrentUser() currentUser: CurrentUserDto,
     @Body() query: UptoIdDto,

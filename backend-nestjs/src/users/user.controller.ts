@@ -12,7 +12,6 @@ import { AuthGuard } from '@nestjs/passport';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { UserRoleEnum } from './constants/user.data';
 import { ChangePasswordDto, CreateUserDto, CurrentUserDto, RenameDto } from './dto/user.dto';
-import { User } from './entities/user.entity';
 import { UserService } from './user.service';
 
 @ApiTags('2. users')
@@ -31,16 +30,17 @@ export class UserController {
   @ApiResponse({
     status: 201,
     description: 'The user has been successfully created.',
-    type: User,
     content: {
       'application/json': {
         examples: {
           userExample: {
             value: {
-              id: 1,
-              name: 'John Doe',
-              email: 'john.doe@example.com',
-              createdAt: '2023-01-01T00:00:00.000Z',
+              id: '5',
+              parentId: '1',
+              email: 'abc1@example.com',
+              name: 'admin1',
+              role: 'USER',
+              status: 'ACTIVE',
             },
           },
         },
@@ -63,6 +63,26 @@ export class UserController {
   @ApiOperation({
     summary: 'Get current user info',
     description: 'Retrieves the information of the currently authenticated user.',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Returns current user information',
+    content: {
+      'application/json': {
+        examples: {
+          currentUserExample: {
+            value: {
+              id: '1',
+              parentId: null,
+              email: 'admin@example.com',
+              name: 'Super Admin',
+              role: 'SUPER_ADMIN',
+              status: 'ACTIVE',
+            },
+          },
+        },
+      },
+    },
   })
   async getCurrentUserInfo(@CurrentUser() currentUser: CurrentUserDto): Promise<{ success: boolean; data: SafeUser }> {
     const userInfo = await this.userService.getUserInfo(currentUser.id);
@@ -96,6 +116,39 @@ export class UserController {
     type: Number,
     description: 'Number of items per page (e.g. 10, 20...). Default: 10',
   })
+  @ApiResponse({
+    status: 200,
+    description: 'Returns user information',
+    content: {
+      'application/json': {
+        examples: {
+          getUserExample: {
+            value: {
+              success: true,
+              data: [
+                {
+                  id: '5',
+                  parentId: '1',
+                  email: 'abc1@example.com',
+                  name: 'admin1',
+                  role: 'USER',
+                  status: 'ACTIVE',
+                },
+              ],
+              pagination: {
+                page: 1,
+                limit: 10,
+                totalPage: 1,
+                totalItem: 1,
+                canNext: false,
+                canPrev: false,
+              },
+            },
+          },
+        },
+      },
+    },
+  })
   async getUsers(
     @CurrentUser() currentUser: CurrentUserDto,
     @Query() pagi: PaginationQueryDto,
@@ -118,7 +171,26 @@ export class UserController {
     summary: 'Get user info by ID',
     description: 'Retrieves the information of a specific user identified by the provided ID.',
   })
-  @ApiResponse({ status: 200, description: 'Returns user information' })
+  @ApiResponse({
+    status: 200,
+    description: 'Returns user information',
+    content: {
+      'application/json': {
+        examples: {
+          getUserExample: {
+            value: {
+              id: '2',
+              parentId: '1',
+              email: 'admin1@example.com',
+              name: 'admin1',
+              role: 'ADMIN',
+              status: 'ACTIVE',
+            },
+          },
+        },
+      },
+    },
+  })
   async getUserInfo(
     @Param('id', NotEmptyPipe) id: string,
     @CurrentUser() currentUser: CurrentUserDto,
@@ -135,6 +207,26 @@ export class UserController {
   @ApiOperation({
     summary: 'Rename a user',
     description: 'Updates the name of an existing user identified by ID. Requires appropriate permissions.',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Returns updated user information',
+    content: {
+      'application/json': {
+        examples: {
+          renameExample: {
+            value: {
+              id: '1',
+              parentId: null,
+              email: 'admin@example.com',
+              name: 'Admin Name',
+              role: 'SUPER_ADMIN',
+              status: 'ACTIVE',
+            },
+          },
+        },
+      },
+    },
   })
   async renameUser(
     @Param('id', NotEmptyPipe) id: string,
@@ -154,6 +246,21 @@ export class UserController {
     summary: 'Delete a user',
     description: 'Deletes the user identified by ID. Requires appropriate permissions.',
   })
+  @ApiResponse({
+    status: 200,
+    description: 'Returns success status',
+    content: {
+      'application/json': {
+        examples: {
+          deleteExample: {
+            value: {
+              success: true,
+            },
+          },
+        },
+      },
+    },
+  })
   async deleteUser(
     @Param('id', NotEmptyPipe) id: string,
     @CurrentUser() currentUser: CurrentUserDto,
@@ -169,6 +276,21 @@ export class UserController {
   @ApiOperation({
     summary: 'Change user password',
     description: "Changes the current authenticated user's password using old and new passwords.",
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Returns success status',
+    content: {
+      'application/json': {
+        examples: {
+          changePasswordExample: {
+            value: {
+              success: true,
+            },
+          },
+        },
+      },
+    },
   })
   async changePassword(
     @CurrentUser() currentUser: CurrentUserDto,

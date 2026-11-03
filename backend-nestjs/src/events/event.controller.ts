@@ -101,6 +101,7 @@ export class EventController {
               data: [
                 {
                   id: '6',
+                  isRead: true,
                   type: 'DEVICE_OFFLINE',
                   status: 'ACTIVE',
                   message: 'device Device1 is offline',
@@ -111,6 +112,7 @@ export class EventController {
                 },
                 {
                   id: '7',
+                  isRead: true,
                   type: 'DEVICE_ONLINE',
                   status: 'ACTIVE',
                   message: 'device Device1 is now online',

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
+import NotificationBell from '@/components/NotificationBell.vue'
 import { apiRequest, unwrapData } from '@/services/api'
 import { postAuth } from '@/services/auth'
 
@@ -135,12 +136,7 @@ async function logout(): Promise<void> {
       <header class="workspace-header">
         <h1 class="page-title">{{ pageTitle }}</h1>
         <div class="header-actions">
-          <button class="icon-button notification-button" type="button" aria-label="Notifications">
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" />
-            </svg>
-            <span class="notification-count" aria-label="99 notifications">99</span>
-          </button>
+          <NotificationBell />
           <div ref="profileMenu" class="profile-menu">
             <button
               class="profile-trigger"

@@ -106,7 +106,7 @@ function detailLines(detail: unknown): string[] {
     try {
       value = JSON.parse(value) as unknown
     } catch {
-      return value ? [value] : []
+      return value ? [String(value)] : []
     }
   }
   if (!value || typeof value !== 'object' || Array.isArray(value)) return []

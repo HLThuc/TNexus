@@ -1,13 +1,16 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsNotEmpty, IsNumber, IsOptional, IsString, Max, Min } from 'class-validator';
+import { IsEnum, IsNotEmpty, IsNumber, IsOptional, IsString, Max, Min } from 'class-validator';
+import { EventFilterEnum } from '../constants/event.data';
 
-export class GetEventDto {
+export class EventFilterDto {
   @IsOptional()
   @Type(() => String)
-  @IsString()
-  userId?: string;
+  @IsEnum(EventFilterEnum)
+  filter?: EventFilterEnum;
+}
 
+export class GetEventDto extends EventFilterDto {
   @IsOptional()
   @Type(() => Number)
   @IsNumber()

@@ -7,8 +7,8 @@ import { CurrentUserDto } from '@/users/dto/user.dto';
 import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
-import { GetEventDto, UptoIdDto } from './dto/event.dto';
-import { Event } from './entities/event.entity';
+import { EventFilterEnum, GetEventResponse } from './constants/event.data';
+import { EventFilterDto, GetEventDto, UptoIdDto } from './dto/event.dto';
 import { EventService } from './event.service';
 
 @ApiTags('8. notifications')
@@ -17,6 +17,45 @@ import { EventService } from './event.service';
 @UseGuards(AuthGuard('jwt'), UserRateLimitGuard)
 export class EventController {
   constructor(private readonly eventService: EventService) {}
+
+  @Get('count')
+  @ApiQuery({
+    name: 'filter',
+    required: false,
+    type: String,
+    enum: EventFilterEnum,
+    description: 'filter type of event for this request, default ALL',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Success response for getting events',
+    content: {
+      'application/json': {
+        examples: {
+          successExample: {
+            value: {
+              success: true,
+              data: {
+                count: 42,
+              },
+            },
+          },
+        },
+      },
+    },
+  })
+  @ApiOperation({
+    summary: 'Get notification count',
+    description: 'Retrieves the total number of notifications for a user, optionally filtered by type.',
+  })
+  @UserRateLimit(3, 5)
+  async getCount(
+    @CurrentUser() CurrentUser: CurrentUserDto,
+    @Query() query: EventFilterDto,
+  ): Promise<{ success: boolean; data: { count: number } }> {
+    const res = await this.eventService.getEventCountOfUser(CurrentUser.id, query.filter || EventFilterEnum.ALL);
+    return { success: true, data: { count: res.count } };
+  }
 
   @Get()
   @UserRateLimit(3, 5)
@@ -31,6 +70,13 @@ export class EventController {
     required: false,
     type: Number,
     description: 'the limit number of event for this request',
+  })
+  @ApiQuery({
+    name: 'filter',
+    required: false,
+    type: String,
+    enum: EventFilterEnum,
+    description: 'filter type of event for this request, default ALL',
   })
   @ApiQuery({
     name: 'lastId',
@@ -75,7 +121,7 @@ export class EventController {
                 },
               ],
               count: 34,
-              lastId: '39',
+              finalEventId: '39',
             },
           },
         },
@@ -85,8 +131,8 @@ export class EventController {
   async getEvents(
     @CurrentUser() currentUser: CurrentUserDto,
     @Query() query: GetEventDto,
-  ): Promise<{ success: boolean; data: Event[]; count: number; lastId: string | null }> {
-    const result = await this.eventService.getEventsOfUsers(query, currentUser);
+  ): Promise<{ success: boolean } & GetEventResponse> {
+    const result = await this.eventService.getEventsOfUser(query, currentUser.id);
     return { success: true, ...result };
   }
 

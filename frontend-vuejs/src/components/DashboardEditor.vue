@@ -1,9 +1,16 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 
 type WidgetType = 'action' | 'switch' | 'signal' | 'text-switch' | 'value' | 'send-value'
 type WidgetDefinition = { type: WidgetType; label: string; description: string }
 type DashboardWidget = { id: number; type: WidgetType; enabled: boolean; value: string }
+type DashboardMode = 'preset' | 'custom'
+type DashboardSnapshot = {
+  mode: DashboardMode
+  widgets: DashboardWidget[]
+  customHtml: string
+  nextWidgetId: number
+}
 
 const widgetLibrary: WidgetDefinition[] = [
   { type: 'action', label: 'Action Button', description: 'Trigger an action on a device' },
@@ -15,10 +22,31 @@ const widgetLibrary: WidgetDefinition[] = [
 ]
 
 const widgets = ref<DashboardWidget[]>([])
-const isEditing = ref(false)
+const dashboardMode = ref<DashboardMode>('preset')
+const editingMode = ref<DashboardMode | null>(null)
+const previewMode = ref<DashboardMode>('preset')
+const customHtml = ref('')
 const isPreviewing = ref(false)
 const nextWidgetId = ref(1)
 const saveNotice = ref('')
+const editorTextarea = ref<HTMLTextAreaElement | null>(null)
+const editorGutter = ref<HTMLElement | null>(null)
+const isCancelDialogOpen = ref(false)
+let editSnapshot: DashboardSnapshot | null = null
+const isEditing = computed(() => editingMode.value !== null)
+const activeViewMode = computed(() =>
+  isPreviewing.value ? previewMode.value : dashboardMode.value,
+)
+const editorLineNumbers = computed(() =>
+  Array.from(
+    { length: Math.max(32, customHtml.value.split('\n').length) },
+    (_, index) => index + 1,
+  ),
+)
+const sandboxedHtml = computed(
+  () =>
+    `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">${customHtml.value}`,
+)
 
 function addWidget(type: WidgetType): void {
   widgets.value.push({
@@ -30,53 +58,158 @@ function addWidget(type: WidgetType): void {
 }
 
 function startDragging(event: DragEvent, type: WidgetType): void {
+  if (editingMode.value !== 'preset') return
   event.dataTransfer?.setData('application/tnexus-widget', type)
   if (event.dataTransfer) event.dataTransfer.effectAllowed = 'copy'
 }
 
 function dropWidget(event: DragEvent): void {
+  if (editingMode.value !== 'preset') return
   const type = event.dataTransfer?.getData('application/tnexus-widget') as WidgetType
   if (widgetLibrary.some((widget) => widget.type === type)) addWidget(type)
 }
 
 function saveDashboard(): void {
-  isEditing.value = false
+  if (editingMode.value) dashboardMode.value = editingMode.value
+  editingMode.value = null
   isPreviewing.value = false
-  saveNotice.value = 'Dashboard saved in this session.'
+  editSnapshot = null
+  saveNotice.value = `${dashboardMode.value === 'custom' ? 'Custom' : 'Preset'} dashboard saved in this session.`
 }
 
 function showDashboardPreview(): void {
-  isEditing.value = false
+  previewMode.value = editingMode.value ?? dashboardMode.value
+  editingMode.value = null
   isPreviewing.value = true
   saveNotice.value = ''
 }
 
 function editDashboard(): void {
-  isEditing.value = true
+  if (!editSnapshot) {
+    editSnapshot = {
+      mode: dashboardMode.value,
+      widgets: widgets.value.map((widget) => ({ ...widget })),
+      customHtml: customHtml.value,
+      nextWidgetId: nextWidgetId.value,
+    }
+  }
+  editingMode.value = activeViewMode.value
   isPreviewing.value = false
   saveNotice.value = ''
+}
+
+function cancelDashboardEdit(): void {
+  if (!editSnapshot) {
+    isCancelDialogOpen.value = false
+    editingMode.value = null
+    isPreviewing.value = false
+    return
+  }
+
+  dashboardMode.value = editSnapshot.mode
+  widgets.value = editSnapshot.widgets.map((widget) => ({ ...widget }))
+  customHtml.value = editSnapshot.customHtml
+  nextWidgetId.value = editSnapshot.nextWidgetId
+  editingMode.value = null
+  isPreviewing.value = false
+  previewMode.value = dashboardMode.value
+  editSnapshot = null
+  saveNotice.value = ''
+  isCancelDialogOpen.value = false
+}
+
+function syncEditorGutter(event: Event): void {
+  if (editorGutter.value) {
+    editorGutter.value.scrollTop = (event.target as HTMLTextAreaElement).scrollTop
+  }
+}
+
+function formatHtml(): void {
+  const template = document.createElement('template')
+  template.innerHTML = customHtml.value.trim()
+  const voidElements = new Set([
+    'area',
+    'base',
+    'br',
+    'col',
+    'embed',
+    'hr',
+    'img',
+    'input',
+    'link',
+    'meta',
+    'param',
+    'source',
+    'track',
+    'wbr',
+  ])
+
+  function formatNode(node: Node, depth: number): string {
+    const indent = '  '.repeat(depth)
+    if (node.nodeType === Node.TEXT_NODE) {
+      const text = node.textContent?.trim()
+      if (!text) return ''
+      if (node.parentElement?.matches('script, style, pre, textarea'))
+        return `${indent}${node.textContent?.trimEnd()}`
+      return `${indent}${text}`
+    }
+    if (node.nodeType === Node.COMMENT_NODE) return `${indent}<!--${node.textContent ?? ''}-->`
+    if (!(node instanceof Element)) return ''
+
+    const attributes = Array.from(node.attributes)
+      .map((attribute) => ` ${attribute.name}="${attribute.value.replaceAll('"', '&quot;')}"`)
+      .join('')
+    const openingTag = `<${node.tagName.toLowerCase()}${attributes}>`
+    if (voidElements.has(node.tagName.toLowerCase())) return `${indent}${openingTag}`
+    const children = Array.from(node.childNodes)
+      .map((child) => formatNode(child, depth + 1))
+      .filter(Boolean)
+    if (!children.length) return `${indent}${openingTag}</${node.tagName.toLowerCase()}>`
+    if (node.matches('script, style, pre, textarea')) {
+      return `${indent}${openingTag}${node.textContent ?? ''}</${node.tagName.toLowerCase()}>`
+    }
+    return `${indent}${openingTag}\n${children.join('\n')}\n${indent}</${node.tagName.toLowerCase()}>`
+  }
+
+  customHtml.value = Array.from(template.content.childNodes)
+    .map((node) => formatNode(node, 0))
+    .filter(Boolean)
+    .join('\n')
+  editorTextarea.value?.focus()
 }
 </script>
 
 <template>
-  <aside v-if="isEditing" class="widget-library" aria-label="Widget library">
+  <aside
+    v-if="isEditing"
+    class="widget-library"
+    :class="{ 'widget-library--disabled': editingMode === 'custom' }"
+    aria-label="Widget library"
+  >
     <RouterLink class="library-brand" to="/dashboard" aria-label="TNexus dashboard">
       <span class="brand-mark">T</span>
       <span>Nexus</span>
     </RouterLink>
     <div class="library-content">
       <h2>Widget Library</h2>
-      <p class="library-hint">Drag a widget onto your dashboard, or select it to add.</p>
+      <p class="library-hint">
+        {{
+          editingMode === 'custom'
+            ? 'Widgets are unavailable in custom HTML mode.'
+            : 'Drag a widget onto your dashboard, or select it to add.'
+        }}
+      </p>
       <div class="widget-palette">
         <button
           v-for="widget in widgetLibrary"
           :key="widget.type"
           class="palette-card"
           type="button"
-          draggable="true"
+          :draggable="editingMode === 'preset'"
+          :disabled="editingMode === 'custom'"
           :aria-label="`Add ${widget.label}`"
           :title="widget.description"
-          @click="addWidget(widget.type)"
+          @click="editingMode === 'preset' && addWidget(widget.type)"
           @dragstart="startDragging($event, widget.type)"
         >
           <span
@@ -116,10 +249,9 @@ function editDashboard(): void {
         <button
           class="button"
           type="button"
-          disabled
-          title="Custom dashboard editing is not part of this preset editor"
+          @click="editingMode = editingMode === 'preset' ? 'custom' : 'preset'"
         >
-          Custom
+          {{ editingMode === 'custom' ? 'Preset' : 'Custom' }}
         </button>
         <button class="button button--muted" type="button" @click="showDashboardPreview">
           <svg viewBox="0 0 20 20" aria-hidden="true">
@@ -127,6 +259,9 @@ function editDashboard(): void {
             <circle cx="10" cy="10" r="2" />
           </svg>
           Preview
+        </button>
+        <button class="button button--cancel" type="button" @click="isCancelDialogOpen = true">
+          Cancel
         </button>
       </div>
       <div v-else class="dashboard-actions">
@@ -150,13 +285,62 @@ function editDashboard(): void {
       class="dashboard-canvas"
       :class="{
         'dashboard-canvas--editing': isEditing,
-        'dashboard-canvas--empty': widgets.length === 0,
+        'dashboard-canvas--empty':
+          widgets.length === 0 && editingMode !== 'custom' && activeViewMode !== 'custom',
+        'dashboard-canvas--custom-editor': editingMode === 'custom',
       }"
       @dragover.prevent
       @drop.prevent="isEditing && dropWidget($event)"
     >
+      <div v-if="editingMode === 'custom'" class="custom-editor">
+        <div class="editor-toolbar">
+          <span class="editor-language"><span aria-hidden="true">5</span> HTML Template</span>
+          <div class="editor-tools">
+            <button type="button" @click="formatHtml">
+              <svg viewBox="0 0 20 20" aria-hidden="true">
+                <path
+                  d="m11.5 2.5 1.2 3.2 3.2 1.2-3.2 1.2-1.2 3.2-1.2-3.2-3.2-1.2 3.2-1.2 1.2-3.2ZM5 11l.8 2.2L8 14l-2.2.8L5 17l-.8-2.2L2 14l2.2-.8L5 11ZM16 12l.7 1.8 1.8.7-1.8.7L16 17l-.7-1.8-1.8-.7 1.8-.7L16 12Z"
+                />
+              </svg>
+              Format
+            </button>
+            <button type="button" @click="customHtml = ''">
+              <svg viewBox="0 0 20 20" aria-hidden="true">
+                <path d="M4 5h12M8 5V3.5h4V5m2 0-.7 11H6.7L6 5m2.5 3v5m3-5v5" />
+              </svg>
+              Clear
+            </button>
+          </div>
+        </div>
+        <div class="code-editor">
+          <div ref="editorGutter" class="editor-gutter" aria-hidden="true">
+            <span v-for="line in editorLineNumbers" :key="line">{{ line }}</span>
+          </div>
+          <textarea
+            ref="editorTextarea"
+            v-model="customHtml"
+            class="html-editor-input"
+            aria-label="HTML template editor"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+            wrap="off"
+            @scroll="syncEditorGutter"
+          ></textarea>
+        </div>
+        <footer class="editor-status"><span></span>Live Compiler Ready</footer>
+      </div>
+
+      <iframe
+        v-else-if="!isEditing && activeViewMode === 'custom'"
+        class="custom-dashboard-preview"
+        :srcdoc="sandboxedHtml"
+        sandbox="allow-scripts"
+        title="Custom dashboard preview"
+      ></iframe>
+
       <div
-        v-if="widgets.length === 0"
+        v-else-if="widgets.length === 0"
         class="empty-state"
         :class="{ 'empty-state--editing': isEditing }"
       >
@@ -246,6 +430,31 @@ function editDashboard(): void {
           </div>
         </article>
       </div>
+    </div>
+
+    <div v-if="isCancelDialogOpen" class="dialog-backdrop" @click.self="isCancelDialogOpen = false">
+      <section
+        class="cancel-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="cancel-dialog-title"
+        aria-describedby="cancel-dialog-description"
+      >
+        <span class="dialog-icon" aria-hidden="true">!</span>
+        <h2 id="cancel-dialog-title">Discard dashboard changes?</h2>
+        <p id="cancel-dialog-description">
+          Your unsaved {{ editingMode === 'custom' ? 'custom HTML' : 'preset layout' }} changes will
+          be lost.
+        </p>
+        <div class="dialog-actions">
+          <button class="button" type="button" @click="isCancelDialogOpen = false">
+            Keep editing
+          </button>
+          <button class="button button--discard" type="button" @click="cancelDashboardEdit">
+            Discard changes
+          </button>
+        </div>
+      </section>
     </div>
   </section>
 </template>
@@ -426,6 +635,22 @@ function editDashboard(): void {
 .palette-card:has(.palette-preview--send-value) .palette-label {
   align-self: center;
 }
+.widget-library--disabled .library-content {
+  color: #a7afbd;
+}
+.widget-library--disabled .library-hint,
+.widget-library--disabled .library-content h2 {
+  color: #b6bdc9;
+}
+.widget-library--disabled .palette-card {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+.widget-library--disabled .palette-card:hover {
+  transform: none;
+  border-color: #e5e7eb;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 5%);
+}
 .dashboard-page {
   display: flex;
   min-height: calc(100vh - 88px);
@@ -505,6 +730,15 @@ function editDashboard(): void {
 .button--muted {
   color: #94a3b8;
 }
+.button--cancel {
+  border-color: #f0d7d5;
+  color: #b42318;
+}
+.button--cancel:hover:not(:disabled) {
+  border-color: #e7aaa5;
+  background: #fff7f6;
+  color: #b42318;
+}
 .save-notice {
   color: #13865e;
   font-size: 11px;
@@ -529,6 +763,148 @@ function editDashboard(): void {
 .dashboard-canvas--empty {
   align-items: center;
   justify-content: center;
+}
+.dashboard-canvas--custom-editor {
+  min-height: 420px;
+  overflow: hidden;
+  padding: 0;
+}
+.custom-editor {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid #252e40;
+  border-radius: 14px;
+  background: #0f172a;
+  color: #d7deeb;
+}
+.editor-toolbar {
+  display: flex;
+  min-height: 49px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 16px;
+  border-bottom: 1px solid #344054;
+}
+.editor-language {
+  display: inline-flex;
+  min-height: 28px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: #5b55e7;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+}
+.editor-language > span {
+  color: #ffd166;
+  font-size: 13px;
+  font-weight: 800;
+}
+.editor-tools {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.editor-tools button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: #95a1b5;
+  cursor: pointer;
+  font-size: 11px;
+}
+.editor-tools button:hover {
+  color: #fff;
+}
+.editor-tools svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.code-editor {
+  display: grid;
+  min-height: 0;
+  flex: 1;
+  grid-template-columns: 48px minmax(0, 1fr);
+  overflow: hidden;
+}
+.editor-gutter {
+  overflow: hidden;
+  padding: 14px 10px 14px 0;
+  border-right: 1px solid rgb(71 85 105 / 18%);
+  color: #526179;
+  text-align: right;
+  user-select: none;
+}
+.editor-gutter span {
+  display: block;
+  height: 28px;
+  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  font-size: 12px;
+  line-height: 28px;
+}
+.html-editor-input {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+  padding: 14px 16px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #d7deeb;
+  caret-color: #a5b4fc;
+  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  font-size: 12px;
+  line-height: 28px;
+  resize: none;
+  tab-size: 2;
+  white-space: pre;
+}
+.html-editor-input::placeholder {
+  color: #59677e;
+}
+.html-editor-input:focus-visible {
+  outline: 0;
+}
+.editor-status {
+  display: flex;
+  min-height: 28px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 15px;
+  border-top: 1px solid #252e40;
+  color: #8d9ab0;
+  font-size: 10px;
+}
+.editor-status span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 0 3px rgb(16 185 129 / 12%);
+}
+.custom-dashboard-preview {
+  display: block;
+  width: 100%;
+  min-height: 420px;
+  flex: 1;
+  border: 0;
+  background: #fff;
 }
 .empty-state {
   display: flex;
@@ -774,6 +1150,66 @@ function editDashboard(): void {
   font-size: 11px;
   font-weight: 600;
 }
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgb(15 23 42 / 42%);
+  backdrop-filter: blur(2px);
+}
+.cancel-dialog {
+  width: min(100%, 410px);
+  padding: 26px;
+  border: 1px solid #e8eaf0;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 24px 70px rgb(15 23 42 / 22%);
+}
+.dialog-icon {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border-radius: 11px;
+  background: #fff1f0;
+  color: #c2413b;
+  font-size: 19px;
+  font-weight: 700;
+}
+.cancel-dialog h2 {
+  margin: 18px 0 8px;
+  color: #202a3b;
+  font-size: 18px;
+  letter-spacing: -0.25px;
+}
+.cancel-dialog p {
+  margin: 0;
+  color: #707b8e;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 9px;
+  margin-top: 24px;
+}
+.dialog-actions .button {
+  min-width: 0;
+}
+.button--discard {
+  border-color: #c2413b;
+  background: #c2413b;
+  color: #fff;
+}
+.button--discard:hover:not(:disabled) {
+  border-color: #a8322d;
+  background: #a8322d;
+  color: #fff;
+}
 @media (max-width: 760px) {
   .widget-library {
     width: 240px;
@@ -815,8 +1251,29 @@ function editDashboard(): void {
   .dashboard-canvas {
     padding: 22px 16px;
   }
+  .dashboard-canvas--custom-editor {
+    padding: 0;
+  }
   .dashboard-widget-grid {
     grid-template-columns: 1fr;
+  }
+  .editor-toolbar {
+    gap: 8px;
+    padding-right: 8px;
+    padding-left: 8px;
+  }
+  .editor-language {
+    gap: 5px;
+    padding-right: 8px;
+    padding-left: 8px;
+    font-size: 10px;
+  }
+  .editor-tools {
+    gap: 8px;
+  }
+  .editor-tools button {
+    gap: 3px;
+    font-size: 10px;
   }
 }
 </style>

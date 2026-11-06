@@ -1,10 +1,11 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsEmail, IsEnum, IsNotEmpty, IsString, IsStrongPassword } from 'class-validator';
+import { IsEmail, IsEnum, IsNotEmpty, IsString, IsStrongPassword, MaxLength } from 'class-validator';
 import { UserRoleEnum, UserStatusEnum } from '../constants/user.data';
 
 export class CreateUserDto {
   @IsNotEmpty()
   @IsEmail()
+  @MaxLength(255)
   @ApiProperty({
     example: 'abc@example.com',
     description: 'Register Email',
@@ -12,6 +13,8 @@ export class CreateUserDto {
   email!: string;
 
   @IsString()
+  @IsNotEmpty()
+  @MaxLength(150)
   @ApiProperty({
     example: 'admin1',
     description: 'user name',
@@ -20,7 +23,14 @@ export class CreateUserDto {
 
   @IsNotEmpty()
   @IsString()
-  @IsStrongPassword()
+  @MaxLength(150)
+  @IsStrongPassword(
+    { minLength: 8, minUppercase: 1, minNumbers: 1, minSymbols: 1 },
+    {
+      message:
+        'The new password must be at least 8 characters long and include uppercase letters, numbers, and special characters.',
+    },
+  )
   @ApiProperty({
     example: '123456Aa@',
     description: 'strong user password',
@@ -63,6 +73,7 @@ export class CurrentUserDto {
 export class RenameDto {
   @IsString()
   @IsNotEmpty()
+  @MaxLength(150)
   @ApiProperty({
     example: 'newName',
   })
@@ -70,12 +81,12 @@ export class RenameDto {
 }
 
 export class ChangePasswordDto {
-  @ApiProperty({ example: 'OldPass@123' })
   @IsNotEmpty()
   @IsString()
+  @MaxLength(150)
+  @ApiProperty({ example: 'OldPass@123' })
   oldPassword!: string;
 
-  @ApiProperty({ example: 'NewPass@456' })
   @IsNotEmpty()
   @IsStrongPassword(
     { minLength: 8, minUppercase: 1, minNumbers: 1, minSymbols: 1 },
@@ -84,5 +95,7 @@ export class ChangePasswordDto {
         'The new password must be at least 8 characters long and include uppercase letters, numbers, and special characters.',
     },
   )
+  @MaxLength(150)
+  @ApiProperty({ example: 'NewPass@456' })
   newPassword!: string;
 }

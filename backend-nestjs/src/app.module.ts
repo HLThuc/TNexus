@@ -5,6 +5,7 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AttributesModule } from './attributes/attribute.module';
 import { AuthModule } from './auth/auth.module';
+import { DashboardModule } from './dashboards/dashboard.module';
 import { AppDataSource } from './database/data-source';
 import { DeviceModule } from './devices/device.module';
 import { EmailModule } from './email/email.module';
@@ -43,6 +44,7 @@ import { UserModule } from './users/user.module';
     RpcModule,
     EventModule,
     RateLimitModule,
+    DashboardModule,
   ],
   controllers: [],
   providers: [],

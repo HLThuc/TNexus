@@ -20,7 +20,6 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { randomUUID } from 'crypto';
 import { clearTimeout, setTimeout } from 'timers';
 import { Repository } from 'typeorm';
 import { DataSource } from 'typeorm/browser';
@@ -82,7 +81,6 @@ export class DeviceService implements OnModuleInit {
     const newDevice = this.deviceRepository.create({
       name: payload.name,
       userId: userId,
-      token: randomUUID(),
     });
     const res = await this.dataSource.transaction(async (manager) => {
       if (userId === currentUser.id && currentUser.role === UserRoleEnum.USER) {

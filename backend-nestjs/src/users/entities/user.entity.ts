@@ -25,11 +25,11 @@ export class User {
   @Column({ name: 'parent_id', type: 'bigint', nullable: true })
   parentId!: string | null;
 
-  @Column({ unique: true })
+  @Column({ length: 255 })
   @Index({ unique: true })
   email!: string;
 
-  @Column()
+  @Column({ length: 150 })
   name!: string;
 
   @Column({ name: 'password_hash' })

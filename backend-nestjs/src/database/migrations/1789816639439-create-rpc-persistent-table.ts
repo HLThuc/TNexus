@@ -23,6 +23,7 @@ export class CreateRpcPersistentTable1789816639439 implements MigrationInterface
                 ON DELETE CASCADE ON UPDATE NO ACTION
         )
     `);
+    await queryRunner.query('CREATE INDEX "IDX_rpc_persistent_device_id" ON "rpc_persistent" ("device_id")');
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {

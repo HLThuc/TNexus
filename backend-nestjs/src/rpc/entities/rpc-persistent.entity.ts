@@ -4,6 +4,7 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   JoinColumn,
   ManyToOne,
   PrimaryGeneratedColumn,
@@ -17,6 +18,7 @@ export class RpcPersistent {
   id!: string;
 
   @Column({ name: 'device_id', type: 'bigint' })
+  @Index()
   deviceId!: string;
 
   @Column({ enum: RpcPersistentStatusEnum })

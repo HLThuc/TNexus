@@ -5,7 +5,7 @@ export class CreateDeviceLatestMetricTable1788233947614 implements MigrationInte
     await queryRunner.query(`
             CREATE TABLE "device_latest_metrics" (
                 "device_id" bigint NOT NULL,
-                "metric_name" character varying NOT NULL,
+                "metric_name" character varying(64) NOT NULL,
                 "timestamp" TIMESTAMP WITH TIME ZONE NOT NULL,
                 "val_int" bigint,
                 "val_double" double precision,
@@ -14,14 +14,11 @@ export class CreateDeviceLatestMetricTable1788233947614 implements MigrationInte
                 "val_json" jsonb,
                 "deleted_at" TIMESTAMP WITH TIME ZONE,
                 "last_deleted_at" TIMESTAMP WITH TIME ZONE,
-                CONSTRAINT "PK_dv_latest_metric_dv_mn" PRIMARY KEY ("device_id", "metric_name")
+                CONSTRAINT "PK_dv_latest_metric_dv_mn" PRIMARY KEY ("device_id", "metric_name"),
+                CONSTRAINT "FK_dv_latest_metric_dv_id"
+                  FOREIGN KEY ("device_id") REFERENCES "devices"("id")
+                  ON DELETE CASCADE ON UPDATE NO ACTION
             )
-        `);
-    await queryRunner.query(`
-            ALTER TABLE "device_latest_metrics"
-            ADD CONSTRAINT "FK_dv_latest_metric_dv_id"
-            FOREIGN KEY ("device_id") REFERENCES "devices"("id")
-            ON DELETE CASCADE ON UPDATE NO ACTION
         `);
     await queryRunner.query(`
             CREATE INDEX "IDX_device_latest_metrics_deleted_at" 

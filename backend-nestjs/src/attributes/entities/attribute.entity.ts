@@ -21,7 +21,7 @@ export class Attribute {
   @PrimaryColumn({ type: 'enum', enum: AttributeScopeEnum })
   scope!: AttributeScopeEnum;
 
-  @PrimaryColumn({ type: 'text' })
+  @PrimaryColumn({ length: 64 })
   key!: string;
 
   @Column({ name: 'value_type', type: 'enum', enum: DataTypeEnum })

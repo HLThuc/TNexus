@@ -8,7 +8,7 @@ export class CreateTelemetryTable1788233755854 implements MigrationInterface {
             CREATE TABLE "telemetry" (
                 "timestamp" TIMESTAMP WITH TIME ZONE NOT NULL,
                 "device_id" bigint NOT NULL,
-                "metric_name" character varying NOT NULL,
+                "metric_name" character varying(64) NOT NULL,
                 "val_int" bigint,
                 "val_double" double precision,
                 "val_string" text,

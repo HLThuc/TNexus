@@ -1,4 +1,4 @@
-import { Column, Entity, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
+import { Column, Entity, Index, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
 import { RuleActionTypeEnum } from '../constants/rule.data';
 import { Rule } from './rule.entity';
 
@@ -8,6 +8,7 @@ export class RuleAction {
   id!: string;
 
   @Column({ name: 'rule_id', type: 'bigint' })
+  @Index()
   ruleId!: string;
 
   @Column({ name: 'action_type', type: 'enum', enum: RuleActionTypeEnum })

@@ -25,10 +25,11 @@ export class Device {
   @Index()
   userId!: string;
 
-  @Column()
+  @Column({ length: 150 })
   name!: string;
 
-  @Column({ unique: true })
+  @Column()
+  @Index({ unique: true })
   token!: string;
 
   @Column({

@@ -6,7 +6,7 @@ export class DeviceLatestMetric {
   @PrimaryColumn({ name: 'device_id', type: 'bigint' })
   deviceId!: string;
 
-  @PrimaryColumn({ name: 'metric_name' })
+  @PrimaryColumn({ name: 'metric_name', length: 64 })
   metricName!: string;
 
   @Column({ type: 'timestamptz' })

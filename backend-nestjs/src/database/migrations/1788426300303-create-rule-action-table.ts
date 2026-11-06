@@ -19,6 +19,7 @@ export class CreateRuleActionTable1788426300303 implements MigrationInterface {
                     ON DELETE CASCADE ON UPDATE NO ACTION
             )
         `);
+    await queryRunner.query(`CREATE INDEX "IDX_rule_actions_rule_id" ON "rule_actions" ("rule_id")`);
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {

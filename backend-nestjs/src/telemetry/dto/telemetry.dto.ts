@@ -13,6 +13,7 @@ import {
   IsOptional,
   IsString,
   Max,
+  MaxLength,
   Min,
 } from 'class-validator';
 import type { TelemetryBodyData } from '../constants/telemetry.data';
@@ -37,6 +38,7 @@ export class GetTelemetryDto {
   @IsOptional()
   @IsArray()
   @IsString({ each: true })
+  @MaxLength(64, { each: true })
   @Transform(({ value }: { value: unknown }) => {
     // Case 1 & 2: Multiple queries (?key=1&key=2 or ?key=1,2&key=3)
     // Express parses into Array, keep as is without splitting by comma
@@ -91,6 +93,7 @@ export class DeleteTelemetryDto {
   @IsArray()
   @IsNotEmpty()
   @IsString({ each: true })
+  @MaxLength(64, { each: true })
   @Transform(({ value }: { value: unknown }) => {
     // Case 1 & 2: Multiple queries (?key=1&key=2 or ?key=1,2&key=3)
     // Express parses into Array, keep as is without splitting by comma

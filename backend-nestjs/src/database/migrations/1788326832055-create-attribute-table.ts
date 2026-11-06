@@ -12,7 +12,7 @@ export class CreateAttributeTable1788326832055 implements MigrationInterface {
             CREATE TABLE "attributes" (
                 "device_id" bigint NOT NULL,
                 "scope" "public"."attribute_scope_enum" NOT NULL,
-                "key" text NOT NULL,
+                "key" varchar(64) NOT NULL,
                 "value_type" "public"."attribute_value_type_enum" NOT NULL,
                 "value" jsonb NOT NULL,
                 "created_at" TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),

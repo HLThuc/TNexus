@@ -209,7 +209,6 @@ export class DeviceService implements OnModuleInit {
 
   async validateAndGetDevice(deviceId: string): Promise<DeviceData> {
     const device = await this.getDeviceCacheById(deviceId);
-    device.status = await this.getStatusByToken(device.token);
     const deviceData: DeviceData = {
       id: device.id,
       name: device.name,

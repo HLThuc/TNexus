@@ -58,38 +58,38 @@ const widgetLibrary: WidgetDefinition[] = [
     type: 'TOGGLE_BUTTON',
     label: 'Toggle Button',
     description: 'Toggle an attribute value',
-    width: 2,
+    width: 4,
   },
   {
     type: 'SINGLE_PRESS_BUTTON',
     label: 'Single Press Button',
     description: 'Trigger a one-time device action',
-    width: 2,
+    width: 4,
   },
   {
     type: 'SWITCH_BUTTON',
     label: 'Switch Button',
     description: 'Switch a device attribute on or off',
-    width: 2,
+    width: 4,
   },
   {
     type: 'SIGNAL_LED',
     label: 'Signal LED',
     description: 'Show the latest device status',
-    width: 1,
+    width: 2,
   },
   { type: 'TEXT_SWITCH', label: 'Text Switch', description: 'Choose between two values', width: 3 },
   {
     type: 'VALUE_TABLE',
     label: 'Value Table',
     description: 'Display the latest telemetry value',
-    width: 4,
+    width: 8,
   },
   {
     type: 'SEND_VALUE',
     label: 'Send Value',
     description: 'Send a configured value to a device',
-    width: 2,
+    width: 4,
   },
 ]
 const scopeOptions: WidgetScope[] = [
@@ -116,6 +116,8 @@ const selectedWidget = ref<DashboardWidget | null>(null)
 const canvas = ref<HTMLElement | null>(null)
 const gridLayout = ref<GridLayoutItem[]>([])
 const gridInstance = ref(0)
+const isScopeDropdownOpen = ref(false)
+const activeDropdown = ref<'scope' | 'device' | null>(null)
 let nextWidgetId = 1
 const subscribedChannels = new Set<string>()
 const liveWidgetsByKey = new Map<string, DashboardWidget[]>()
@@ -141,6 +143,15 @@ const activeChannels = computed(() => {
   }
   return [...channels]
 })
+
+function handleClickOutside(event: MouseEvent) {
+  if (!activeDropdown.value) return
+  const target = event.target as HTMLElement
+  // Nếu click ra ngoài vùng custom-select-wrapper thì đóng
+  if (!target.closest('.custom-select-wrapper')) {
+    activeDropdown.value = null
+  }
+}
 
 function normalizeScope(scope?: string): WidgetScope | undefined {
   if (!scope) return undefined
@@ -313,7 +324,7 @@ function makeWidget(type: WidgetType, x?: number, y?: number): DashboardWidget {
       x: x ?? 0,
       y: y ?? nextY,
       width: definition.width,
-      height: type === 'VALUE_TABLE' ? 2 : 1,
+      height: type === 'VALUE_TABLE' ? 4 : 2,
     },
     target,
   }
@@ -897,6 +908,7 @@ watch(
 
 onMounted(() => {
   void loadDashboard()
+  document.addEventListener('click', handleClickOutside)
 })
 
 onBeforeUnmount(() => {
@@ -908,6 +920,7 @@ onBeforeUnmount(() => {
   socket?.close()
   socket = null
   subscribedChannels.clear()
+  document.removeEventListener('click', handleClickOutside)
 })
 </script>
 
@@ -1048,8 +1061,8 @@ onBeforeUnmount(() => {
         :key="gridInstance"
         :layout="gridLayout"
         class="dashboard-widget-grid"
-        :col-num="12"
-        :row-height="112"
+        :col-num="24"
+        :row-height="56"
         :margin="[12, 12]"
         :is-draggable="isEditing && !isConfigOpen"
         :is-resizable="isEditing && !isConfigOpen"
@@ -1087,11 +1100,9 @@ onBeforeUnmount(() => {
           >
             <header class="widget-heading">
               <div class="widget-title">
-                <span class="widget-number">WIDGET {{ String(index + 1).padStart(2, '0') }}</span>
                 <h3>{{ widget.name || widgetLabel(widget.type) }}</h3>
               </div>
               <div class="widget-header-actions">
-                <span class="widget-type">{{ widgetLabel(widget.type) }}</span>
                 <button
                   v-if="isEditing"
                   class="remove-widget"
@@ -1109,15 +1120,15 @@ onBeforeUnmount(() => {
               <button
                 v-if="widget.type === 'TOGGLE_BUTTON'"
                 class="widget-action"
+                :class="{ 'widget-action--on': Object.is(valueFor(widget), widget.target.onValue) }"
                 type="button"
                 :disabled="isEditing || !widget.target.deviceId || !widget.target.metricName"
                 @click="toggleWidget(widget)"
-              >
-                {{ Object.is(valueFor(widget), widget.target.onValue) ? 'Turn off' : 'Turn on' }}
-              </button>
+              ></button>
               <button
                 v-else-if="widget.type === 'SINGLE_PRESS_BUTTON'"
-                class="widget-action widget-action--press"
+                class="widget-press-button"
+                :class="{ 'is-pressing': pendingPresses.has(widget) }"
                 type="button"
                 :disabled="
                   isEditing ||
@@ -1128,13 +1139,7 @@ onBeforeUnmount(() => {
                   widget.target.actionPressValue === ''
                 "
                 @click="pressWidget(widget)"
-              >
-                {{
-                  pendingPresses.has(widget)
-                    ? 'Sending…'
-                    : formatValue(widget.target.actionPressValue) || 'Press'
-                }}
-              </button>
+              ></button>
               <button
                 v-else-if="widget.type === 'SWITCH_BUTTON'"
                 class="widget-switch"
@@ -1152,7 +1157,6 @@ onBeforeUnmount(() => {
                     'widget-signal--on': Object.is(valueFor(widget), widget.target.ledOnValue),
                   }"
                 ></span>
-                {{ valueFor(widget) === undefined ? 'Waiting' : isSignalOn(widget) ? 'On' : 'Off' }}
               </div>
               <div v-else-if="widget.type === 'TEXT_SWITCH'" class="widget-text-switch">
                 <button
@@ -1223,8 +1227,8 @@ onBeforeUnmount(() => {
         </header>
         <div class="config-fields">
           <label>Widget name<input v-model="selectedWidget.name" maxlength="80" /></label>
-          <label class="device-field"
-            >Device ID
+          <div class="device-field">
+            Device ID
             <span class="device-picker">
               <input
                 v-model="selectedWidget.target.deviceId"
@@ -1232,36 +1236,84 @@ onBeforeUnmount(() => {
                 placeholder="Enter a device ID"
                 autocomplete="off"
               />
-              <select
-                :value="selectedWidget.target.deviceId || ''"
-                aria-label="Quick-pick a device"
-                :disabled="!devices.length"
-                @change="selectDevice"
+              <div
+                class="custom-select-wrapper"
+                @click.stop="activeDropdown = activeDropdown === 'device' ? null : 'device'"
               >
-                <option value="">Quick pick device</option>
-                <option v-for="device in devices" :key="device.id" :value="device.id">
-                  {{ device.name }} ({{ device.id }})
-                </option>
-              </select>
+                <div
+                  class="custom-select-trigger"
+                  :class="{ 'is-open': activeDropdown === 'device' }"
+                >
+                  {{
+                    devices.find((d) => d.id === selectedWidget!.target.deviceId)?.name ||
+                    'Quick pick device'
+                  }}
+                </div>
+
+                <div v-if="activeDropdown === 'device'" class="custom-select-options">
+                  <div
+                    class="custom-select-option"
+                    @click.stop="
+                      () => {
+                        selectedWidget!.target.deviceId = ''
+                        activeDropdown = null
+                      }
+                    "
+                  >
+                    Quick pick device
+                  </div>
+                  <div
+                    v-for="device in devices"
+                    :key="device.id"
+                    class="custom-select-option"
+                    :class="{ 'is-selected': selectedWidget.target.deviceId === device.id }"
+                    @click.stop="
+                      () => {
+                        selectedWidget!.target.deviceId = device.id
+                        activeDropdown = null
+                      }
+                    "
+                  >
+                    {{ device.name }} ({{ device.id }})
+                  </div>
+                </div>
+              </div>
             </span>
             <small>Type an ID or select a device to fill it in.</small>
-          </label>
+          </div>
           <label
-            >Scope<select
-              :value="
-                normalizeScope(selectedWidget.target.scope) || defaultScope(selectedWidget.type)
-              "
-              @change="setTargetScope(($event.target as HTMLSelectElement).value)"
+            >Scope
+            <div
+              class="custom-select-wrapper"
+              @click.stop="activeDropdown = activeDropdown === 'scope' ? null : 'scope'"
             >
-              <option
-                v-for="scope in scopesForWidget(selectedWidget.type)"
-                :key="scope"
-                :value="scope"
-              >
-                {{ scopeLabel(scope) }}
-              </option>
-            </select></label
-          >
+              <div class="custom-select-trigger" :class="{ 'is-open': activeDropdown === 'scope' }">
+                {{
+                  scopeLabel(
+                    normalizeScope(selectedWidget.target.scope) ||
+                      defaultScope(selectedWidget.type),
+                  )
+                }}
+              </div>
+
+              <div v-if="activeDropdown === 'scope'" class="custom-select-options">
+                <div
+                  v-for="scope in scopesForWidget(selectedWidget.type)"
+                  :key="scope"
+                  class="custom-select-option"
+                  :class="{ 'is-selected': normalizeScope(selectedWidget.target.scope) === scope }"
+                  @click.stop="
+                    () => {
+                      setTargetScope(scope)
+                      activeDropdown = null
+                    }
+                  "
+                >
+                  {{ scopeLabel(scope) }}
+                </div>
+              </div>
+            </div>
+          </label>
           <label
             v-if="
               selectedWidget.type !== 'SINGLE_PRESS_BUTTON' ||
@@ -1717,6 +1769,7 @@ onBeforeUnmount(() => {
   --vgl-resizer-border-color: #8992a2;
   --vgl-resizer-border-width: 2px;
   width: 100%;
+  min-width: 1440px;
   min-height: 112px;
 }
 .dashboard-widget-grid :deep(.vgl-item--placeholder) {
@@ -1759,7 +1812,7 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 13px 15px 10px;
+  padding: 12px 15px;
   border-bottom: 1px solid #f0f1f5;
 }
 .widget-title {
@@ -1773,9 +1826,10 @@ onBeforeUnmount(() => {
 }
 .widget-heading h3 {
   overflow: hidden;
-  margin: 4px 0 0;
+  margin: 0;
   color: #273248;
-  font-size: 14px;
+  font-size: 13px;
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1821,30 +1875,91 @@ onBeforeUnmount(() => {
   padding: 15px;
 }
 .widget-action {
-  min-width: 128px;
-  padding: 10px 16px;
-  border: 0;
-  border-radius: 8px;
-  background: #059669;
-  color: #fff;
+  width: 72px;
+  height: 72px;
+  border: none;
+  border-radius: 14px;
+  background-color: #e2e8f0;
+  box-shadow:
+    0 6px 0 #cbd5e1,
+    0 10px 15px rgb(0 0 0 / 10%);
   cursor: pointer;
-  font-size: 12px;
-  font-weight: 600;
+  transition: all 0.1s ease;
 }
 .widget-action:hover:not(:disabled) {
-  background: #047857;
+  transform: translateY(-2px);
+  box-shadow:
+    0 8px 0 #cbd5e1,
+    0 12px 18px rgb(0 0 0 / 12%);
+}
+.widget-action:active:not(:disabled) {
+  transform: translateY(4px);
+  box-shadow:
+    0 2px 0 #cbd5e1,
+    0 4px 8px rgb(0 0 0 / 10%);
+}
+.widget-action--on {
+  background-color: #10b981;
+  box-shadow:
+    0 6px 0 #059669,
+    0 10px 15px rgb(16 185 129 / 30%);
+}
+.widget-action--on:hover:not(:disabled) {
+  box-shadow:
+    0 8px 0 #059669,
+    0 12px 18px rgb(16 185 129 / 40%);
+}
+.widget-action--on:active:not(:disabled) {
+  box-shadow:
+    0 2px 0 #059669,
+    0 4px 8px rgb(16 185 129 / 20%);
 }
 .widget-action:disabled {
   cursor: not-allowed;
-  opacity: 0.62;
+  opacity: 0.6;
+  filter: grayscale(100%);
+  transform: translateY(4px);
+  box-shadow: 0 2px 0 #cbd5e1;
 }
-.widget-action--press {
-  border-radius: 50%;
-  min-width: 84px;
-  min-height: 84px;
-  border: 9px solid #e5e7eb;
-  background: #059669;
-  color: #fff;
+.widget-press-button {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%; /* Hình tròn */
+  border: none;
+
+  /* Màu xanh mặc định */
+  background-color: #10b981;
+  box-shadow:
+    0 6px 0 #059669,
+    0 10px 15px rgb(16 185 129 / 30%);
+
+  cursor: pointer;
+  transition: all 0.1s ease;
+}
+
+.widget-press-button:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow:
+    0 8px 0 #059669,
+    0 12px 18px rgb(16 185 129 / 40%);
+}
+
+/* Trạng thái khi đang gửi API (pendingPresses) hoặc đang ấn giữ -> Màu đỏ, lún xuống */
+.widget-press-button.is-pressing,
+.widget-press-button:active:not(:disabled) {
+  background-color: #ef4444;
+  transform: translateY(4px);
+  box-shadow:
+    0 2px 0 #b91c1c,
+    0 4px 8px rgb(239 68 68 / 20%);
+}
+
+.widget-press-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+  filter: grayscale(100%);
+  transform: translateY(4px);
+  box-shadow: 0 2px 0 #cbd5e1;
 }
 .widget-switch {
   display: flex;
@@ -1894,8 +2009,8 @@ onBeforeUnmount(() => {
   font-size: 12px;
 }
 .widget-signal > span {
-  width: 14px;
-  height: 14px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
   background: #cbd5e1;
 }
@@ -2010,7 +2125,7 @@ onBeforeUnmount(() => {
 .config-dialog {
   width: min(100%, 560px);
   max-height: min(90vh, 760px);
-  overflow: auto;
+  overflow: visible;
   border: 1px solid #e9eaf0;
   border-radius: 16px;
   background: #fff;
@@ -2037,7 +2152,8 @@ onBeforeUnmount(() => {
   gap: 15px;
   padding: 22px 24px;
 }
-.config-fields label {
+.config-fields label,
+.config-fields .device-field {
   display: grid;
   min-width: 0;
   gap: 6px;
@@ -2046,6 +2162,7 @@ onBeforeUnmount(() => {
   font-weight: 600;
 }
 .config-fields label:first-child,
+.config-fields .device-field,
 .config-fields label:nth-child(2),
 .config-note {
   grid-column: 1/-1;
@@ -2067,17 +2184,27 @@ onBeforeUnmount(() => {
     background-color 0.15s ease;
 }
 .config-fields select {
-  appearance: none;
-  padding-right: 34px;
-  background-image:
-    linear-gradient(45deg, transparent 50%, #667085 50%),
-    linear-gradient(135deg, #667085 50%, transparent 50%);
-  background-position:
-    calc(100% - 17px) 16px,
-    calc(100% - 12px) 16px;
-  background-repeat: no-repeat;
-  background-size: 5px 5px;
+  appearance: none; /* Ẩn mũi tên mặc định */
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  width: 100%;
+  min-width: 0;
+  height: 38px;
+  padding: 0 32px 0 12px; /* Chừa khoảng trống bên phải cho mũi tên */
+  border: 1px solid #dce1ea;
+  border-radius: 9px;
+  background-color: #fff;
+  color: #344054;
+  font-size: 12px;
   cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3E%3Cpath stroke='%23667085' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='m6 8 4 4 4-4'/%3E%3C/svg%3E");
+  background-position: right 10px center;
+  background-repeat: no-repeat;
+  background-size: 16px;
 }
 .config-fields input:hover,
 .config-fields select:hover:not(:disabled) {
@@ -2093,6 +2220,88 @@ onBeforeUnmount(() => {
   background-color: #f8f9fc;
   color: #98a2b3;
   cursor: not-allowed;
+}
+/* Custom Select Wrapper */
+.custom-select-wrapper {
+  position: relative;
+  width: 100%;
+  cursor: pointer;
+  user-select: none;
+}
+
+.custom-select-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-width: 0;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid #dce1ea;
+  border-radius: 9px;
+  background-color: #fff;
+  color: #344054;
+  font-size: 12px;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.custom-select-trigger::after {
+  content: '';
+  width: 16px;
+  height: 16px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3E%3Cpath stroke='%23667085' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='m6 8 4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+  transition: transform 0.15s ease;
+}
+
+.custom-select-trigger.is-open::after {
+  transform: rotate(180deg);
+}
+
+.custom-select-wrapper:hover .custom-select-trigger {
+  border-color: #b7bfd0;
+}
+
+.custom-select-trigger.is-open {
+  border-color: #7772e8;
+  box-shadow: 0 0 0 3px rgb(81 71 217 / 14%);
+}
+
+/* Options List */
+.custom-select-options {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 50;
+  width: 100%;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid #e9eaf0;
+  border-radius: 9px;
+  background-color: #fff;
+  box-shadow: 0 10px 25px rgb(16 24 40 / 10%);
+}
+
+.custom-select-option {
+  padding: 8px 10px;
+  border-radius: 6px;
+  color: #344054;
+  font-size: 12px;
+  transition: background-color 0.1s;
+}
+
+.custom-select-option:hover {
+  background-color: #f4f5f8;
+}
+
+.custom-select-option.is-selected {
+  background-color: #f0effb;
+  color: #5147d9;
+  font-weight: 600;
 }
 .device-picker {
   display: grid;
@@ -2118,6 +2327,12 @@ onBeforeUnmount(() => {
 }
 .config-actions .button {
   background: #5147d9;
+  color: #fff;
+  border-color: #5147d9;
+}
+.config-actions .button:hover:not(:disabled) {
+  background: #4338ca;
+  border-color: #4338ca;
   color: #fff;
 }
 .remove-widget:focus-visible,
@@ -2191,6 +2406,7 @@ onBeforeUnmount(() => {
   }
   .dashboard-canvas {
     padding: 20px 14px;
+    overflow-x: auto;
   }
   .config-fields {
     grid-template-columns: 1fr;

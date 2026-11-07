@@ -1,3 +1,4 @@
+import { Dashboard } from '@/dashboards/entities/dashboard.entity';
 import { Device } from '@/devices/entities/device.entity';
 import { UserEventPointer } from '@/events/entities/user-event-pointer.entity';
 import { UserEvent } from '@/events/entities/user-event.entity';
@@ -12,6 +13,7 @@ import {
   JoinColumn,
   ManyToOne,
   OneToMany,
+  OneToOne,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
@@ -75,6 +77,9 @@ export class User {
   @OneToMany(() => UserEvent, (userEvent) => userEvent.user)
   userEvents?: UserEvent[];
 
-  @OneToMany(() => UserEventPointer, (userEventPointer) => userEventPointer.user)
+  @OneToOne(() => UserEventPointer, (userEventPointer) => userEventPointer.user)
   userEventPointer?: UserEventPointer;
+
+  @OneToOne(() => Dashboard, (dashboard) => dashboard.user)
+  dashboard?: Dashboard;
 }

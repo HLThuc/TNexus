@@ -1,5 +1,5 @@
 import { User } from '@/users/entities/user.entity';
-import { Column, Entity, JoinColumn, ManyToOne, PrimaryColumn } from 'typeorm';
+import { Column, Entity, JoinColumn, OneToOne, PrimaryColumn } from 'typeorm';
 
 @Entity('user_event_pointers')
 export class UserEventPointer {
@@ -9,7 +9,7 @@ export class UserEventPointer {
   @Column({ name: 'last_event_id', type: 'bigint' })
   lastEventId!: string;
 
-  @ManyToOne(() => User, (user) => user.userEventPointer, { onDelete: 'CASCADE' })
+  @OneToOne(() => User, (user) => user.userEventPointer, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'user_id' })
   user?: User;
 }

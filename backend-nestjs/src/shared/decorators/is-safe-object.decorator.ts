@@ -16,9 +16,12 @@ export function IsSafeObject(
       validator: {
         validate(value: unknown, _args: ValidationArguments) {
           if (value === null || value === undefined) return true;
-          if (typeof value !== 'object') return true;
-
           const maxBytes = maxKB * 1024;
+          if (typeof value !== 'object') {
+            if (typeof value === 'string' && Buffer.byteLength(value, 'utf8') > maxBytes) return false;
+            return true;
+          }
+
           try {
             const stringified = JSON.stringify(value);
             const byteLength = Buffer.byteLength(stringified, 'utf8');

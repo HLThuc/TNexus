@@ -36,6 +36,12 @@ type DashboardWidget = {
   layout: WidgetLayout
   target: WidgetTarget
 }
+type LiveValueUpdate = {
+  deviceId: string
+  metricName: string
+  value: unknown
+  timestamp?: number | string
+}
 type DashboardWidgetConfig = Omit<DashboardWidget, 'id'>
 type DashboardConfig = {
   name?: string
@@ -112,9 +118,12 @@ const gridLayout = ref<GridLayoutItem[]>([])
 const gridInstance = ref(0)
 let nextWidgetId = 1
 const subscribedChannels = new Set<string>()
+const liveWidgetsByKey = new Map<string, DashboardWidget[]>()
+const pendingLiveValues = new Map<string, LiveValueUpdate>()
 let socket: WebSocket | null = null
 let reconnectTimer: number | undefined
 let refreshTimer: number | undefined
+let liveUpdateFrame: number | undefined
 let reconnectAttempt = 0
 let isDisposed = false
 let suppressWidgetClick = false
@@ -171,6 +180,31 @@ function widgetKey(widget: DashboardWidget): string {
   return `${widget.target.deviceId || ''}/${normalizeScope(widget.target.scope) || ''}/${widget.target.metricName || ''}`
 }
 
+function liveValueKey(deviceId: string, metricName: string): string {
+  return JSON.stringify([deviceId, metricName])
+}
+
+function rebuildLiveWidgetIndex(): void {
+  liveWidgetsByKey.clear()
+  for (const widget of widgets.value) {
+    const { deviceId, metricName } = widget.target
+    if (!deviceId || !metricName) continue
+    const key = liveValueKey(deviceId, metricName)
+    const matches = liveWidgetsByKey.get(key) ?? []
+    matches.push(widget)
+    liveWidgetsByKey.set(key, matches)
+  }
+}
+
+watch(
+  () =>
+    widgets.value.map(
+      (widget) => `${widget.id}/${widget.target.deviceId || ''}/${widget.target.metricName || ''}`,
+    ),
+  rebuildLiveWidgetIndex,
+  { immediate: true },
+)
+
 function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T
 }
@@ -186,12 +220,23 @@ function layoutFromWidgets(source = widgets.value): GridLayoutItem[] {
 }
 
 function syncGridLayout(layout: GridLayoutItem[]): void {
+  // The view grid is static. Ignore library layout emissions outside edit mode to avoid
+  // needlessly replacing reactive layout objects on every WebSocket-driven render.
+  if (!isEditing.value) return
   const currentIds = new Set(widgets.value.map((widget) => widget.id))
   const currentLayout = layout.filter((item) => currentIds.has(item.i))
   const positions = new Map(currentLayout.map((item) => [item.i, item]))
   for (const widget of widgets.value) {
     const position = positions.get(widget.id)
     if (!position) continue
+    if (
+      widget.layout.x === position.x &&
+      widget.layout.y === position.y &&
+      widget.layout.width === position.w &&
+      widget.layout.height === position.h
+    ) {
+      continue
+    }
     widget.layout = {
       x: position.x,
       y: position.y,
@@ -199,7 +244,20 @@ function syncGridLayout(layout: GridLayoutItem[]): void {
       height: position.h,
     }
   }
-  gridLayout.value = currentLayout.map((item) => ({ ...item }))
+  const gridLayoutChanged =
+    currentLayout.length !== gridLayout.value.length ||
+    currentLayout.some((item, index) => {
+      const current = gridLayout.value[index]
+      return (
+        !current ||
+        current.i !== item.i ||
+        current.x !== item.x ||
+        current.y !== item.y ||
+        current.w !== item.w ||
+        current.h !== item.h
+      )
+    })
+  if (gridLayoutChanged) gridLayout.value = currentLayout.map((item) => ({ ...item }))
 }
 
 function updateWidgetSize(widget: DashboardWidget, height: number, width: number): void {
@@ -751,25 +809,43 @@ function handleSocketMessage(event: MessageEvent<string>): void {
       : {}
   const deviceId = String(message.deviceId ?? messageData.deviceId ?? '')
   if (!deviceId) return
-  for (const widget of widgets.value) {
-    if (widget.target.deviceId !== deviceId || !widget.target.metricName) continue
-    const metricName = widget.target.metricName
-    let value: unknown
-    let timestamp: number | string | undefined
-    if (messageData[metricName] !== undefined) {
-      const item = messageData[metricName]
-      if (item && typeof item === 'object' && 'value' in item) {
-        const reading = item as { value: unknown; timestamp?: number | string }
-        value = reading.value
-        timestamp = reading.timestamp
-      } else {
-        value = item
+
+  const queueValue = (metricName: string, value: unknown, timestamp?: number | string): void => {
+    const key = liveValueKey(deviceId, metricName)
+    if (value === undefined || !liveWidgetsByKey.has(key)) return
+    pendingLiveValues.set(key, { deviceId, metricName, value, timestamp })
+    if (liveUpdateFrame !== undefined) return
+    liveUpdateFrame = window.requestAnimationFrame(() => {
+      liveUpdateFrame = undefined
+      for (const [pendingKey, update] of pendingLiveValues) {
+        for (const widget of liveWidgetsByKey.get(pendingKey) ?? []) {
+          currentValues.value[widgetKey(widget)] = {
+            value: update.value,
+            timestamp: update.timestamp,
+          }
+        }
       }
-    } else if (message.metricName === metricName || message.key === metricName) {
-      value = message.value ?? messageData.value
-      timestamp = (message.timestamp ?? messageData.timestamp) as number | string | undefined
+      pendingLiveValues.clear()
+    })
+  }
+
+  for (const [metricName, item] of Object.entries(messageData)) {
+    if (item && typeof item === 'object' && 'value' in item) {
+      const reading = item as { value: unknown; timestamp?: number | string }
+      queueValue(metricName, reading.value, reading.timestamp)
+    } else {
+      queueValue(metricName, item)
     }
-    if (value !== undefined) currentValues.value[widgetKey(widget)] = { value, timestamp }
+  }
+
+  const fallbackMetricNames = new Set([message.metricName, message.key])
+  for (const metricName of fallbackMetricNames) {
+    if (typeof metricName !== 'string' || messageData[metricName] !== undefined) continue
+    queueValue(
+      metricName,
+      message.value ?? messageData.value,
+      (message.timestamp ?? messageData.timestamp) as number | string | undefined,
+    )
   }
 }
 
@@ -827,6 +903,8 @@ onBeforeUnmount(() => {
   isDisposed = true
   window.clearTimeout(reconnectTimer)
   window.clearTimeout(refreshTimer)
+  if (liveUpdateFrame !== undefined) window.cancelAnimationFrame(liveUpdateFrame)
+  pendingLiveValues.clear()
   socket?.close()
   socket = null
   subscribedChannels.clear()

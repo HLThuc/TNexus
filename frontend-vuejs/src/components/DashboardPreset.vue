@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
+import { GridItem, GridLayout } from 'grid-layout-plus'
 import { apiRequest, unwrapData } from '@/services/api'
 
 type WidgetType =
@@ -12,11 +13,7 @@ type WidgetType =
   | 'VALUE_TABLE'
   | 'SEND_VALUE'
 type WidgetScope =
-  | 'TELEMETRY'
-  | 'CLIENT_ATTRIBUTE'
-  | 'SERVER_ATTRIBUTE'
-  | 'SHARED_ATTRIBUTE'
-  | 'RPC'
+  'TELEMETRY' | 'CLIENT_ATTRIBUTE' | 'SERVER_ATTRIBUTE' | 'SHARED_ATTRIBUTE' | 'RPC'
 type WidgetLayout = { x: number; y: number; width: number; height: number }
 type WidgetTarget = {
   deviceId?: string
@@ -33,17 +30,20 @@ type WidgetTarget = {
   sendValue?: unknown
 }
 type DashboardWidget = {
+  id: string
   type: WidgetType
   name: string
   layout: WidgetLayout
   target: WidgetTarget
 }
+type DashboardWidgetConfig = Omit<DashboardWidget, 'id'>
 type DashboardConfig = {
   name?: string
   isCustom?: boolean
-  presetConfig?: DashboardWidget[] | null
+  presetConfig?: DashboardWidgetConfig[] | null
   customHtml?: string | null
 }
+type GridLayoutItem = { i: string; x: number; y: number; w: number; h: number }
 type DeviceOption = { id: string; name: string }
 type WidgetDefinition = { type: WidgetType; label: string; description: string; width: number }
 
@@ -108,20 +108,15 @@ const isPreviewing = ref(false)
 const isConfigOpen = ref(false)
 const selectedWidget = ref<DashboardWidget | null>(null)
 const canvas = ref<HTMLElement | null>(null)
-const isDraggingWidget = ref(false)
+const gridLayout = ref<GridLayoutItem[]>([])
+const gridInstance = ref(0)
+let nextWidgetId = 1
 const subscribedChannels = new Set<string>()
 let socket: WebSocket | null = null
 let reconnectTimer: number | undefined
 let refreshTimer: number | undefined
 let reconnectAttempt = 0
 let isDisposed = false
-let resizeState: {
-  widget: DashboardWidget
-  x: number
-  y: number
-  width: number
-  height: number
-} | null = null
 let suppressWidgetClick = false
 let dashboardSnapshot: { widgets: DashboardWidget[]; config: DashboardConfig | null } | null = null
 
@@ -180,6 +175,54 @@ function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T
 }
 
+function layoutFromWidgets(source = widgets.value): GridLayoutItem[] {
+  return source.map((widget) => ({
+    i: widget.id,
+    x: widget.layout.x,
+    y: widget.layout.y,
+    w: widget.layout.width,
+    h: widget.layout.height,
+  }))
+}
+
+function syncGridLayout(layout: GridLayoutItem[]): void {
+  const currentIds = new Set(widgets.value.map((widget) => widget.id))
+  const currentLayout = layout.filter((item) => currentIds.has(item.i))
+  const positions = new Map(currentLayout.map((item) => [item.i, item]))
+  for (const widget of widgets.value) {
+    const position = positions.get(widget.id)
+    if (!position) continue
+    widget.layout = {
+      x: position.x,
+      y: position.y,
+      width: position.w,
+      height: position.h,
+    }
+  }
+  gridLayout.value = currentLayout.map((item) => ({ ...item }))
+}
+
+function updateWidgetSize(widget: DashboardWidget, height: number, width: number): void {
+  widget.layout = { ...widget.layout, width, height }
+}
+
+function markWidgetDragging(): void {
+  suppressWidgetClick = true
+}
+
+function finishGridInteraction(): void {
+  suppressWidgetClick = true
+  window.setTimeout(() => {
+    gridLayout.value = layoutFromWidgets()
+    gridInstance.value += 1
+  }, 0)
+}
+
+function finishGridResize(): void {
+  suppressWidgetClick = true
+  window.setTimeout(() => (suppressWidgetClick = false), 0)
+}
+
 function makeWidget(type: WidgetType, x?: number, y?: number): DashboardWidget {
   const definition = widgetLibrary.find((item) => item.type === type) ?? widgetLibrary[0]!
   const nextY = widgets.value.reduce(
@@ -205,6 +248,7 @@ function makeWidget(type: WidgetType, x?: number, y?: number): DashboardWidget {
   if (type === 'SINGLE_PRESS_BUTTON') target.actionPressValue = 'REBOOT'
   if (type === 'SEND_VALUE') target.sendValue = ''
   return {
+    id: `widget-${nextWidgetId++}`,
     type,
     name: `${definition.label} ${widgets.value.length + 1}`,
     layout: {
@@ -233,6 +277,8 @@ function cancelEdit(): void {
     widgets.value = dashboardSnapshot.widgets
     dashboard.value = dashboardSnapshot.config
   }
+  gridLayout.value = layoutFromWidgets()
+  gridInstance.value += 1
   dashboardSnapshot = null
   isEditing.value = false
   isPreviewing.value = false
@@ -244,6 +290,7 @@ function showPreview(): void {
   isPreviewing.value = true
   isEditing.value = false
   isConfigOpen.value = false
+  gridInstance.value += 1
   statusMessage.value = 'Previewing preset dashboard changes. Save to keep them.'
 }
 
@@ -258,27 +305,37 @@ async function loadDashboard(): Promise<void> {
   try {
     const response = await apiRequest<DashboardConfig | null>('/dashboards')
     dashboard.value = response.data ?? null
+    nextWidgetId = 1
     widgets.value = Array.isArray(dashboard.value?.presetConfig)
-      ? clone(dashboard.value.presetConfig).map((widget) =>
-          widget.type === 'SINGLE_PRESS_BUTTON'
-            ? {
-                ...widget,
-                target: {
-                  ...widget.target,
-                  scope: scopesForWidget(widget.type).includes(
-                    normalizeScope(widget.target.scope) as WidgetScope,
-                  )
-                    ? normalizeScope(widget.target.scope)
-                    : defaultScope(widget.type),
-                  metricName:
-                    normalizeScope(widget.target.scope) === 'RPC'
-                      ? 'singlePressButton'
-                      : (widget.target.metricName ?? ''),
-                },
-              }
-            : widget,
-        )
+      ? clone(dashboard.value.presetConfig).map((widget) => {
+          const normalizedScope = normalizeScope(widget.target.scope)
+          const x = Math.max(0, Math.min(11, Math.round(widget.layout.x)))
+          const width = Math.max(1, Math.min(12 - x, Math.round(widget.layout.width)))
+          return {
+            ...widget,
+            id: `widget-${nextWidgetId++}`,
+            layout: {
+              x,
+              y: Math.max(0, Math.round(widget.layout.y)),
+              width,
+              height: Math.max(1, Math.round(widget.layout.height)),
+            },
+            target: {
+              ...widget.target,
+              scope:
+                widget.type === 'SINGLE_PRESS_BUTTON' &&
+                !scopesForWidget(widget.type).includes(normalizedScope as WidgetScope)
+                  ? defaultScope(widget.type)
+                  : normalizedScope,
+              metricName:
+                widget.type === 'SINGLE_PRESS_BUTTON' && normalizedScope === 'RPC'
+                  ? 'singlePressButton'
+                  : (widget.target.metricName ?? ''),
+            },
+          }
+        })
       : []
+    gridLayout.value = layoutFromWidgets()
     await loadWidgetValues()
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : 'Unable to load the dashboard.'
@@ -295,10 +352,12 @@ async function saveDashboard(): Promise<void> {
     const payload: DashboardConfig = {
       name: dashboard.value?.name || 'My dashboard',
       isCustom: false,
-      presetConfig: clone(widgets.value).map((widget) =>
-        widget.type === 'SINGLE_PRESS_BUTTON'
+      presetConfig: clone(widgets.value).map((widget) => {
+        const config: DashboardWidgetConfig & { id?: string } = { ...widget }
+        delete config.id
+        return widget.type === 'SINGLE_PRESS_BUTTON'
           ? {
-              ...widget,
+              ...config,
               target: {
                 ...widget.target,
                 metricName:
@@ -307,8 +366,8 @@ async function saveDashboard(): Promise<void> {
                     : widget.target.metricName,
               },
             }
-          : widget,
-      ),
+          : config
+      }),
       // Preserve the other dashboard mode when updating only the preset configuration.
       customHtml: dashboard.value?.customHtml ?? null,
     }
@@ -317,6 +376,8 @@ async function saveDashboard(): Promise<void> {
     dashboardSnapshot = null
     isEditing.value = false
     isPreviewing.value = false
+    gridLayout.value = layoutFromWidgets()
+    gridInstance.value += 1
     statusMessage.value = 'Preset dashboard saved.'
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : 'Unable to save the dashboard.'
@@ -348,10 +409,13 @@ function closeConfig(): void {
 
 function removeWidget(widget: DashboardWidget): void {
   widgets.value = widgets.value.filter((candidate) => candidate !== widget)
+  gridLayout.value = gridLayout.value.filter((item) => item.i !== widget.id)
 }
 
 function addWidget(type: WidgetType): void {
-  widgets.value.push(makeWidget(type))
+  const widget = makeWidget(type)
+  widgets.value.push(widget)
+  gridLayout.value = [...gridLayout.value, ...layoutFromWidgets([widget])]
 }
 
 function addWidgetAt(type: WidgetType, x: number, y: number): void {
@@ -359,6 +423,7 @@ function addWidgetAt(type: WidgetType, x: number, y: number): void {
   const widget = makeWidget(type, Math.max(0, Math.min(x, 12 - definition.width)), Math.max(0, y))
   widget.layout.width = Math.min(widget.layout.width, 12 - widget.layout.x)
   widgets.value.push(widget)
+  gridLayout.value = [...gridLayout.value, ...layoutFromWidgets([widget])]
 }
 
 function startLibraryDrag(event: DragEvent, type: WidgetType): void {
@@ -366,113 +431,44 @@ function startLibraryDrag(event: DragEvent, type: WidgetType): void {
   if (event.dataTransfer) event.dataTransfer.effectAllowed = 'copy'
 }
 
-function startWidgetDrag(event: DragEvent, widget: DashboardWidget): void {
-  if (!isEditing.value || isConfigOpen.value) {
-    event.preventDefault()
-    return
-  }
-  isDraggingWidget.value = true
-  suppressWidgetClick = true
-  event.dataTransfer?.setData(
-    'application/tnexus-widget-index',
-    String(widgets.value.indexOf(widget)),
-  )
-  if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
-}
-
-function finishWidgetDrag(): void {
-  isDraggingWidget.value = false
-  window.setTimeout(() => (suppressWidgetClick = false), 0)
-}
-
 function dropPosition(event: DragEvent): { x: number; y: number } {
   const bounds = canvas.value?.getBoundingClientRect()
   if (!bounds) return { x: 0, y: 0 }
   const styles = window.getComputedStyle(canvas.value!)
-  const paddingLeft = Number.parseFloat(styles.paddingLeft)
-  const paddingRight = Number.parseFloat(styles.paddingRight)
-  const paddingTop = Number.parseFloat(styles.paddingTop)
-  const columnWidth = (bounds.width - paddingLeft - paddingRight) / 24
-  const rowStep = 31.5
+  const paddingLeft = Number.parseFloat(styles.paddingLeft) || 0
+  const paddingRight = Number.parseFloat(styles.paddingRight) || 0
+  const paddingTop = Number.parseFloat(styles.paddingTop) || 0
+  const columnWidth = (bounds.width - paddingLeft - paddingRight) / 12
+  const rowStep = 124
   return {
     x: Math.max(
       0,
-      Math.min(11.5, Math.floor((event.clientX - bounds.left - paddingLeft) / columnWidth) / 2),
+      Math.min(11, Math.floor((event.clientX - bounds.left - paddingLeft) / columnWidth)),
     ),
-    y: Math.max(0, Math.floor((event.clientY - bounds.top - paddingTop) / rowStep) / 2),
+    y: Math.max(0, Math.floor((event.clientY - bounds.top - paddingTop) / rowStep)),
   }
 }
 
 function dropOnCanvas(event: DragEvent): void {
   if (!isEditing.value) return
   const type = event.dataTransfer?.getData('application/tnexus-new-widget') as WidgetType
-  const widgetIndexValue = event.dataTransfer?.getData('application/tnexus-widget-index')
-  const widgetIndex = widgetIndexValue ? Number(widgetIndexValue) : -1
   const { x, y } = dropPosition(event)
   if (widgetLibrary.some((item) => item.type === type)) {
     addWidgetAt(type, x, y)
-  } else if (Number.isInteger(widgetIndex) && widgets.value[widgetIndex]) {
-    widgets.value[widgetIndex].layout.x = Math.min(x, 12 - widgets.value[widgetIndex].layout.width)
-    widgets.value[widgetIndex].layout.y = y
   }
-  isDraggingWidget.value = false
-}
-
-function widgetStyle(widget: DashboardWidget): Record<string, string> {
-  const x = Math.max(0, Math.min(11.5, widget.layout.x))
-  const width = Math.max(0.5, Math.min(12 - x, widget.layout.width))
-  const y = Math.max(0, widget.layout.y)
-  const height = Math.max(0.5, widget.layout.height)
-  return {
-    gridColumn: `${Math.round(x * 2) + 1} / span ${Math.round(width * 2)}`,
-    gridRow: `${Math.round(y * 2) + 1} / span ${Math.round(height * 2)}`,
-  }
-}
-
-function startResize(event: PointerEvent, widget: DashboardWidget): void {
-  if (!isEditing.value) return
-  event.preventDefault()
-  event.stopPropagation()
-  suppressWidgetClick = true
-  ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
-  resizeState = {
-    widget,
-    x: event.clientX,
-    y: event.clientY,
-    width: widget.layout.width,
-    height: widget.layout.height,
-  }
-  window.addEventListener('pointermove', resizeWidget)
-  window.addEventListener('pointerup', stopResize, { once: true })
-  window.addEventListener('pointercancel', stopResize, { once: true })
-}
-
-function resizeWidget(event: PointerEvent): void {
-  if (!resizeState || !canvas.value) return
-  const bounds = canvas.value.getBoundingClientRect()
-  const styles = window.getComputedStyle(canvas.value)
-  const contentWidth =
-    bounds.width - Number.parseFloat(styles.paddingLeft) - Number.parseFloat(styles.paddingRight)
-  const fineColumnWidth = contentWidth / 24
-  const widthDelta = Math.round((event.clientX - resizeState.x) / fineColumnWidth) / 2
-  const heightDelta = Math.round((event.clientY - resizeState.y) / 31.5) / 2
-  resizeState.widget.layout.width = Math.max(
-    0.5,
-    Math.min(12 - resizeState.widget.layout.x, resizeState.width + widthDelta),
-  )
-  resizeState.widget.layout.height = Math.max(0.5, Math.min(8, resizeState.height + heightDelta))
-}
-
-function stopResize(): void {
-  window.removeEventListener('pointermove', resizeWidget)
-  window.removeEventListener('pointercancel', stopResize)
-  resizeState = null
-  window.setTimeout(() => (suppressWidgetClick = false), 0)
 }
 
 function handleWidgetClick(widget: DashboardWidget): void {
-  if (!isEditing.value || suppressWidgetClick || isDraggingWidget.value) return
+  if (suppressWidgetClick) {
+    suppressWidgetClick = false
+    return
+  }
+  if (!isEditing.value || isConfigOpen.value) return
   openConfig(widget)
+}
+
+function handleWidgetPointerDown(): void {
+  suppressWidgetClick = false
 }
 
 function formatValue(value: unknown): string {
@@ -831,7 +827,6 @@ onBeforeUnmount(() => {
   isDisposed = true
   window.clearTimeout(reconnectTimer)
   window.clearTimeout(refreshTimer)
-  window.removeEventListener('pointermove', resizeWidget)
   socket?.close()
   socket = null
   subscribedChannels.clear()
@@ -970,141 +965,161 @@ onBeforeUnmount(() => {
           }}
         </p>
       </div>
-      <div v-else class="dashboard-widget-grid">
-        <article
+      <GridLayout
+        v-else
+        :key="gridInstance"
+        :layout="gridLayout"
+        class="dashboard-widget-grid"
+        :col-num="12"
+        :row-height="112"
+        :margin="[12, 12]"
+        :is-draggable="isEditing && !isConfigOpen"
+        :is-resizable="isEditing && !isConfigOpen"
+        :is-bounded="false"
+        :vertical-compact="false"
+        :use-css-transforms="true"
+        :prevent-collision="false"
+        @layout-updated="syncGridLayout"
+      >
+        <GridItem
           v-for="(widget, index) in widgets"
-          :key="`${widget.name}-${index}`"
-          class="dashboard-widget"
-          :class="{ 'dashboard-widget--editing': isEditing }"
-          :style="widgetStyle(widget)"
-          :title="
-            isEditing ? 'Click to configure · drag to move · resize from the corner' : undefined
-          "
-          :draggable="isEditing && !isConfigOpen"
-          @dragstart="startWidgetDrag($event, widget)"
-          @dragend="finishWidgetDrag"
-          @dragover.prevent
-          @drop.prevent.stop="dropOnCanvas($event)"
-          @click="handleWidgetClick(widget)"
+          :key="widget.id"
+          :i="widget.id"
+          :x="widget.layout.x"
+          :y="widget.layout.y"
+          :w="widget.layout.width"
+          :h="widget.layout.height"
+          drag-ignore-from="button, input, select, textarea, a, .remove-widget"
+          :class="{ 'grid-widget--editing': isEditing }"
+          @resize="(_id, height, width) => updateWidgetSize(widget, height, width)"
+          @move="markWidgetDragging"
+          @moved="finishGridInteraction"
+          @resized="finishGridResize"
         >
-          <header class="widget-heading">
-            <div class="widget-title">
-              <span class="widget-number">WIDGET {{ String(index + 1).padStart(2, '0') }}</span>
-              <h3>{{ widget.name || widgetLabel(widget.type) }}</h3>
-            </div>
-            <div class="widget-header-actions">
-              <span class="widget-type">{{ widgetLabel(widget.type) }}</span>
-              <button
-                v-if="isEditing"
-                class="remove-widget"
-                type="button"
-                :aria-label="`Remove ${widget.name}`"
-                @click.stop="removeWidget(widget)"
-              >
-                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" /></svg>
-              </button>
-            </div>
-          </header>
-          <div class="widget-body" @click.stop>
-            <button
-              v-if="widget.type === 'TOGGLE_BUTTON'"
-              class="widget-action"
-              type="button"
-              :disabled="isEditing || !widget.target.deviceId || !widget.target.metricName"
-              @click="toggleWidget(widget)"
-            >
-              {{ Object.is(valueFor(widget), widget.target.onValue) ? 'Turn off' : 'Turn on' }}
-            </button>
-            <button
-              v-else-if="widget.type === 'SINGLE_PRESS_BUTTON'"
-              class="widget-action widget-action--press"
-              type="button"
-              :disabled="
-                isEditing ||
-                pendingPresses.has(widget) ||
-                !widget.target.deviceId ||
-                widget.target.actionPressValue === undefined ||
-                widget.target.actionPressValue === null ||
-                widget.target.actionPressValue === ''
-              "
-              @click="pressWidget(widget)"
-            >
-              {{
-                pendingPresses.has(widget)
-                  ? 'Sending…'
-                  : formatValue(widget.target.actionPressValue) || 'Press'
-              }}
-            </button>
-            <button
-              v-else-if="widget.type === 'SWITCH_BUTTON'"
-              class="widget-switch"
-              :class="{ 'widget-switch--on': isSwitchOn(widget) }"
-              type="button"
-              :disabled="isEditing || !widget.target.deviceId || !widget.target.metricName"
-              :aria-pressed="isSwitchOn(widget)"
-              @click="toggleWidget(widget)"
-            >
-              <span></span>{{ isSwitchOn(widget) ? 'On' : 'Off' }}
-            </button>
-            <div v-else-if="widget.type === 'SIGNAL_LED'" class="widget-signal">
-              <span
-                :class="{
-                  'widget-signal--on': Object.is(valueFor(widget), widget.target.ledOnValue),
-                }"
-              ></span>
-              {{ valueFor(widget) === undefined ? 'Waiting' : isSignalOn(widget) ? 'On' : 'Off' }}
-            </div>
-            <div v-else-if="widget.type === 'TEXT_SWITCH'" class="widget-text-switch">
-              <button
-                type="button"
-                :class="{ 'is-selected': Object.is(valueFor(widget), widget.target.leftValue) }"
-                :disabled="isEditing"
-                @click="toggleWidget(widget, widget.target.leftValue)"
-              >
-                {{ widget.target.leftText || 'Left' }}
-              </button>
-              <button
-                type="button"
-                :class="{ 'is-selected': Object.is(valueFor(widget), widget.target.rightValue) }"
-                :disabled="isEditing"
-                @click="toggleWidget(widget, widget.target.rightValue)"
-              >
-                {{ widget.target.rightText || 'Right' }}
-              </button>
-            </div>
-            <div v-else-if="widget.type === 'VALUE_TABLE'" class="widget-reading">
-              <span>{{ widget.target.metricName || 'Metric' }}</span>
-              <strong>{{ formatValue(valueFor(widget)) }}</strong>
-              <span class="reading-caption">{{ valueTimestampFor(widget) }}</span>
-            </div>
-            <form v-else class="widget-send" @submit.prevent="submitSendValue(widget)">
-              <label :for="`widget-send-${index}`">Value to send</label>
-              <div>
-                <input
-                  :id="`widget-send-${index}`"
-                  v-model="sendInputs[widgetKey(widget)]"
-                  :placeholder="formatValue(widget.target.sendValue)"
-                  :disabled="isEditing"
-                />
+          <article
+            class="dashboard-widget"
+            :class="{ 'dashboard-widget--editing': isEditing }"
+            :title="
+              isEditing
+                ? 'Click to configure · drag the title to move · resize from the corner'
+                : undefined
+            "
+            @pointerdown="handleWidgetPointerDown"
+            @click="handleWidgetClick(widget)"
+          >
+            <header class="widget-heading">
+              <div class="widget-title">
+                <span class="widget-number">WIDGET {{ String(index + 1).padStart(2, '0') }}</span>
+                <h3>{{ widget.name || widgetLabel(widget.type) }}</h3>
+              </div>
+              <div class="widget-header-actions">
+                <span class="widget-type">{{ widgetLabel(widget.type) }}</span>
                 <button
-                  type="submit"
-                  :disabled="isEditing || !widget.target.deviceId || !widget.target.metricName"
+                  v-if="isEditing"
+                  class="remove-widget"
+                  type="button"
+                  :aria-label="`Remove ${widget.name}`"
+                  @click.stop="removeWidget(widget)"
                 >
-                  Send
+                  <svg viewBox="0 0 20 20" aria-hidden="true">
+                    <path d="m5 5 10 10M15 5 5 15" />
+                  </svg>
                 </button>
               </div>
-            </form>
-          </div>
-          <button
-            v-if="isEditing"
-            class="resize-handle"
-            type="button"
-            aria-label="Resize widget"
-            @pointerdown="startResize($event, widget)"
-            @click.stop
-          ></button>
-        </article>
-      </div>
+            </header>
+            <div class="widget-body" @click.stop>
+              <button
+                v-if="widget.type === 'TOGGLE_BUTTON'"
+                class="widget-action"
+                type="button"
+                :disabled="isEditing || !widget.target.deviceId || !widget.target.metricName"
+                @click="toggleWidget(widget)"
+              >
+                {{ Object.is(valueFor(widget), widget.target.onValue) ? 'Turn off' : 'Turn on' }}
+              </button>
+              <button
+                v-else-if="widget.type === 'SINGLE_PRESS_BUTTON'"
+                class="widget-action widget-action--press"
+                type="button"
+                :disabled="
+                  isEditing ||
+                  pendingPresses.has(widget) ||
+                  !widget.target.deviceId ||
+                  widget.target.actionPressValue === undefined ||
+                  widget.target.actionPressValue === null ||
+                  widget.target.actionPressValue === ''
+                "
+                @click="pressWidget(widget)"
+              >
+                {{
+                  pendingPresses.has(widget)
+                    ? 'Sending…'
+                    : formatValue(widget.target.actionPressValue) || 'Press'
+                }}
+              </button>
+              <button
+                v-else-if="widget.type === 'SWITCH_BUTTON'"
+                class="widget-switch"
+                :class="{ 'widget-switch--on': isSwitchOn(widget) }"
+                type="button"
+                :disabled="isEditing || !widget.target.deviceId || !widget.target.metricName"
+                :aria-pressed="isSwitchOn(widget)"
+                @click="toggleWidget(widget)"
+              >
+                <span></span>{{ isSwitchOn(widget) ? 'On' : 'Off' }}
+              </button>
+              <div v-else-if="widget.type === 'SIGNAL_LED'" class="widget-signal">
+                <span
+                  :class="{
+                    'widget-signal--on': Object.is(valueFor(widget), widget.target.ledOnValue),
+                  }"
+                ></span>
+                {{ valueFor(widget) === undefined ? 'Waiting' : isSignalOn(widget) ? 'On' : 'Off' }}
+              </div>
+              <div v-else-if="widget.type === 'TEXT_SWITCH'" class="widget-text-switch">
+                <button
+                  type="button"
+                  :class="{ 'is-selected': Object.is(valueFor(widget), widget.target.leftValue) }"
+                  :disabled="isEditing"
+                  @click="toggleWidget(widget, widget.target.leftValue)"
+                >
+                  {{ widget.target.leftText || 'Left' }}
+                </button>
+                <button
+                  type="button"
+                  :class="{ 'is-selected': Object.is(valueFor(widget), widget.target.rightValue) }"
+                  :disabled="isEditing"
+                  @click="toggleWidget(widget, widget.target.rightValue)"
+                >
+                  {{ widget.target.rightText || 'Right' }}
+                </button>
+              </div>
+              <div v-else-if="widget.type === 'VALUE_TABLE'" class="widget-reading">
+                <span>{{ widget.target.metricName || 'Metric' }}</span>
+                <strong>{{ formatValue(valueFor(widget)) }}</strong>
+                <span class="reading-caption">{{ valueTimestampFor(widget) }}</span>
+              </div>
+              <form v-else class="widget-send" @submit.prevent="submitSendValue(widget)">
+                <label :for="`widget-send-${index}`">Value to send</label>
+                <div>
+                  <input
+                    :id="`widget-send-${index}`"
+                    v-model="sendInputs[widgetKey(widget)]"
+                    :placeholder="formatValue(widget.target.sendValue)"
+                    :disabled="isEditing"
+                  />
+                  <button
+                    type="submit"
+                    :disabled="isEditing || !widget.target.deviceId || !widget.target.metricName"
+                  >
+                    Send
+                  </button>
+                </div>
+              </form>
+            </div>
+          </article>
+        </GridItem>
+      </GridLayout>
     </div>
 
     <div v-if="isConfigOpen && selectedWidget" class="dialog-backdrop" @click.self="closeConfig">
@@ -1617,18 +1632,35 @@ onBeforeUnmount(() => {
   line-height: 1.5;
 }
 .dashboard-widget-grid {
-  display: grid;
+  --vgl-placeholder-bg: #a5a1ee;
+  --vgl-placeholder-opacity: 14%;
+  --vgl-placeholder-z-index: 1;
+  --vgl-resizer-size: 16px;
+  --vgl-resizer-border-color: #8992a2;
+  --vgl-resizer-border-width: 2px;
   width: 100%;
-  align-content: start;
-  grid-template-columns: repeat(24, minmax(0, 1fr));
-  grid-auto-rows: 54px;
-  gap: 9px 7px;
+  min-height: 112px;
+}
+.dashboard-widget-grid :deep(.vgl-item--placeholder) {
+  pointer-events: none;
+  border: 1px dashed #a5a1ee;
+  border-radius: 12px;
+}
+.dashboard-widget-grid :deep(.vgl-item__resizer) {
+  z-index: 2;
+  opacity: 0.6;
+  transition: opacity 0.15s ease;
+}
+.dashboard-widget-grid :deep(.vgl-item__resizer:hover) {
+  opacity: 1;
 }
 .dashboard-widget {
   position: relative;
   display: flex;
+  width: 100%;
+  height: 100%;
   min-width: 0;
-  min-height: 108px;
+  min-height: 0;
   flex-direction: column;
   overflow: hidden;
   border: 1px solid #e7e9f0;
@@ -1637,7 +1669,11 @@ onBeforeUnmount(() => {
   box-shadow: 0 2px 8px rgb(15 23 42 / 4%);
 }
 .dashboard-widget--editing {
+  cursor: pointer;
+}
+.dashboard-widget--editing .widget-title {
   cursor: move;
+  touch-action: none;
 }
 .widget-heading {
   display: flex;
@@ -1863,32 +1899,26 @@ onBeforeUnmount(() => {
   opacity: 0.55;
   cursor: not-allowed;
 }
-.resize-handle {
+.grid-widget--editing :deep(.vgl-item__resizer) {
   position: absolute;
-  right: 3px;
-  bottom: 3px;
-  z-index: 1;
-  width: 24px;
-  height: 24px;
-  border: 0;
-  border-radius: 5px;
-  background-color: rgb(255 255 255 / 88%);
-  background: linear-gradient(
-    135deg,
-    transparent 45%,
-    #8991a3 46%,
-    #8991a3 53%,
-    transparent 54%,
-    transparent 64%,
-    #8991a3 65%,
-    #8991a3 72%,
-    transparent 73%
-  );
-  cursor: nwse-resize;
+  right: 4px;
+  bottom: 4px;
+  z-index: 2;
+  width: 16px;
+  height: 16px;
+  cursor: se-resize;
   touch-action: none;
+  opacity: 0.6;
 }
-.resize-handle:hover {
-  background-color: #f0effb;
+.grid-widget--editing :deep(.vgl-item__resizer::before) {
+  position: absolute;
+  inset: 3px;
+  border-right: 2px solid #8992a2;
+  border-bottom: 2px solid #8992a2;
+  content: '';
+}
+.grid-widget--editing :deep(.vgl-item__resizer:hover) {
+  opacity: 1;
 }
 .dialog-backdrop {
   position: fixed;
@@ -2012,7 +2042,6 @@ onBeforeUnmount(() => {
   background: #5147d9;
   color: #fff;
 }
-.resize-handle:focus-visible,
 .remove-widget:focus-visible,
 .button:focus-visible {
   outline: 3px solid rgb(79 70 199 / 24%);
@@ -2084,15 +2113,6 @@ onBeforeUnmount(() => {
   }
   .dashboard-canvas {
     padding: 20px 14px;
-  }
-  .dashboard-widget-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-auto-rows: 108px;
-    gap: 12px;
-  }
-  .dashboard-widget {
-    grid-column: span 2 !important;
-    grid-row: auto !important;
   }
   .config-fields {
     grid-template-columns: 1fr;

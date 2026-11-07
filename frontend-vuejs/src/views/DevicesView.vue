@@ -44,10 +44,12 @@ const pageNumbers = computed(() => {
   const start = Math.max(1, Math.min(page.value - 2, total - 4))
   return Array.from({ length: Math.min(total, 5) }, (_, index) => start + index)
 })
-const tableHeight = computed(() => 49 + pageInfo.value.limit * DEVICE_ROW_HEIGHT)
-const placeholderRows = computed(() =>
-  devices.value.length > 0 ? Math.max(0, pageInfo.value.limit - devices.value.length) : 0,
-)
+const tableHeight = computed(() => {
+  const visibleRows = isLoading.value
+    ? Math.max(devices.value.length, 3)
+    : devices.value.length || 2.5
+  return 49 + visibleRows * DEVICE_ROW_HEIGHT
+})
 const rangeStart = computed(() =>
   pageInfo.value.totalItem === 0 ? 0 : (pageInfo.value.page - 1) * pageInfo.value.limit + 1,
 )
@@ -178,7 +180,7 @@ onBeforeUnmount(() => {
         <p v-if="errorMessage" ref="errorMessageElement" class="error-message" role="alert">
           {{ errorMessage }}
         </p>
-        <div class="table-scroll" :style="{ height: `${tableHeight}px` }">
+        <div class="table-scroll" :style="{ height: `${tableHeight}px` }" :aria-busy="isLoading">
           <table>
             <thead ref="tableHeaderElement">
               <tr>
@@ -251,14 +253,6 @@ onBeforeUnmount(() => {
                   </div>
                 </td>
               </tr>
-              <tr
-                v-for="slot in placeholderRows"
-                :key="`empty-slot-${slot}`"
-                class="placeholder-row"
-                aria-hidden="true"
-              >
-                <td colspan="3"></td>
-              </tr>
               <tr v-if="!isLoading && devices.length === 0">
                 <td colspan="3">
                   <div class="empty-state">
@@ -274,7 +268,7 @@ onBeforeUnmount(() => {
                   </div>
                 </td>
               </tr>
-              <tr v-if="isLoading">
+              <tr v-if="isLoading && devices.length === 0">
                 <td colspan="3">
                   <div class="loading-state"><span class="spinner"></span>Loading devices…</div>
                 </td>

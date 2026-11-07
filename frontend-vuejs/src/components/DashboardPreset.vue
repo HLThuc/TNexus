@@ -98,6 +98,7 @@ const dashboard = ref<DashboardConfig | null>(null)
 const devices = ref<DeviceOption[]>([])
 const currentValues = ref<Record<string, { value: unknown; timestamp?: number | string }>>({})
 const sendInputs = ref<Record<string, string>>({})
+const pendingPresses = ref(new Set<DashboardWidget>())
 const errorMessage = ref('')
 const statusMessage = ref('')
 const isLoading = ref(true)
@@ -121,6 +122,7 @@ let resizeState: {
   width: number
   height: number
 } | null = null
+let suppressWidgetClick = false
 let dashboardSnapshot: { widgets: DashboardWidget[]; config: DashboardConfig | null } | null = null
 
 const isEmpty = computed(() => widgets.value.length === 0)
@@ -146,6 +148,14 @@ function widgetLabel(type: WidgetType): string {
   return widgetLibrary.find((item) => item.type === type)?.label ?? type
 }
 
+function scopeLabel(scope: WidgetScope): string {
+  if (scope === 'RPC') return 'RPC'
+  return scope
+    .split('_')
+    .map((part) => part.charAt(0) + part.slice(1).toLowerCase())
+    .join(' ')
+}
+
 function defaultScope(type: WidgetType): WidgetScope {
   if (type === 'SIGNAL_LED' || type === 'VALUE_TABLE') return 'TELEMETRY'
   if (type === 'SINGLE_PRESS_BUTTON') return 'RPC'
@@ -153,7 +163,9 @@ function defaultScope(type: WidgetType): WidgetScope {
 }
 
 function scopesForWidget(type: WidgetType): WidgetScope[] {
-  if (type === 'SINGLE_PRESS_BUTTON') return ['RPC']
+  if (type === 'SINGLE_PRESS_BUTTON') {
+    return ['CLIENT_ATTRIBUTE', 'SERVER_ATTRIBUTE', 'SHARED_ATTRIBUTE', 'TELEMETRY', 'RPC']
+  }
   if (type === 'SIGNAL_LED' || type === 'VALUE_TABLE') {
     return ['TELEMETRY', 'CLIENT_ATTRIBUTE', 'SERVER_ATTRIBUTE', 'SHARED_ATTRIBUTE']
   }
@@ -177,7 +189,7 @@ function makeWidget(type: WidgetType, x?: number, y?: number): DashboardWidget {
   const target: WidgetTarget = {
     deviceId: '',
     scope: defaultScope(type),
-    metricName: '',
+    metricName: type === 'SINGLE_PRESS_BUTTON' ? 'singlePressButton' : '',
   }
   if (type === 'TOGGLE_BUTTON' || type === 'SWITCH_BUTTON') {
     target.onValue = true
@@ -247,7 +259,25 @@ async function loadDashboard(): Promise<void> {
     const response = await apiRequest<DashboardConfig | null>('/dashboards')
     dashboard.value = response.data ?? null
     widgets.value = Array.isArray(dashboard.value?.presetConfig)
-      ? clone(dashboard.value.presetConfig)
+      ? clone(dashboard.value.presetConfig).map((widget) =>
+          widget.type === 'SINGLE_PRESS_BUTTON'
+            ? {
+                ...widget,
+                target: {
+                  ...widget.target,
+                  scope: scopesForWidget(widget.type).includes(
+                    normalizeScope(widget.target.scope) as WidgetScope,
+                  )
+                    ? normalizeScope(widget.target.scope)
+                    : defaultScope(widget.type),
+                  metricName:
+                    normalizeScope(widget.target.scope) === 'RPC'
+                      ? 'singlePressButton'
+                      : (widget.target.metricName ?? ''),
+                },
+              }
+            : widget,
+        )
       : []
     await loadWidgetValues()
   } catch (error) {
@@ -265,7 +295,20 @@ async function saveDashboard(): Promise<void> {
     const payload: DashboardConfig = {
       name: dashboard.value?.name || 'My dashboard',
       isCustom: false,
-      presetConfig: clone(widgets.value),
+      presetConfig: clone(widgets.value).map((widget) =>
+        widget.type === 'SINGLE_PRESS_BUTTON'
+          ? {
+              ...widget,
+              target: {
+                ...widget.target,
+                metricName:
+                  normalizeScope(widget.target.scope) === 'RPC'
+                    ? 'singlePressButton'
+                    : widget.target.metricName,
+              },
+            }
+          : widget,
+      ),
       // Preserve the other dashboard mode when updating only the preset configuration.
       customHtml: dashboard.value?.customHtml ?? null,
     }
@@ -312,7 +355,8 @@ function addWidget(type: WidgetType): void {
 }
 
 function addWidgetAt(type: WidgetType, x: number, y: number): void {
-  const widget = makeWidget(type, Math.min(11, x), Math.max(0, y))
+  const definition = widgetLibrary.find((item) => item.type === type) ?? widgetLibrary[0]!
+  const widget = makeWidget(type, Math.max(0, Math.min(x, 12 - definition.width)), Math.max(0, y))
   widget.layout.width = Math.min(widget.layout.width, 12 - widget.layout.x)
   widgets.value.push(widget)
 }
@@ -328,6 +372,7 @@ function startWidgetDrag(event: DragEvent, widget: DashboardWidget): void {
     return
   }
   isDraggingWidget.value = true
+  suppressWidgetClick = true
   event.dataTransfer?.setData(
     'application/tnexus-widget-index',
     String(widgets.value.indexOf(widget)),
@@ -335,20 +380,34 @@ function startWidgetDrag(event: DragEvent, widget: DashboardWidget): void {
   if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
 }
 
+function finishWidgetDrag(): void {
+  isDraggingWidget.value = false
+  window.setTimeout(() => (suppressWidgetClick = false), 0)
+}
+
 function dropPosition(event: DragEvent): { x: number; y: number } {
   const bounds = canvas.value?.getBoundingClientRect()
   if (!bounds) return { x: 0, y: 0 }
-  const columnWidth = bounds.width / 12
+  const styles = window.getComputedStyle(canvas.value!)
+  const paddingLeft = Number.parseFloat(styles.paddingLeft)
+  const paddingRight = Number.parseFloat(styles.paddingRight)
+  const paddingTop = Number.parseFloat(styles.paddingTop)
+  const columnWidth = (bounds.width - paddingLeft - paddingRight) / 24
+  const rowStep = 31.5
   return {
-    x: Math.max(0, Math.min(11, Math.floor((event.clientX - bounds.left) / columnWidth))),
-    y: Math.max(0, Math.floor((event.clientY - bounds.top) / 126)),
+    x: Math.max(
+      0,
+      Math.min(11.5, Math.floor((event.clientX - bounds.left - paddingLeft) / columnWidth) / 2),
+    ),
+    y: Math.max(0, Math.floor((event.clientY - bounds.top - paddingTop) / rowStep) / 2),
   }
 }
 
 function dropOnCanvas(event: DragEvent): void {
   if (!isEditing.value) return
   const type = event.dataTransfer?.getData('application/tnexus-new-widget') as WidgetType
-  const widgetIndex = Number(event.dataTransfer?.getData('application/tnexus-widget-index'))
+  const widgetIndexValue = event.dataTransfer?.getData('application/tnexus-widget-index')
+  const widgetIndex = widgetIndexValue ? Number(widgetIndexValue) : -1
   const { x, y } = dropPosition(event)
   if (widgetLibrary.some((item) => item.type === type)) {
     addWidgetAt(type, x, y)
@@ -360,17 +419,21 @@ function dropOnCanvas(event: DragEvent): void {
 }
 
 function widgetStyle(widget: DashboardWidget): Record<string, string> {
-  const x = Math.max(0, Math.min(11, widget.layout.x))
-  const width = Math.max(1, Math.min(12 - x, widget.layout.width))
+  const x = Math.max(0, Math.min(11.5, widget.layout.x))
+  const width = Math.max(0.5, Math.min(12 - x, widget.layout.width))
   const y = Math.max(0, widget.layout.y)
-  const height = Math.max(1, widget.layout.height)
-  return { gridColumn: `${x + 1} / span ${width}`, gridRow: `${y + 1} / span ${height}` }
+  const height = Math.max(0.5, widget.layout.height)
+  return {
+    gridColumn: `${Math.round(x * 2) + 1} / span ${Math.round(width * 2)}`,
+    gridRow: `${Math.round(y * 2) + 1} / span ${Math.round(height * 2)}`,
+  }
 }
 
 function startResize(event: PointerEvent, widget: DashboardWidget): void {
   if (!isEditing.value) return
   event.preventDefault()
   event.stopPropagation()
+  suppressWidgetClick = true
   ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
   resizeState = {
     widget,
@@ -381,23 +444,35 @@ function startResize(event: PointerEvent, widget: DashboardWidget): void {
   }
   window.addEventListener('pointermove', resizeWidget)
   window.addEventListener('pointerup', stopResize, { once: true })
+  window.addEventListener('pointercancel', stopResize, { once: true })
 }
 
 function resizeWidget(event: PointerEvent): void {
   if (!resizeState || !canvas.value) return
-  const cellWidth = canvas.value.getBoundingClientRect().width / 12
-  const widthDelta = Math.round((event.clientX - resizeState.x) / cellWidth)
-  const heightDelta = Math.round((event.clientY - resizeState.y) / 126)
+  const bounds = canvas.value.getBoundingClientRect()
+  const styles = window.getComputedStyle(canvas.value)
+  const contentWidth =
+    bounds.width - Number.parseFloat(styles.paddingLeft) - Number.parseFloat(styles.paddingRight)
+  const fineColumnWidth = contentWidth / 24
+  const widthDelta = Math.round((event.clientX - resizeState.x) / fineColumnWidth) / 2
+  const heightDelta = Math.round((event.clientY - resizeState.y) / 31.5) / 2
   resizeState.widget.layout.width = Math.max(
-    1,
+    0.5,
     Math.min(12 - resizeState.widget.layout.x, resizeState.width + widthDelta),
   )
-  resizeState.widget.layout.height = Math.max(1, Math.min(8, resizeState.height + heightDelta))
+  resizeState.widget.layout.height = Math.max(0.5, Math.min(8, resizeState.height + heightDelta))
 }
 
 function stopResize(): void {
   window.removeEventListener('pointermove', resizeWidget)
+  window.removeEventListener('pointercancel', stopResize)
   resizeState = null
+  window.setTimeout(() => (suppressWidgetClick = false), 0)
+}
+
+function handleWidgetClick(widget: DashboardWidget): void {
+  if (!isEditing.value || suppressWidgetClick || isDraggingWidget.value) return
+  openConfig(widget)
 }
 
 function formatValue(value: unknown): string {
@@ -440,7 +515,21 @@ function targetInput(widget: DashboardWidget, field: keyof WidgetTarget): string
 }
 
 function setTargetScope(scope: string): void {
-  if (selectedWidget.value) selectedWidget.value.target.scope = scope as WidgetScope
+  if (!selectedWidget.value) return
+  const previousScope = normalizeScope(selectedWidget.value.target.scope)
+  const nextScope = scope as WidgetScope
+  selectedWidget.value.target.scope = nextScope
+  if (selectedWidget.value.type !== 'SINGLE_PRESS_BUTTON') return
+  if (nextScope === 'RPC') {
+    selectedWidget.value.target.metricName = 'singlePressButton'
+  } else if (previousScope === 'RPC') {
+    selectedWidget.value.target.metricName = ''
+  }
+}
+
+function selectDevice(event: Event): void {
+  if (!selectedWidget.value) return
+  selectedWidget.value.target.deviceId = (event.target as HTMLSelectElement).value
 }
 
 function attributeApiScope(scope?: string): string | null {
@@ -487,6 +576,60 @@ async function toggleWidget(widget: DashboardWidget, value?: unknown): Promise<v
   await writeAttribute(widget, nextValue)
 }
 
+async function pressWidget(widget: DashboardWidget): Promise<void> {
+  if (isEditing.value || pendingPresses.value.has(widget)) return
+
+  const { deviceId, actionPressValue } = widget.target
+  const scope = normalizeScope(widget.target.scope)
+  const metricName = scope === 'RPC' ? 'singlePressButton' : widget.target.metricName
+  if (
+    !deviceId ||
+    !metricName ||
+    actionPressValue === undefined ||
+    actionPressValue === null ||
+    actionPressValue === ''
+  ) {
+    errorMessage.value = 'Configure a device and action value before using this widget.'
+    return
+  }
+  if (!scope) {
+    errorMessage.value = 'Choose a valid scope before using this widget.'
+    return
+  }
+
+  pendingPresses.value.add(widget)
+  errorMessage.value = ''
+  try {
+    const data = { [metricName]: actionPressValue }
+    if (scope === 'RPC') {
+      await apiRequest(`/rpc/oneway/devices/${encodeURIComponent(deviceId)}`, {
+        method: 'POST',
+        body: JSON.stringify({ timeout: 5, persistent: false, data }),
+      })
+    } else if (scope === 'TELEMETRY') {
+      await apiRequest(`/telemetry/devices/${encodeURIComponent(deviceId)}`, {
+        method: 'POST',
+        body: JSON.stringify({ data }),
+      })
+    } else {
+      const apiScope = attributeApiScope(scope)
+      if (apiScope === 'CLIENT') {
+        throw new Error('Client attributes are read-only. Choose Server or Shared Attribute.')
+      }
+      if (!apiScope) throw new Error('Choose a supported scope before using this widget.')
+      await apiRequest(`/attributes/${apiScope}/devices/${encodeURIComponent(deviceId)}`, {
+        method: 'POST',
+        body: JSON.stringify({ data }),
+      })
+    }
+    statusMessage.value = `${widget.name} action sent.`
+  } catch (error) {
+    errorMessage.value = error instanceof Error ? error.message : 'Unable to send the action.'
+  } finally {
+    pendingPresses.value.delete(widget)
+  }
+}
+
 async function submitSendValue(widget: DashboardWidget): Promise<void> {
   const input = sendInputs.value[widgetKey(widget)] ?? String(widget.target.sendValue ?? '')
   let value: unknown = input
@@ -500,6 +643,10 @@ async function submitSendValue(widget: DashboardWidget): Promise<void> {
 
 function isSwitchOn(widget: DashboardWidget): boolean {
   return Object.is(valueFor(widget), widget.target.onValue)
+}
+
+function isSignalOn(widget: DashboardWidget): boolean {
+  return Object.is(valueFor(widget), widget.target.ledOnValue)
 }
 
 async function loadWidgetValues(): Promise<void> {
@@ -722,10 +869,10 @@ onBeforeUnmount(() => {
             <span v-else-if="item.type === 'TEXT_SWITCH'" class="preview-text-switch"
               ><i>ON</i><i>OFF</i></span
             >
-            <span v-else-if="item.type === 'VALUE_TABLE'" class="preview-box"
-              >value from device</span
-            >
-            <span v-else class="preview-box preview-box--send">send value to device</span>
+            <span v-else-if="item.type === 'VALUE_TABLE'" class="preview-value-table">
+              <i></i><i></i><b></b>
+            </span>
+            <span v-else class="preview-send-value"> <i></i><b></b> </span>
           </span>
           <span class="palette-label">{{ item.label }}</span>
         </button>
@@ -830,12 +977,15 @@ onBeforeUnmount(() => {
           class="dashboard-widget"
           :class="{ 'dashboard-widget--editing': isEditing }"
           :style="widgetStyle(widget)"
+          :title="
+            isEditing ? 'Click to configure · drag to move · resize from the corner' : undefined
+          "
           :draggable="isEditing && !isConfigOpen"
           @dragstart="startWidgetDrag($event, widget)"
-          @dragend="isDraggingWidget = false"
+          @dragend="finishWidgetDrag"
           @dragover.prevent
           @drop.prevent.stop="dropOnCanvas($event)"
-          @click="isEditing && openConfig(widget)"
+          @click="handleWidgetClick(widget)"
         >
           <header class="widget-heading">
             <div class="widget-title">
@@ -869,10 +1019,21 @@ onBeforeUnmount(() => {
               v-else-if="widget.type === 'SINGLE_PRESS_BUTTON'"
               class="widget-action widget-action--press"
               type="button"
-              disabled
-              :title="'RPC actions are not exposed by the documented frontend API.'"
+              :disabled="
+                isEditing ||
+                pendingPresses.has(widget) ||
+                !widget.target.deviceId ||
+                widget.target.actionPressValue === undefined ||
+                widget.target.actionPressValue === null ||
+                widget.target.actionPressValue === ''
+              "
+              @click="pressWidget(widget)"
             >
-              {{ formatValue(widget.target.actionPressValue) || 'Press' }}
+              {{
+                pendingPresses.has(widget)
+                  ? 'Sending…'
+                  : formatValue(widget.target.actionPressValue) || 'Press'
+              }}
             </button>
             <button
               v-else-if="widget.type === 'SWITCH_BUTTON'"
@@ -891,11 +1052,7 @@ onBeforeUnmount(() => {
                   'widget-signal--on': Object.is(valueFor(widget), widget.target.ledOnValue),
                 }"
               ></span>
-              {{
-                valueFor(widget) === undefined
-                  ? 'Waiting for signal'
-                  : formatValue(valueFor(widget))
-              }}
+              {{ valueFor(widget) === undefined ? 'Waiting' : isSignalOn(widget) ? 'On' : 'Off' }}
             </div>
             <div v-else-if="widget.type === 'TEXT_SWITCH'" class="widget-text-switch">
               <button
@@ -944,6 +1101,7 @@ onBeforeUnmount(() => {
             type="button"
             aria-label="Resize widget"
             @pointerdown="startResize($event, widget)"
+            @click.stop
           ></button>
         </article>
       </div>
@@ -972,22 +1130,34 @@ onBeforeUnmount(() => {
         </header>
         <div class="config-fields">
           <label>Widget name<input v-model="selectedWidget.name" maxlength="80" /></label>
-          <label
-            >Device<select v-model="selectedWidget.target.deviceId">
-              <option value="">Select a device</option>
-              <option v-for="device in devices" :key="device.id" :value="device.id">
-                {{ device.name }} ({{ device.id }})
-              </option></select
-            ><small v-if="!devices.length"
-              >No devices loaded. Enter a device ID below if needed.</small
-            ></label
-          >
-          <label v-if="!devices.length"
-            >Device ID<input v-model="selectedWidget.target.deviceId" placeholder="Device ID"
-          /></label>
+          <label class="device-field"
+            >Device ID
+            <span class="device-picker">
+              <input
+                v-model="selectedWidget.target.deviceId"
+                aria-label="Device ID"
+                placeholder="Enter a device ID"
+                autocomplete="off"
+              />
+              <select
+                :value="selectedWidget.target.deviceId || ''"
+                aria-label="Quick-pick a device"
+                :disabled="!devices.length"
+                @change="selectDevice"
+              >
+                <option value="">Quick pick device</option>
+                <option v-for="device in devices" :key="device.id" :value="device.id">
+                  {{ device.name }} ({{ device.id }})
+                </option>
+              </select>
+            </span>
+            <small>Type an ID or select a device to fill it in.</small>
+          </label>
           <label
             >Scope<select
-              :value="selectedWidget.target.scope"
+              :value="
+                normalizeScope(selectedWidget.target.scope) || defaultScope(selectedWidget.type)
+              "
               @change="setTargetScope(($event.target as HTMLSelectElement).value)"
             >
               <option
@@ -995,11 +1165,15 @@ onBeforeUnmount(() => {
                 :key="scope"
                 :value="scope"
               >
-                {{ scope.replace('_', ' ') }}
+                {{ scopeLabel(scope) }}
               </option>
             </select></label
           >
-          <label v-if="selectedWidget.type !== 'SINGLE_PRESS_BUTTON'"
+          <label
+            v-if="
+              selectedWidget.type !== 'SINGLE_PRESS_BUTTON' ||
+              normalizeScope(selectedWidget.target.scope) !== 'RPC'
+            "
             >Metric name<input
               v-model="selectedWidget.target.metricName"
               placeholder="e.g. temperature"
@@ -1050,8 +1224,8 @@ onBeforeUnmount(() => {
               @input="updateTargetValue('sendValue', $event)"
           /></label>
           <p v-if="selectedWidget.type === 'SINGLE_PRESS_BUTTON'" class="config-note">
-            The API documentation does not currently expose an approved frontend RPC action. This
-            widget can be configured, but its action is disabled.
+            In view mode, this sends the configured action value to the selected device and scope.
+            Client attributes are read-only.
           </p>
           <p v-else-if="selectedWidget.target.scope === 'CLIENT_ATTRIBUTE'" class="config-note">
             Client attributes are read-only. Choose Server or Shared Attribute for widgets that send
@@ -1156,8 +1330,9 @@ onBeforeUnmount(() => {
 }
 .palette-preview {
   display: flex;
-  width: 44px;
-  min-width: 44px;
+  width: 54px;
+  min-width: 54px;
+  height: 42px;
   align-items: center;
   justify-content: center;
 }
@@ -1215,29 +1390,55 @@ onBeforeUnmount(() => {
   background: #10b981;
   color: #fff;
 }
-.preview-box {
-  width: 100%;
-  min-height: 54px;
-  padding: 8px;
-  border: 1px solid #bbf7d0;
-  border-radius: 4px;
-  background: #f0fdf4;
-  color: #10b981;
-  font-size: 10px;
+.preview-value-table {
+  display: grid;
+  width: 48px;
+  height: 36px;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  overflow: hidden;
+  border: 1px solid #a7f3d0;
+  border-radius: 5px;
+  background: #f0fdf8;
 }
-.preview-box--send {
-  border-color: #67e8f9;
+.preview-value-table i,
+.preview-value-table b {
+  display: block;
+  margin: 4px;
+  border-radius: 2px;
+  background: #a7f3d0;
+}
+.preview-value-table i:nth-child(2) {
+  background: #d1fae5;
+}
+.preview-value-table b {
+  grid-column: 1 / -1;
+  margin-top: 0;
+  background: #34d399;
+}
+.preview-send-value {
+  display: flex;
+  width: 52px;
+  height: 25px;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid #bae6fd;
+  border-radius: 5px;
   background: #fff;
-  color: #06b6d4;
 }
-.palette-card:has(.preview-box) {
-  min-height: 88px;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 7px;
+.preview-send-value i {
+  height: 100%;
+  flex: 1;
+  border: 1px solid #dbeafe;
+  border-radius: 3px;
+  background: #f8fafc;
 }
-.palette-card:has(.preview-box) .palette-label {
-  align-self: center;
+.preview-send-value b {
+  width: 13px;
+  height: 100%;
+  border-radius: 3px;
+  background: #06b6d4;
 }
 .dashboard-page {
   display: flex;
@@ -1419,9 +1620,9 @@ onBeforeUnmount(() => {
   display: grid;
   width: 100%;
   align-content: start;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  grid-auto-rows: 108px;
-  gap: 18px 14px;
+  grid-template-columns: repeat(24, minmax(0, 1fr));
+  grid-auto-rows: 54px;
+  gap: 9px 7px;
 }
 .dashboard-widget {
   position: relative;
@@ -1664,11 +1865,14 @@ onBeforeUnmount(() => {
 }
 .resize-handle {
   position: absolute;
-  right: 2px;
-  bottom: 2px;
-  width: 16px;
-  height: 16px;
+  right: 3px;
+  bottom: 3px;
+  z-index: 1;
+  width: 24px;
+  height: 24px;
   border: 0;
+  border-radius: 5px;
+  background-color: rgb(255 255 255 / 88%);
   background: linear-gradient(
     135deg,
     transparent 45%,
@@ -1682,6 +1886,9 @@ onBeforeUnmount(() => {
   );
   cursor: nwse-resize;
   touch-action: none;
+}
+.resize-handle:hover {
+  background-color: #f0effb;
 }
 .dialog-backdrop {
   position: fixed;
@@ -1740,12 +1947,50 @@ onBeforeUnmount(() => {
   width: 100%;
   min-width: 0;
   height: 38px;
-  padding: 0 10px;
+  padding: 0 12px;
   border: 1px solid #dce1ea;
-  border-radius: 8px;
+  border-radius: 9px;
   background: #fff;
   color: #344054;
   font-size: 12px;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    background-color 0.15s ease;
+}
+.config-fields select {
+  appearance: none;
+  padding-right: 34px;
+  background-image:
+    linear-gradient(45deg, transparent 50%, #667085 50%),
+    linear-gradient(135deg, #667085 50%, transparent 50%);
+  background-position:
+    calc(100% - 17px) 16px,
+    calc(100% - 12px) 16px;
+  background-repeat: no-repeat;
+  background-size: 5px 5px;
+  cursor: pointer;
+}
+.config-fields input:hover,
+.config-fields select:hover:not(:disabled) {
+  border-color: #b7bfd0;
+}
+.config-fields input:focus,
+.config-fields select:focus {
+  border-color: #7772e8;
+  outline: 0;
+  box-shadow: 0 0 0 3px rgb(81 71 217 / 14%);
+}
+.config-fields select:disabled {
+  background-color: #f8f9fc;
+  color: #98a2b3;
+  cursor: not-allowed;
+}
+.device-picker {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1.35fr) minmax(150px, 0.85fr);
+  gap: 8px;
 }
 .config-fields small {
   color: #8992a2;
@@ -1814,14 +2059,17 @@ onBeforeUnmount(() => {
     justify-content: center;
     padding: 5px;
   }
-  .palette-card:has(.preview-box) {
-    min-height: 55px;
+  .palette-preview {
+    width: 48px;
+    min-width: 48px;
   }
-  .preview-box {
-    overflow: hidden;
-    height: 35px;
-    padding: 4px;
-    font-size: 8px;
+  .preview-value-table {
+    width: 38px;
+    height: 30px;
+  }
+  .preview-send-value {
+    width: 40px;
+    height: 22px;
   }
 }
 @media (max-width: 620px) {
@@ -1853,6 +2101,9 @@ onBeforeUnmount(() => {
   .config-fields label,
   .config-note {
     grid-column: 1;
+  }
+  .device-picker {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

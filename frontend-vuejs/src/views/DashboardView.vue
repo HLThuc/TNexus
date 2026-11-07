@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import DashboardEditor from '@/components/DashboardEditor.vue'
+import DashboardPreset from '@/components/DashboardPreset.vue'
 import WorkspaceLayout from '@/components/WorkspaceLayout.vue'
 </script>
 
 <template>
   <WorkspaceLayout>
-    <DashboardEditor />
+    <DashboardPreset />
   </WorkspaceLayout>
 </template>

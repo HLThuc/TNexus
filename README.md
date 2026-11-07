@@ -73,3 +73,5 @@
 - verify email domain
 - check redis search performance
 - setup ssl for mqtt
+- rate limit ws refresh
+- limit ws client number

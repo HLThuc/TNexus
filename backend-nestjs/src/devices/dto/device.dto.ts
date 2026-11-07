@@ -43,7 +43,7 @@ export class GetDevicePagiDto {
   @IsOptional()
   @Type(() => Number)
   @IsInt()
-  @Max(50)
+  @Max(200)
   limit?: number = 10;
 }
 

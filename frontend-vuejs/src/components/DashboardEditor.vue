@@ -1,14 +1,7 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref } from 'vue'
+import { computed, ref } from 'vue'
 
-type WidgetType =
-  | 'action'
-  | 'single-press'
-  | 'switch'
-  | 'signal'
-  | 'text-switch'
-  | 'value'
-  | 'send-value'
+type WidgetType = 'action' | 'switch' | 'signal' | 'text-switch' | 'value' | 'send-value'
 type WidgetDefinition = { type: WidgetType; label: string; description: string }
 type DashboardWidget = { id: number; type: WidgetType; enabled: boolean; value: string }
 type DashboardMode = 'preset' | 'custom'
@@ -20,12 +13,7 @@ type DashboardSnapshot = {
 }
 
 const widgetLibrary: WidgetDefinition[] = [
-  { type: 'action', label: 'Toggle Button', description: 'Toggle a device value' },
-  {
-    type: 'single-press',
-    label: 'Single Press Button',
-    description: 'Send a momentary action to a device',
-  },
+  { type: 'action', label: 'Action Button', description: 'Trigger an action on a device' },
   { type: 'switch', label: 'Switch Button', description: 'Toggle a device attribute' },
   { type: 'signal', label: 'Signal LED', description: 'Show an attribute status' },
   { type: 'text-switch', label: 'Text Switch', description: 'Toggle with ON and OFF labels' },
@@ -44,9 +32,7 @@ const saveNotice = ref('')
 const editorTextarea = ref<HTMLTextAreaElement | null>(null)
 const editorGutter = ref<HTMLElement | null>(null)
 const isCancelDialogOpen = ref(false)
-const pressedWidgetId = ref<number | null>(null)
 let editSnapshot: DashboardSnapshot | null = null
-let pressFeedbackTimeout: ReturnType<typeof setTimeout> | undefined
 const isEditing = computed(() => editingMode.value !== null)
 const activeViewMode = computed(() =>
   isPreviewing.value ? previewMode.value : dashboardMode.value,
@@ -61,19 +47,6 @@ const sandboxedHtml = computed(
   () =>
     `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">${customHtml.value}`,
 )
-
-function pressWidget(widget: DashboardWidget): void {
-  pressedWidgetId.value = widget.id
-  if (pressFeedbackTimeout) clearTimeout(pressFeedbackTimeout)
-  pressFeedbackTimeout = setTimeout(() => {
-    pressedWidgetId.value = null
-    pressFeedbackTimeout = undefined
-  }, 900)
-}
-
-onUnmounted(() => {
-  if (pressFeedbackTimeout) clearTimeout(pressFeedbackTimeout)
-})
 
 function addWidget(type: WidgetType): void {
   widgets.value.push({
@@ -245,7 +218,6 @@ function formatHtml(): void {
             aria-hidden="true"
           >
             <span v-if="widget.type === 'action'" class="sample-action"></span>
-            <span v-else-if="widget.type === 'single-press'" class="sample-single-press"></span>
             <span v-else-if="widget.type === 'switch'" class="sample-switch"><i></i></span>
             <span v-else-if="widget.type === 'signal'" class="sample-led"></span>
             <span v-else-if="widget.type === 'text-switch'" class="sample-text-switch"
@@ -419,17 +391,6 @@ function formatHtml(): void {
               {{ widget.enabled ? 'Action sent' : 'Run action' }}
             </button>
             <button
-              v-else-if="widget.type === 'single-press'"
-              class="widget-single-press"
-              :class="{ 'widget-single-press--sent': pressedWidgetId === widget.id }"
-              type="button"
-              :aria-label="pressedWidgetId === widget.id ? 'Action sent' : 'Press to send action'"
-              @click="pressWidget(widget)"
-            >
-              <span class="single-press-disc" aria-hidden="true"></span>
-              <span>{{ pressedWidgetId === widget.id ? 'Sent' : 'Press' }}</span>
-            </button>
-            <button
               v-else-if="widget.type === 'switch'"
               class="widget-switch"
               :class="{ 'widget-switch--on': widget.enabled }"
@@ -599,14 +560,6 @@ function formatHtml(): void {
   border-radius: 9px;
   background: #059669;
   box-shadow: 0 2px 4px rgb(5 150 105 / 20%);
-}
-.sample-single-press {
-  width: 34px;
-  height: 34px;
-  border: 5px solid #e5e7eb;
-  border-radius: 50%;
-  background: #059669;
-  box-shadow: 0 1px 4px rgb(5 150 105 / 24%);
 }
 .sample-switch {
   display: flex;
@@ -1073,49 +1026,6 @@ function formatHtml(): void {
 }
 .widget-action:hover {
   background: #047857;
-}
-.widget-single-press {
-  display: grid;
-  justify-items: center;
-  gap: 12px;
-  padding: 3px 8px;
-  border: 0;
-  background: transparent;
-  color: #64748b;
-  cursor: pointer;
-  font-size: 11px;
-  font-weight: 600;
-}
-.single-press-disc {
-  width: 58px;
-  height: 58px;
-  border: 7px solid #e5e7eb;
-  border-radius: 50%;
-  background: #10b981;
-  box-shadow:
-    inset 0 1px 2px rgb(255 255 255 / 28%),
-    0 3px 7px rgb(5 150 105 / 22%);
-  transition:
-    transform 0.12s ease,
-    background-color 0.12s ease,
-    box-shadow 0.12s ease;
-}
-.widget-single-press:hover .single-press-disc {
-  background: #059669;
-  box-shadow:
-    inset 0 1px 2px rgb(255 255 255 / 20%),
-    0 4px 10px rgb(5 150 105 / 30%);
-}
-.widget-single-press:active .single-press-disc,
-.widget-single-press--sent .single-press-disc {
-  transform: scale(0.94);
-  background: #047857;
-  box-shadow: inset 0 2px 5px rgb(15 23 42 / 18%);
-}
-.widget-single-press:focus-visible {
-  border-radius: 8px;
-  outline: 2px solid #4f46e5;
-  outline-offset: 3px;
 }
 .widget-switch {
   display: flex;

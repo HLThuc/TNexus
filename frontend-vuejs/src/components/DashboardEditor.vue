@@ -1,236 +1,39 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import CustomCodeEditor from '@/components/dashboard-editor/CustomCodeEditor.vue'
+import WidgetLibrary from '@/components/dashboard-editor/WidgetLibrary.vue'
+import { useDashboardEditor } from '@/composables/useDashboardEditor'
 
-type WidgetType = 'action' | 'switch' | 'signal' | 'text-switch' | 'value' | 'send-value'
-type WidgetDefinition = { type: WidgetType; label: string; description: string }
-type DashboardWidget = { id: number; type: WidgetType; enabled: boolean; value: string }
-type DashboardMode = 'preset' | 'custom'
-type DashboardSnapshot = {
-  mode: DashboardMode
-  widgets: DashboardWidget[]
-  customHtml: string
-  nextWidgetId: number
-}
-
-const widgetLibrary: WidgetDefinition[] = [
-  { type: 'action', label: 'Action Button', description: 'Trigger an action on a device' },
-  { type: 'switch', label: 'Switch Button', description: 'Toggle a device attribute' },
-  { type: 'signal', label: 'Signal LED', description: 'Show an attribute status' },
-  { type: 'text-switch', label: 'Text Switch', description: 'Toggle with ON and OFF labels' },
-  { type: 'value', label: 'Value', description: 'Display a telemetry value' },
-  { type: 'send-value', label: 'Send Value', description: 'Send a value to a device' },
-]
-
-const widgets = ref<DashboardWidget[]>([])
-const dashboardMode = ref<DashboardMode>('preset')
-const editingMode = ref<DashboardMode | null>(null)
-const previewMode = ref<DashboardMode>('preset')
-const customHtml = ref('')
-const isPreviewing = ref(false)
-const nextWidgetId = ref(1)
-const saveNotice = ref('')
-const editorTextarea = ref<HTMLTextAreaElement | null>(null)
-const editorGutter = ref<HTMLElement | null>(null)
-const isCancelDialogOpen = ref(false)
-let editSnapshot: DashboardSnapshot | null = null
-const isEditing = computed(() => editingMode.value !== null)
-const activeViewMode = computed(() =>
-  isPreviewing.value ? previewMode.value : dashboardMode.value,
-)
-const editorLineNumbers = computed(() =>
-  Array.from(
-    { length: Math.max(32, customHtml.value.split('\n').length) },
-    (_, index) => index + 1,
-  ),
-)
-const sandboxedHtml = computed(
-  () =>
-    `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">${customHtml.value}`,
-)
-
-function addWidget(type: WidgetType): void {
-  widgets.value.push({
-    id: nextWidgetId.value++,
-    type,
-    enabled: false,
-    value: '',
-  })
-}
-
-function startDragging(event: DragEvent, type: WidgetType): void {
-  if (editingMode.value !== 'preset') return
-  event.dataTransfer?.setData('application/tnexus-widget', type)
-  if (event.dataTransfer) event.dataTransfer.effectAllowed = 'copy'
-}
-
-function dropWidget(event: DragEvent): void {
-  if (editingMode.value !== 'preset') return
-  const type = event.dataTransfer?.getData('application/tnexus-widget') as WidgetType
-  if (widgetLibrary.some((widget) => widget.type === type)) addWidget(type)
-}
-
-function saveDashboard(): void {
-  if (editingMode.value) dashboardMode.value = editingMode.value
-  editingMode.value = null
-  isPreviewing.value = false
-  editSnapshot = null
-  saveNotice.value = `${dashboardMode.value === 'custom' ? 'Custom' : 'Preset'} dashboard saved in this session.`
-}
-
-function showDashboardPreview(): void {
-  previewMode.value = editingMode.value ?? dashboardMode.value
-  editingMode.value = null
-  isPreviewing.value = true
-  saveNotice.value = ''
-}
-
-function editDashboard(): void {
-  if (!editSnapshot) {
-    editSnapshot = {
-      mode: dashboardMode.value,
-      widgets: widgets.value.map((widget) => ({ ...widget })),
-      customHtml: customHtml.value,
-      nextWidgetId: nextWidgetId.value,
-    }
-  }
-  editingMode.value = activeViewMode.value
-  isPreviewing.value = false
-  saveNotice.value = ''
-}
-
-function cancelDashboardEdit(): void {
-  if (!editSnapshot) {
-    isCancelDialogOpen.value = false
-    editingMode.value = null
-    isPreviewing.value = false
-    return
-  }
-
-  dashboardMode.value = editSnapshot.mode
-  widgets.value = editSnapshot.widgets.map((widget) => ({ ...widget }))
-  customHtml.value = editSnapshot.customHtml
-  nextWidgetId.value = editSnapshot.nextWidgetId
-  editingMode.value = null
-  isPreviewing.value = false
-  previewMode.value = dashboardMode.value
-  editSnapshot = null
-  saveNotice.value = ''
-  isCancelDialogOpen.value = false
-}
-
-function syncEditorGutter(event: Event): void {
-  if (editorGutter.value) {
-    editorGutter.value.scrollTop = (event.target as HTMLTextAreaElement).scrollTop
-  }
-}
-
-function formatHtml(): void {
-  const template = document.createElement('template')
-  template.innerHTML = customHtml.value.trim()
-  const voidElements = new Set([
-    'area',
-    'base',
-    'br',
-    'col',
-    'embed',
-    'hr',
-    'img',
-    'input',
-    'link',
-    'meta',
-    'param',
-    'source',
-    'track',
-    'wbr',
-  ])
-
-  function formatNode(node: Node, depth: number): string {
-    const indent = '  '.repeat(depth)
-    if (node.nodeType === Node.TEXT_NODE) {
-      const text = node.textContent?.trim()
-      if (!text) return ''
-      if (node.parentElement?.matches('script, style, pre, textarea'))
-        return `${indent}${node.textContent?.trimEnd()}`
-      return `${indent}${text}`
-    }
-    if (node.nodeType === Node.COMMENT_NODE) return `${indent}<!--${node.textContent ?? ''}-->`
-    if (!(node instanceof Element)) return ''
-
-    const attributes = Array.from(node.attributes)
-      .map((attribute) => ` ${attribute.name}="${attribute.value.replaceAll('"', '&quot;')}"`)
-      .join('')
-    const openingTag = `<${node.tagName.toLowerCase()}${attributes}>`
-    if (voidElements.has(node.tagName.toLowerCase())) return `${indent}${openingTag}`
-    const children = Array.from(node.childNodes)
-      .map((child) => formatNode(child, depth + 1))
-      .filter(Boolean)
-    if (!children.length) return `${indent}${openingTag}</${node.tagName.toLowerCase()}>`
-    if (node.matches('script, style, pre, textarea')) {
-      return `${indent}${openingTag}${node.textContent ?? ''}</${node.tagName.toLowerCase()}>`
-    }
-    return `${indent}${openingTag}\n${children.join('\n')}\n${indent}</${node.tagName.toLowerCase()}>`
-  }
-
-  customHtml.value = Array.from(template.content.childNodes)
-    .map((node) => formatNode(node, 0))
-    .filter(Boolean)
-    .join('\n')
-  editorTextarea.value?.focus()
-}
+const {
+  widgets,
+  editingMode,
+  customHtml,
+  isPreviewing,
+  saveNotice,
+  isCancelDialogOpen,
+  isEditing,
+  activeViewMode,
+  sandboxedHtml,
+  widgetLibrary,
+  addWidget,
+  removeWidget,
+  startDragging,
+  dropWidget,
+  saveDashboard,
+  showDashboardPreview,
+  editDashboard,
+  cancelDashboardEdit,
+  toggleEditingMode,
+} = useDashboardEditor()
 </script>
 
 <template>
-  <aside
+  <WidgetLibrary
     v-if="isEditing"
-    class="widget-library"
-    :class="{ 'widget-library--disabled': editingMode === 'custom' }"
-    aria-label="Widget library"
-  >
-    <RouterLink class="library-brand" to="/dashboard" aria-label="TNexus dashboard">
-      <span class="brand-mark">T</span>
-      <span>Nexus</span>
-    </RouterLink>
-    <div class="library-content">
-      <h2>Widget Library</h2>
-      <p class="library-hint">
-        {{
-          editingMode === 'custom'
-            ? 'Widgets are unavailable in custom HTML mode.'
-            : 'Drag a widget onto your dashboard, or select it to add.'
-        }}
-      </p>
-      <div class="widget-palette">
-        <button
-          v-for="widget in widgetLibrary"
-          :key="widget.type"
-          class="palette-card"
-          type="button"
-          :draggable="editingMode === 'preset'"
-          :disabled="editingMode === 'custom'"
-          :aria-label="`Add ${widget.label}`"
-          :title="widget.description"
-          @click="editingMode === 'preset' && addWidget(widget.type)"
-          @dragstart="startDragging($event, widget.type)"
-        >
-          <span
-            class="palette-preview"
-            :class="`palette-preview--${widget.type}`"
-            aria-hidden="true"
-          >
-            <span v-if="widget.type === 'action'" class="sample-action"></span>
-            <span v-else-if="widget.type === 'switch'" class="sample-switch"><i></i></span>
-            <span v-else-if="widget.type === 'signal'" class="sample-led"></span>
-            <span v-else-if="widget.type === 'text-switch'" class="sample-text-switch"
-              ><i>ON</i><i>OFF</i></span
-            >
-            <span v-else-if="widget.type === 'value'" class="sample-value">value from device</span>
-            <span v-else class="sample-send-value">send value to device</span>
-          </span>
-          <span class="palette-label">{{ widget.label }}</span>
-        </button>
-      </div>
-    </div>
-  </aside>
+    :widgets="widgetLibrary"
+    :mode="editingMode!"
+    @add="addWidget"
+    @drag-start="startDragging"
+  />
 
   <section class="dashboard-page" aria-labelledby="dashboard-overview-title">
     <header class="dashboard-overview">
@@ -246,11 +49,7 @@ function formatHtml(): void {
           </svg>
           Save
         </button>
-        <button
-          class="button"
-          type="button"
-          @click="editingMode = editingMode === 'preset' ? 'custom' : 'preset'"
-        >
+        <button class="button" type="button" @click="toggleEditingMode">
           {{ editingMode === 'custom' ? 'Preset' : 'Custom' }}
         </button>
         <button class="button button--muted" type="button" @click="showDashboardPreview">
@@ -292,44 +91,7 @@ function formatHtml(): void {
       @dragover.prevent
       @drop.prevent="isEditing && dropWidget($event)"
     >
-      <div v-if="editingMode === 'custom'" class="custom-editor">
-        <div class="editor-toolbar">
-          <span class="editor-language"><span aria-hidden="true">5</span> HTML Template</span>
-          <div class="editor-tools">
-            <button type="button" @click="formatHtml">
-              <svg viewBox="0 0 20 20" aria-hidden="true">
-                <path
-                  d="m11.5 2.5 1.2 3.2 3.2 1.2-3.2 1.2-1.2 3.2-1.2-3.2-3.2-1.2 3.2-1.2 1.2-3.2ZM5 11l.8 2.2L8 14l-2.2.8L5 17l-.8-2.2L2 14l2.2-.8L5 11ZM16 12l.7 1.8 1.8.7-1.8.7L16 17l-.7-1.8-1.8-.7 1.8-.7L16 12Z"
-                />
-              </svg>
-              Format
-            </button>
-            <button type="button" @click="customHtml = ''">
-              <svg viewBox="0 0 20 20" aria-hidden="true">
-                <path d="M4 5h12M8 5V3.5h4V5m2 0-.7 11H6.7L6 5m2.5 3v5m3-5v5" />
-              </svg>
-              Clear
-            </button>
-          </div>
-        </div>
-        <div class="code-editor">
-          <div ref="editorGutter" class="editor-gutter" aria-hidden="true">
-            <span v-for="line in editorLineNumbers" :key="line">{{ line }}</span>
-          </div>
-          <textarea
-            ref="editorTextarea"
-            v-model="customHtml"
-            class="html-editor-input"
-            aria-label="HTML template editor"
-            autocomplete="off"
-            autocapitalize="off"
-            spellcheck="false"
-            wrap="off"
-            @scroll="syncEditorGutter"
-          ></textarea>
-        </div>
-        <footer class="editor-status"><span></span>Live Compiler Ready</footer>
-      </div>
+      <CustomCodeEditor v-if="editingMode === 'custom'" v-model="customHtml" />
 
       <iframe
         v-else-if="!isEditing && activeViewMode === 'custom'"
@@ -376,7 +138,7 @@ function formatHtml(): void {
               class="remove-widget"
               type="button"
               :aria-label="`Remove ${widgetLibrary.find((item) => item.type === widget.type)?.label}`"
-              @click="widgets = widgets.filter((item) => item.id !== widget.id)"
+              @click="removeWidget(widget.id)"
             >
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15" /></svg>
             </button>
@@ -460,197 +222,6 @@ function formatHtml(): void {
 </template>
 
 <style scoped>
-.widget-library {
-  position: fixed;
-  inset: 0 auto 0 0;
-  z-index: 5;
-  display: flex;
-  width: 240px;
-  flex-direction: column;
-  border-right: 1px solid #e8e9ef;
-  background: #fff;
-}
-.library-brand {
-  display: flex;
-  height: 88px;
-  min-height: 88px;
-  align-items: center;
-  gap: 7px;
-  padding: 0 24px;
-  border-bottom: 1px solid #e8e9ef;
-  color: #202233;
-  font-size: 23px;
-  font-weight: 500;
-  letter-spacing: -0.5px;
-}
-.brand-mark {
-  display: grid;
-  width: 36px;
-  height: 36px;
-  place-items: center;
-  border-radius: 10px;
-  background: #4f46c7;
-  color: #fff;
-  font-size: 22px;
-  font-weight: 600;
-}
-.library-content {
-  min-height: 0;
-  overflow: auto;
-  padding: 25px 12px 20px 20px;
-}
-.library-content h2 {
-  margin: 0 0 7px;
-  color: #687386;
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.55px;
-  text-transform: uppercase;
-}
-.library-hint {
-  margin: 0 8px 17px 0;
-  color: #98a1b1;
-  font-size: 11px;
-  line-height: 1.45;
-}
-.widget-palette {
-  display: grid;
-  gap: 12px;
-}
-.palette-card {
-  display: flex;
-  min-height: 57px;
-  align-items: center;
-  gap: 12px;
-  padding: 9px 12px;
-  border: 1px solid #e5e7eb;
-  border-radius: 9px;
-  background: #fff;
-  color: #263144;
-  cursor: grab;
-  text-align: left;
-  box-shadow: 0 1px 2px rgb(15 23 42 / 5%);
-  transition:
-    border-color 0.15s ease,
-    box-shadow 0.15s ease,
-    transform 0.15s ease;
-}
-.palette-card:hover {
-  transform: translateY(-1px);
-  border-color: #c9c7f1;
-  box-shadow: 0 5px 14px rgb(35 39 75 / 8%);
-}
-.palette-card:active {
-  cursor: grabbing;
-}
-.palette-label {
-  font-size: 13px;
-  font-weight: 500;
-}
-.palette-preview {
-  display: flex;
-  width: 44px;
-  min-width: 44px;
-  align-items: center;
-  justify-content: center;
-}
-.sample-action {
-  width: 33px;
-  height: 32px;
-  border-radius: 9px;
-  background: #059669;
-  box-shadow: 0 2px 4px rgb(5 150 105 / 20%);
-}
-.sample-switch {
-  display: flex;
-  width: 44px;
-  height: 24px;
-  align-items: center;
-  justify-content: flex-end;
-  padding: 3px;
-  border: 1px solid #059669;
-  border-radius: 20px;
-  background: #10b981;
-}
-.sample-switch i {
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: #fff;
-}
-.sample-led {
-  width: 17px;
-  height: 17px;
-  border-radius: 50%;
-  background: #10b981;
-  box-shadow:
-    0 0 0 4px #d1fae5,
-    0 1px 5px rgb(5 150 105 / 25%);
-}
-.sample-text-switch {
-  display: flex;
-  overflow: hidden;
-  border: 1px solid #d5dbe5;
-  border-radius: 5px;
-  color: #059669;
-  font-size: 9px;
-  font-style: normal;
-  font-weight: 700;
-}
-.sample-text-switch i {
-  padding: 6px 5px;
-  font-style: normal;
-}
-.sample-text-switch i:last-child {
-  background: #10b981;
-  color: #fff;
-}
-.palette-preview--value,
-.palette-preview--send-value {
-  width: 100%;
-  min-height: 58px;
-  align-items: flex-start;
-  justify-content: flex-start;
-  padding: 8px;
-  border: 1px solid #bbf7d0;
-  border-radius: 4px;
-  background: #f0fdf4;
-  color: #10b981;
-  font-size: 10px;
-}
-.palette-preview--send-value {
-  border-color: #67e8f9;
-  background: #fff;
-  color: #06b6d4;
-}
-.palette-card:has(.palette-preview--value),
-.palette-card:has(.palette-preview--send-value) {
-  min-height: 90px;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 7px;
-  padding: 8px 12px;
-}
-.palette-card:has(.palette-preview--value) .palette-label,
-.palette-card:has(.palette-preview--send-value) .palette-label {
-  align-self: center;
-}
-.widget-library--disabled .library-content {
-  color: #a7afbd;
-}
-.widget-library--disabled .library-hint,
-.widget-library--disabled .library-content h2 {
-  color: #b6bdc9;
-}
-.widget-library--disabled .palette-card {
-  opacity: 0.52;
-  cursor: not-allowed;
-}
-.widget-library--disabled .palette-card:hover {
-  transform: none;
-  border-color: #e5e7eb;
-  box-shadow: 0 1px 2px rgb(15 23 42 / 5%);
-}
 .dashboard-page {
   display: flex;
   min-height: calc(100vh - 88px);
@@ -768,135 +339,6 @@ function formatHtml(): void {
   min-height: 420px;
   overflow: hidden;
   padding: 0;
-}
-.custom-editor {
-  display: flex;
-  min-width: 0;
-  min-height: 0;
-  flex: 1;
-  flex-direction: column;
-  overflow: hidden;
-  border: 1px solid #252e40;
-  border-radius: 14px;
-  background: #0f172a;
-  color: #d7deeb;
-}
-.editor-toolbar {
-  display: flex;
-  min-height: 49px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 0 16px;
-  border-bottom: 1px solid #344054;
-}
-.editor-language {
-  display: inline-flex;
-  min-height: 28px;
-  align-items: center;
-  gap: 8px;
-  padding: 0 12px;
-  border-radius: 8px;
-  background: #5b55e7;
-  color: #fff;
-  font-size: 11px;
-  font-weight: 600;
-}
-.editor-language > span {
-  color: #ffd166;
-  font-size: 13px;
-  font-weight: 800;
-}
-.editor-tools {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-}
-.editor-tools button {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 6px 0;
-  border: 0;
-  background: transparent;
-  color: #95a1b5;
-  cursor: pointer;
-  font-size: 11px;
-}
-.editor-tools button:hover {
-  color: #fff;
-}
-.editor-tools svg {
-  width: 14px;
-  height: 14px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.code-editor {
-  display: grid;
-  min-height: 0;
-  flex: 1;
-  grid-template-columns: 48px minmax(0, 1fr);
-  overflow: hidden;
-}
-.editor-gutter {
-  overflow: hidden;
-  padding: 14px 10px 14px 0;
-  border-right: 1px solid rgb(71 85 105 / 18%);
-  color: #526179;
-  text-align: right;
-  user-select: none;
-}
-.editor-gutter span {
-  display: block;
-  height: 28px;
-  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
-  font-size: 12px;
-  line-height: 28px;
-}
-.html-editor-input {
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-  overflow: auto;
-  padding: 14px 16px;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: #d7deeb;
-  caret-color: #a5b4fc;
-  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
-  font-size: 12px;
-  line-height: 28px;
-  resize: none;
-  tab-size: 2;
-  white-space: pre;
-}
-.html-editor-input::placeholder {
-  color: #59677e;
-}
-.html-editor-input:focus-visible {
-  outline: 0;
-}
-.editor-status {
-  display: flex;
-  min-height: 28px;
-  align-items: center;
-  gap: 8px;
-  padding: 0 15px;
-  border-top: 1px solid #252e40;
-  color: #8d9ab0;
-  font-size: 10px;
-}
-.editor-status span {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #10b981;
-  box-shadow: 0 0 0 3px rgb(16 185 129 / 12%);
 }
 .custom-dashboard-preview {
   display: block;
@@ -1211,9 +653,6 @@ function formatHtml(): void {
   color: #fff;
 }
 @media (max-width: 760px) {
-  .widget-library {
-    width: 240px;
-  }
   .dashboard-page {
     min-height: calc(100vh - 72px);
   }
@@ -1256,24 +695,6 @@ function formatHtml(): void {
   }
   .dashboard-widget-grid {
     grid-template-columns: 1fr;
-  }
-  .editor-toolbar {
-    gap: 8px;
-    padding-right: 8px;
-    padding-left: 8px;
-  }
-  .editor-language {
-    gap: 5px;
-    padding-right: 8px;
-    padding-left: 8px;
-    font-size: 10px;
-  }
-  .editor-tools {
-    gap: 8px;
-  }
-  .editor-tools button {
-    gap: 3px;
-    font-size: 10px;
   }
 }
 </style>

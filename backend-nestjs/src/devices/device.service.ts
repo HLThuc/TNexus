@@ -1,8 +1,8 @@
 import { JwtFullData, JwtPayload } from '@/auth/constants/auth.data';
-import { EventService } from '@/events/event.service';
 import { RedisService } from '@/redis/redis.service';
 import { PaginationResponse } from '@/shared/dtos/pagination.dto';
 import { isPlainObject, validateInstance } from '@/shared/utils/common.util';
+import { MqttPublish } from '@/shared/utils/mqtt.util';
 import { UserRoleEnum } from '@/users/constants/user.data';
 import { UserService } from '@/users/user.service';
 import {
@@ -26,7 +26,6 @@ import { DataSource } from 'typeorm/browser';
 import { DeviceData, DeviceStatusEnum, DeviceStatusRp, DeviceStatusRq } from './constants/device.data';
 import { CreateDeviceDto, DeviceDataDto, UpdateDeviceDto } from './dto/device.dto';
 import { Device } from './entities/device.entity';
-import { DeviceStatusEvent } from './events/device-status.event';
 
 @Injectable()
 export class DeviceService implements OnModuleInit {
@@ -62,7 +61,6 @@ export class DeviceService implements OnModuleInit {
     private readonly userService: UserService,
     private readonly redisService: RedisService,
     private readonly eventEmitter: EventEmitter2,
-    private readonly eventService: EventService,
     private readonly configService: ConfigService,
     @InjectDataSource()
     private readonly dataSource: DataSource,
@@ -331,13 +329,7 @@ export class DeviceService implements OnModuleInit {
         reject(new RequestTimeoutException(`get device status timed out!`));
       }, 3000);
       this.deviceStatusMap.set(currentRqId, { resolve, reject, timer });
-      this.eventEmitter.emit(
-        DeviceStatusEvent.EVENT,
-        new DeviceStatusEvent({
-          deviceTokens: deviceTokens,
-          requestId: currentRqId.toString(),
-        }),
-      );
+      MqttPublish.deviceStatus(this.eventEmitter, currentRqId.toString(), deviceTokens);
     });
     return isPlainObject(result) ? result : {};
   }
@@ -351,13 +343,7 @@ export class DeviceService implements OnModuleInit {
         reject(new RequestTimeoutException(`get device status timed out!`));
       }, 3000);
       this.deviceStatusMap.set(currentRqId, { resolve, reject, timer });
-      this.eventEmitter.emit(
-        DeviceStatusEvent.EVENT,
-        new DeviceStatusEvent({
-          deviceTokens: [token],
-          requestId: currentRqId.toString(),
-        }),
-      );
+      MqttPublish.deviceStatus(this.eventEmitter, currentRqId.toString(), [token]);
     });
     if (isPlainObject(result) && result[token]) {
       return DeviceStatusEnum.ONLINE;

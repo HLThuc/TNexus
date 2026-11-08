@@ -8,6 +8,7 @@ import { CompareOperatorEnum } from '@/shared/data/common.enum';
 import { getDataType } from '@/shared/utils/common.util';
 import { compareTelemetryData } from '@/shared/utils/compare.util';
 import { singleFlightLock } from '@/shared/utils/distributed-lock.util';
+import { MqttPublish } from '@/shared/utils/mqtt.util';
 import { publishWebsocketMessage } from '@/shared/utils/websocket.ultil';
 import { RedisWebsocketDto } from '@/worker/websockets/constants/websocket.dto';
 import { BadGatewayException, BadRequestException, Injectable, Logger } from '@nestjs/common';
@@ -18,7 +19,6 @@ import { DataSource } from 'typeorm/browser';
 import { AttributeData, AttributeScopeEnum, SaveAttributeType } from './constants/attribute.data';
 import { DeleteAttributeDto } from './dto/attribute.dto';
 import { Attribute } from './entities/attribute.entity';
-import { SharedAttributeUpdateEvent } from './events/shared-attribute-update.event';
 
 @Injectable()
 export class AttributeService {
@@ -204,13 +204,7 @@ export class AttributeService {
     };
     await publishWebsocketMessage(this.redisService, AttributeScopeToWsChanel[scope], wsMessage);
     if (scope === AttributeScopeEnum.SHARED) {
-      this.eventEmitter.emit(
-        SharedAttributeUpdateEvent.EVENT,
-        new SharedAttributeUpdateEvent({
-          deviceToken: device.token,
-          data,
-        }),
-      );
+      MqttPublish.updateSharedAttributes(this.eventEmitter, device.token, data);
     }
     for (const [key, value] of dataPairs) {
       try {

@@ -1,10 +1,474 @@
 <script setup lang="ts">
-import DashboardPreset from '@/components/DashboardPreset.vue'
+import { onMounted, ref } from 'vue'
+import DashboardGrid from '@/components/dashboard/DashboardGrid.vue'
+import WidgetConfigModal from '@/components/dashboard/WidgetConfigModal.vue'
+import WidgetLibrary from '@/components/dashboard/WidgetLibrary.vue'
 import WorkspaceLayout from '@/components/WorkspaceLayout.vue'
+import { useDashboard } from '@/composables/useDashboard'
+import { useWebSocket } from '@/composables/useWebSocket'
+import { useWidgetData } from '@/composables/useWidgetData'
+import { WIDGET_LIBRARY, widgetKey, type DashboardWidget, type WidgetType } from '@/types/dashboard'
+
+const {
+  widgets,
+  devices,
+  gridLayout,
+  gridInstance,
+  isLoading,
+  isSaving,
+  isEditing,
+  isPreviewing,
+  isConfigOpen,
+  selectedWidget,
+  errorMessage,
+  statusMessage,
+  isEmpty,
+  layoutFromWidgets,
+  syncGridLayout,
+  addWidget,
+  addWidgetAt,
+  removeWidget,
+  beginEdit,
+  cancelEdit,
+  showPreview,
+  backToEdit,
+  loadDashboard,
+  saveDashboard,
+  openConfig,
+  closeConfig,
+} = useDashboard()
+const { currentValues, socketStatus } = useWebSocket(widgets, errorMessage)
+const { sendInputs, pendingPresses, toggleWidget, pressWidget, submitSendValue, loadWidgetValues } =
+  useWidgetData(widgets, currentValues, isEditing, errorMessage, statusMessage)
+const canvas = ref<HTMLElement | null>(null)
+let suppressWidgetClick = false
+
+function startLibraryDrag(event: DragEvent, type: WidgetType): void {
+  event.dataTransfer?.setData('application/tnexus-new-widget', type)
+  if (event.dataTransfer) event.dataTransfer.effectAllowed = 'copy'
+}
+
+function dropPosition(event: DragEvent): { x: number; y: number } {
+  const bounds = canvas.value?.getBoundingClientRect()
+  if (!bounds || !canvas.value) return { x: 0, y: 0 }
+  const styles = window.getComputedStyle(canvas.value)
+  const paddingLeft = Number.parseFloat(styles.paddingLeft) || 0
+  const paddingRight = Number.parseFloat(styles.paddingRight) || 0
+  const paddingTop = Number.parseFloat(styles.paddingTop) || 0
+  const columnWidth = (bounds.width - paddingLeft - paddingRight) / 12
+  const rowStep = 124
+  return {
+    x: Math.max(
+      0,
+      Math.min(11, Math.floor((event.clientX - bounds.left - paddingLeft) / columnWidth)),
+    ),
+    y: Math.max(0, Math.floor((event.clientY - bounds.top - paddingTop) / rowStep)),
+  }
+}
+
+function dropOnCanvas(event: DragEvent): void {
+  if (!isEditing.value) return
+  const type = event.dataTransfer?.getData('application/tnexus-new-widget') as WidgetType
+  const { x, y } = dropPosition(event)
+  if (WIDGET_LIBRARY.some((item) => item.type === type)) addWidgetAt(type, x, y)
+}
+
+function handleWidgetClick(widget: DashboardWidget): void {
+  if (suppressWidgetClick) {
+    suppressWidgetClick = false
+    return
+  }
+  if (!isEditing.value || isConfigOpen.value) return
+  openConfig(widget)
+}
+
+function finishGridInteraction(): void {
+  suppressWidgetClick = true
+  window.setTimeout(() => {
+    gridLayout.value = layoutFromWidgets()
+    gridInstance.value += 1
+  }, 0)
+}
+
+function finishGridResize(): void {
+  suppressWidgetClick = true
+  window.setTimeout(() => (suppressWidgetClick = false), 0)
+}
+
+onMounted(() => void loadDashboard(loadWidgetValues))
 </script>
 
 <template>
   <WorkspaceLayout>
-    <DashboardPreset />
+    <WidgetLibrary
+      v-if="isEditing"
+      :widgets="WIDGET_LIBRARY"
+      @add="addWidget"
+      @drag-start="startLibraryDrag"
+    />
+
+    <section class="dashboard-page" aria-labelledby="dashboard-overview-title">
+      <header class="dashboard-overview">
+        <div class="overview-copy">
+          <h2 id="dashboard-overview-title">System Overview</h2>
+          <p>Monitor live device metrics, telemetry, and system actions.</p>
+        </div>
+        <div class="dashboard-actions">
+          <span v-if="statusMessage" class="save-notice" role="status">{{ statusMessage }}</span>
+          <template v-if="isEditing">
+            <button
+              class="button button--primary"
+              type="button"
+              :disabled="isSaving"
+              @click="saveDashboard"
+            >
+              <svg viewBox="0 0 20 20" aria-hidden="true">
+                <path d="M4 3.5h10l2 2v11H4z" />
+                <path d="M7 3.5v5h6v-5M7 16v-4h6v4" />
+              </svg>
+              {{ isSaving ? 'Saving…' : 'Save' }}
+            </button>
+            <button
+              class="button"
+              type="button"
+              @click="
+                statusMessage = 'Custom dashboard editing will be available in a later update.'
+              "
+            >
+              Custom
+            </button>
+            <button class="button button--muted" type="button" @click="showPreview">
+              <svg viewBox="0 0 20 20" aria-hidden="true">
+                <path d="M2.5 10s2.7-5 7.5-5 7.5 5 7.5 5-2.7 5-7.5 5-7.5-5-7.5-5Z" />
+                <circle cx="10" cy="10" r="2" />
+              </svg>
+              Preview
+            </button>
+            <button class="button button--cancel" type="button" @click="cancelEdit">Cancel</button>
+          </template>
+          <button
+            v-else
+            class="button"
+            type="button"
+            :disabled="isLoading"
+            @click="isPreviewing ? backToEdit() : beginEdit()"
+          >
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+              <path
+                d="M11.5 4.5H5.25A1.25 1.25 0 0 0 4 5.75v9A1.25 1.25 0 0 0 5.25 16h9a1.25 1.25 0 0 0 1.25-1.25V8.5"
+              />
+              <path d="m9 11 1.25-.25 5.8-5.8a1.06 1.06 0 0 0-1.5-1.5l-5.8 5.8L8.5 10.5 9 11Z" />
+            </svg>
+            {{ isPreviewing ? 'Back to Edit' : 'Edit' }}
+          </button>
+          <span
+            class="connection-status"
+            :class="`connection-status--${socketStatus}`"
+            aria-label="WebSocket status"
+          >
+            {{
+              socketStatus === 'connected'
+                ? 'Live'
+                : socketStatus === 'connecting'
+                  ? 'Connecting'
+                  : 'Offline'
+            }}
+          </span>
+        </div>
+      </header>
+
+      <div v-if="errorMessage" class="dashboard-alert" role="alert">
+        <span>{{ errorMessage }}</span>
+        <button type="button" aria-label="Dismiss message" @click="errorMessage = ''">×</button>
+      </div>
+      <div
+        ref="canvas"
+        class="dashboard-canvas"
+        :class="{
+          'dashboard-canvas--editing': isEditing,
+          'dashboard-canvas--empty': isEmpty || isLoading,
+        }"
+        @dragover.prevent
+        @drop.prevent="dropOnCanvas"
+      >
+        <div v-if="isLoading" class="loading-state" role="status">Loading dashboard…</div>
+        <div v-else-if="isEmpty" class="empty-state">
+          <span class="empty-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <rect x="4" y="4" width="6" height="6" rx="1.5" />
+              <rect x="14" y="4" width="6" height="6" rx="1.5" />
+              <rect x="4" y="14" width="6" height="6" rx="1.5" />
+              <rect x="14" y="14" width="6" height="6" rx="1.5" />
+            </svg>
+          </span>
+          <h3>
+            {{ isEditing ? 'Drop widgets to build your dashboard' : 'Custom Widgets Grid Area' }}
+          </h3>
+          <p>
+            {{
+              isEditing
+                ? 'Choose a widget from the library or drag it here. Configure each widget before saving.'
+                : 'Use the Edit button on the top right to customize grid layouts and add device widgets.'
+            }}
+          </p>
+        </div>
+        <DashboardGrid
+          v-else
+          :widgets="widgets"
+          :layout="gridLayout"
+          :grid-instance="gridInstance"
+          :is-editing="isEditing"
+          :is-config-open="isConfigOpen"
+          :current-values="currentValues"
+          :pending-presses="pendingPresses"
+          :send-inputs="sendInputs"
+          @layout-updated="syncGridLayout"
+          @resize="(widget, height, width) => (widget.layout = { ...widget.layout, width, height })"
+          @move="suppressWidgetClick = true"
+          @moved="finishGridInteraction"
+          @resized="finishGridResize"
+          @widget-click="handleWidgetClick"
+          @widget-pointer-down="suppressWidgetClick = false"
+          @remove="removeWidget"
+          @toggle="(widget, value) => toggleWidget(widget, value)"
+          @press="pressWidget"
+          @submit-send-value="submitSendValue"
+          @send-input="(widget, value) => (sendInputs[widgetKey(widget)] = value)"
+        />
+      </div>
+
+      <WidgetConfigModal
+        v-if="isConfigOpen && selectedWidget"
+        :widget="selectedWidget"
+        :devices="devices"
+        @close="closeConfig"
+        @save="closeConfig"
+      />
+    </section>
   </WorkspaceLayout>
 </template>
+
+<style scoped>
+.dashboard-page {
+  display: flex;
+  min-height: calc(100vh - 88px);
+  flex-direction: column;
+}
+.dashboard-overview {
+  display: flex;
+  min-height: 100px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 18px 20px 18px 22px;
+  background: #f7f8ff;
+}
+.dashboard-overview h2 {
+  margin: 0 0 3px;
+  color: #171d31;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+}
+.dashboard-overview p {
+  margin: 0;
+  color: #71809c;
+  font-size: 12px;
+}
+.dashboard-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 10px;
+}
+.dashboard-page :deep(.button) {
+  display: inline-flex;
+  min-width: 88px;
+  height: 34px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #fff;
+  color: #475569;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 4%);
+}
+.dashboard-page :deep(.button:hover:not(:disabled)) {
+  border-color: #c7c9ed;
+  color: #4f46c7;
+}
+.dashboard-page :deep(.button:disabled) {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.dashboard-page :deep(.button svg) {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.dashboard-page :deep(.button--primary) {
+  border-color: #4f46e5;
+  background: #4f46e5;
+  color: #fff;
+}
+.dashboard-page :deep(.button--primary:hover:not(:disabled)) {
+  border-color: #4338ca;
+  background: #4338ca;
+  color: #fff;
+}
+.dashboard-page :deep(.button--muted) {
+  color: #94a3b8;
+}
+.dashboard-page :deep(.button--cancel) {
+  border-color: #f0d7d5;
+  color: #b42318;
+}
+.dashboard-page :deep(.button--cancel:hover:not(:disabled)) {
+  border-color: #e7aaa5;
+  background: #fff7f6;
+  color: #b42318;
+}
+.save-notice {
+  max-width: 230px;
+  color: #13865e;
+  font-size: 11px;
+}
+.connection-status {
+  color: #98a1b1;
+  font-size: 10px;
+}
+.connection-status--connected {
+  color: #13865e;
+}
+.connection-status--connecting {
+  color: #b7791f;
+}
+.dashboard-canvas {
+  position: relative;
+  display: flex;
+  min-height: 420px;
+  flex: 1;
+  padding: 30px 22px;
+  background: #fff;
+}
+.dashboard-canvas--editing {
+  outline: 2px dashed transparent;
+  outline-offset: -10px;
+  transition: outline-color 0.15s;
+}
+.dashboard-canvas--editing:focus-within,
+.dashboard-canvas--editing:hover {
+  outline-color: #e4e3fa;
+}
+.dashboard-canvas--empty {
+  align-items: center;
+  justify-content: center;
+}
+.dashboard-alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  padding: 10px 24px;
+  background: #fff3f1;
+  color: #b42318;
+  font-size: 12px;
+}
+.dashboard-alert button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 20px;
+}
+.loading-state {
+  color: #71809c;
+  font-size: 13px;
+}
+.empty-state {
+  display: flex;
+  width: min(100%, 390px);
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.empty-icon {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 9px;
+  place-items: center;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #f8fafc;
+}
+.empty-icon svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: #94a3b8;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.empty-state h3 {
+  max-width: 250px;
+  margin: 0 0 7px;
+  color: #253047;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+.empty-state p {
+  max-width: 390px;
+  margin: 0;
+  color: #71809c;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.dashboard-page :deep(.remove-widget:focus-visible),
+.dashboard-page :deep(.button:focus-visible) {
+  outline: 3px solid rgb(79 70 199 / 24%);
+  outline-offset: 2px;
+}
+@media (max-width: 980px) {
+  .dashboard-actions {
+    gap: 6px;
+  }
+  .dashboard-page :deep(.dashboard-actions .button) {
+    min-width: 70px;
+    padding: 0 8px;
+  }
+  .dashboard-overview {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .save-notice {
+    max-width: none;
+  }
+}
+@media (max-width: 620px) {
+  .dashboard-overview {
+    padding: 18px;
+  }
+  .dashboard-overview h2 {
+    font-size: 21px;
+  }
+  .dashboard-actions {
+    flex-wrap: wrap;
+  }
+  .dashboard-canvas {
+    padding: 20px 14px;
+    overflow-x: auto;
+  }
+}
+</style>

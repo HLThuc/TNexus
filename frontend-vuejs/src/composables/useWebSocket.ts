@@ -1,0 +1,236 @@
+import {
+  liveValueKey,
+  normalizeScope,
+  widgetKey,
+  type DashboardWidget,
+  type LiveValue,
+  type LiveValueUpdate,
+} from '@/types/dashboard'
+import { computed, onBeforeUnmount, ref, watch, type Ref } from 'vue'
+
+export type SocketStatus = 'disconnected' | 'connecting' | 'connected'
+
+export function useWebSocket(widgets: Ref<DashboardWidget[]>, errorMessage: Ref<string>) {
+  const currentValues = ref<Record<string, LiveValue>>({})
+  const socketStatus = ref<SocketStatus>('disconnected')
+  const subscribedChannels = new Set<string>()
+  const liveWidgetsByKey = new Map<string, DashboardWidget[]>()
+  const pendingLiveValues = new Map<string, LiveValueUpdate>()
+  let socket: WebSocket | null = null
+  let reconnectTimer: number | undefined
+  let refreshTimer: number | undefined
+  let liveUpdateFrame: number | undefined
+  let reconnectAttempt = 0
+  let isDisposed = false
+
+  const activeChannels = computed(() => {
+    const channels = new Set<string>()
+    for (const widget of widgets.value) {
+      const scope = normalizeScope(widget.target.scope)
+      if (scope === 'TELEMETRY') channels.add('EVENT')
+      if (scope === 'CLIENT_ATTRIBUTE') channels.add('CLIENT-ATTRIBUTE')
+      if (scope === 'SERVER_ATTRIBUTE') channels.add('SERVER-ATTRIBUTE')
+      if (scope === 'SHARED_ATTRIBUTE') channels.add('SHARED-ATTRIBUTE')
+    }
+    return [...channels]
+  })
+
+  function rebuildLiveWidgetIndex(): void {
+    liveWidgetsByKey.clear()
+    for (const widget of widgets.value) {
+      const { deviceId, metricName } = widget.target
+      if (!deviceId || !metricName) continue
+      const key = liveValueKey(deviceId, metricName)
+      const matches = liveWidgetsByKey.get(key) ?? []
+      matches.push(widget)
+      liveWidgetsByKey.set(key, matches)
+    }
+  }
+
+  watch(
+    () =>
+      widgets.value.map(
+        (widget) =>
+          `${widget.id}/${widget.target.deviceId || ''}/${widget.target.metricName || ''}`,
+      ),
+    rebuildLiveWidgetIndex,
+    { immediate: true },
+  )
+
+  function refreshAccessToken(): void {
+    const accessToken = sessionStorage.getItem('tnexus_access_token')
+    if (!accessToken) return
+    try {
+      const encodedPayload = accessToken.split('.')[1]?.replaceAll('-', '+').replaceAll('_', '/')
+      if (!encodedPayload) return
+      const payload = JSON.parse(atob(encodedPayload)) as { exp?: number }
+      if (!payload.exp) return
+      const delay = Math.max(1000, payload.exp * 1000 - Date.now() - 60_000)
+      window.clearTimeout(refreshTimer)
+      refreshTimer = window.setTimeout(() => {
+        const refreshJwt = sessionStorage.getItem('tnexus_refresh_token')
+        if (socket?.readyState === WebSocket.OPEN && refreshJwt) {
+          socket.send(JSON.stringify({ event: 'refresh', data: { refreshJwt } }))
+        }
+      }, delay)
+    } catch {
+      // Tokens that cannot be decoded still work until the server closes the socket.
+    }
+  }
+
+  function subscribeToActiveChannels(): void {
+    if (!socket || socket.readyState !== WebSocket.OPEN) return
+    const token = sessionStorage.getItem('tnexus_access_token')
+    if (!token) return
+    for (const channel of activeChannels.value) {
+      if (subscribedChannels.has(channel)) continue
+      socket.send(JSON.stringify({ event: 'subscribe', data: { channel, jwt: token } }))
+      subscribedChannels.add(channel)
+    }
+    for (const channel of [...subscribedChannels]) {
+      if (activeChannels.value.includes(channel)) continue
+      socket.send(JSON.stringify({ event: 'unsubscribe', data: { channel } }))
+      subscribedChannels.delete(channel)
+    }
+  }
+
+  function handleSocketMessage(event: MessageEvent<string>): void {
+    let message: Record<string, unknown>
+    try {
+      message = JSON.parse(String(event.data)) as Record<string, unknown>
+    } catch {
+      return
+    }
+    if (message.event === 'refreshed') {
+      if (typeof message.accessToken === 'string') {
+        sessionStorage.setItem('tnexus_access_token', message.accessToken)
+      }
+      if (typeof message.refreshToken === 'string') {
+        sessionStorage.setItem('tnexus_refresh_token', message.refreshToken)
+      }
+      for (const channel of subscribedChannels) {
+        socket?.send(JSON.stringify({ event: 'unsubscribe', data: { channel } }))
+      }
+      subscribedChannels.clear()
+      subscribeToActiveChannels()
+      refreshAccessToken()
+      return
+    }
+    if (message.event === 'error') {
+      errorMessage.value =
+        typeof message.message === 'string' ? message.message : 'WebSocket reported an error.'
+      return
+    }
+
+    const messageData =
+      message.data && typeof message.data === 'object'
+        ? (message.data as Record<string, unknown>)
+        : {}
+    const deviceId = String(message.deviceId ?? messageData.deviceId ?? '')
+    if (!deviceId) return
+
+    const queueValue = (metricName: string, value: unknown, timestamp?: number | string): void => {
+      const key = liveValueKey(deviceId, metricName)
+      if (value === undefined || !liveWidgetsByKey.has(key)) return
+      pendingLiveValues.set(key, { deviceId, metricName, value, timestamp })
+      if (liveUpdateFrame !== undefined) return
+      liveUpdateFrame = window.requestAnimationFrame(() => {
+        liveUpdateFrame = undefined
+        for (const [pendingKey, update] of pendingLiveValues) {
+          for (const widget of liveWidgetsByKey.get(pendingKey) ?? []) {
+            currentValues.value[widgetKey(widget)] = {
+              value: update.value,
+              timestamp: update.timestamp,
+            }
+          }
+        }
+        pendingLiveValues.clear()
+      })
+    }
+
+    for (const [metricName, item] of Object.entries(messageData)) {
+      if (item && typeof item === 'object' && 'value' in item) {
+        const reading = item as { value: unknown; timestamp?: number | string }
+        queueValue(metricName, reading.value, reading.timestamp)
+      } else {
+        queueValue(metricName, item)
+      }
+    }
+
+    const fallbackMetricNames = new Set([message.metricName, message.key])
+    for (const metricName of fallbackMetricNames) {
+      if (typeof metricName !== 'string' || messageData[metricName] !== undefined) continue
+      queueValue(
+        metricName,
+        message.value ?? messageData.value,
+        (message.timestamp ?? messageData.timestamp) as number | string | undefined,
+      )
+    }
+  }
+
+  function connectSocket(): void {
+    if (socket || !activeChannels.value.length || !sessionStorage.getItem('tnexus_access_token')) {
+      return
+    }
+    const apiUrl = import.meta.env.VITE_API_BASE_URL || 'https://api.thuchl.io.vn/api/v1'
+    const defaultWsUrl = /localhost|127\.0\.0\.1/.test(apiUrl)
+      ? 'ws://localhost:4000/ws/v1'
+      : 'wss://api.thuchl.io.vn/ws/v1'
+    const url = import.meta.env.VITE_WS_URL || defaultWsUrl
+    try {
+      socketStatus.value = 'connecting'
+      socket = new WebSocket(url)
+    } catch {
+      socketStatus.value = 'disconnected'
+      return
+    }
+    socket.addEventListener('open', () => {
+      reconnectAttempt = 0
+      socketStatus.value = 'connected'
+      subscribeToActiveChannels()
+      refreshAccessToken()
+    })
+    socket.addEventListener('message', handleSocketMessage)
+    socket.addEventListener('close', () => {
+      socket = null
+      socketStatus.value = 'disconnected'
+      subscribedChannels.clear()
+      window.clearTimeout(refreshTimer)
+      if (!isDisposed && activeChannels.value.length) {
+        const delay = Math.min(30_000, 1000 * 2 ** reconnectAttempt++)
+        reconnectTimer = window.setTimeout(connectSocket, delay)
+      }
+    })
+    socket.addEventListener('error', () => socket?.close())
+  }
+
+  watch(
+    activeChannels,
+    () => {
+      if (!activeChannels.value.length) {
+        socket?.close()
+        socket = null
+        socketStatus.value = 'disconnected'
+        subscribedChannels.clear()
+        return
+      }
+      if (!socket) connectSocket()
+      else subscribeToActiveChannels()
+    },
+    { deep: true },
+  )
+
+  onBeforeUnmount(() => {
+    isDisposed = true
+    window.clearTimeout(reconnectTimer)
+    window.clearTimeout(refreshTimer)
+    if (liveUpdateFrame !== undefined) window.cancelAnimationFrame(liveUpdateFrame)
+    pendingLiveValues.clear()
+    socket?.close()
+    socket = null
+    socketStatus.value = 'disconnected'
+    subscribedChannels.clear()
+  })
+
+  return { currentValues, socketStatus, connectSocket }
+}

@@ -1,15 +1,19 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import DashboardGrid from '@/components/dashboard/DashboardGrid.vue'
 import WidgetConfigModal from '@/components/dashboard/WidgetConfigModal.vue'
 import WidgetLibrary from '@/components/dashboard/WidgetLibrary.vue'
+import CustomCodeEditor from '@/components/dashboard-editor/CustomCodeEditor.vue'
 import WorkspaceLayout from '@/components/WorkspaceLayout.vue'
 import { useDashboard } from '@/composables/useDashboard'
+import { useCustomDashboard } from '@/composables/useCustomDashboard'
 import { useWebSocket } from '@/composables/useWebSocket'
 import { useWidgetData } from '@/composables/useWidgetData'
+import type { DashboardEditorMode } from '@/types/dashboardEditor'
 import { WIDGET_LIBRARY, widgetKey, type DashboardWidget, type WidgetType } from '@/types/dashboard'
 
 const {
+  dashboard,
   widgets,
   devices,
   gridLayout,
@@ -34,14 +38,100 @@ const {
   backToEdit,
   loadDashboard,
   saveDashboard,
+  saveCustomDashboard,
   openConfig,
   closeConfig,
 } = useDashboard()
-const { currentValues, socketStatus } = useWebSocket(widgets, errorMessage)
+const presetSubscriptionsEnabled = ref(true)
+const { currentValues, socketStatus, subscribeCustom } = useWebSocket(
+  widgets,
+  errorMessage,
+  presetSubscriptionsEnabled,
+)
 const { sendInputs, pendingPresses, toggleWidget, pressWidget, submitSendValue, loadWidgetValues } =
   useWidgetData(widgets, currentValues, isEditing, errorMessage, statusMessage)
 const canvas = ref<HTMLElement | null>(null)
+const { customHtml, customFrame, customPreviewSrcdoc, clearCustomSubscriptions } =
+  useCustomDashboard(subscribeCustom)
+const editingMode = ref<DashboardEditorMode | null>(null)
+const previewMode = ref<DashboardEditorMode>('preset')
+const currentMode = computed<DashboardEditorMode>(
+  () =>
+    editingMode.value ??
+    (isPreviewing.value ? previewMode.value : dashboard.value?.isCustom ? 'custom' : 'preset'),
+)
+watch(
+  currentMode,
+  (mode) => {
+    presetSubscriptionsEnabled.value = mode === 'preset'
+  },
+  { immediate: true },
+)
 let suppressWidgetClick = false
+
+function startEditing(): void {
+  isPreviewing.value = false
+  if (currentMode.value === 'custom') {
+    editingMode.value = 'custom'
+    customHtmlSnapshot = customHtml.value
+    statusMessage.value = ''
+    errorMessage.value = ''
+  } else {
+    beginEdit()
+    editingMode.value = 'preset'
+  }
+}
+
+function switchEditingMode(): void {
+  if (editingMode.value === 'custom') {
+    if (!isEditing.value) {
+      beginEdit()
+      void loadWidgetValues()
+    }
+    editingMode.value = 'preset'
+    return
+  }
+  if (customHtmlSnapshot === null) customHtmlSnapshot = customHtml.value
+  editingMode.value = 'custom'
+  statusMessage.value = ''
+}
+
+function showCurrentPreview(): void {
+  if (editingMode.value === 'preset') {
+    previewMode.value = 'preset'
+    showPreview()
+  } else {
+    previewMode.value = 'custom'
+    isPreviewing.value = true
+  }
+  editingMode.value = null
+}
+
+function returnToEdit(): void {
+  isPreviewing.value = false
+  editingMode.value = previewMode.value
+  if (previewMode.value === 'preset') backToEdit()
+}
+
+async function saveCurrentDashboard(): Promise<void> {
+  if (editingMode.value === 'custom') {
+    await saveCustomDashboard(customHtml.value)
+  } else {
+    await saveDashboard()
+  }
+  if (!errorMessage.value) {
+    editingMode.value = null
+    customHtmlSnapshot = null
+  }
+}
+
+function cancelCurrentEdit(): void {
+  if (editingMode.value === 'preset') cancelEdit()
+  else if (isEditing.value) cancelEdit()
+  if (customHtmlSnapshot !== null) customHtml.value = customHtmlSnapshot
+  editingMode.value = null
+  customHtmlSnapshot = null
+}
 
 function startLibraryDrag(event: DragEvent, type: WidgetType): void {
   event.dataTransfer?.setData('application/tnexus-new-widget', type)
@@ -67,7 +157,7 @@ function dropPosition(event: DragEvent): { x: number; y: number } {
 }
 
 function dropOnCanvas(event: DragEvent): void {
-  if (!isEditing.value) return
+  if (editingMode.value !== 'preset') return
   const type = event.dataTransfer?.getData('application/tnexus-new-widget') as WidgetType
   const { x, y } = dropPosition(event)
   if (WIDGET_LIBRARY.some((item) => item.type === type)) addWidgetAt(type, x, y)
@@ -78,7 +168,7 @@ function handleWidgetClick(widget: DashboardWidget): void {
     suppressWidgetClick = false
     return
   }
-  if (!isEditing.value || isConfigOpen.value) return
+  if (editingMode.value !== 'preset' || isConfigOpen.value) return
   openConfig(widget)
 }
 
@@ -95,14 +185,27 @@ function finishGridResize(): void {
   window.setTimeout(() => (suppressWidgetClick = false), 0)
 }
 
-onMounted(() => void loadDashboard(loadWidgetValues))
+let customHtmlSnapshot: string | null = null
+
+onMounted(async () => {
+  await loadDashboard(loadWidgetValues)
+  customHtml.value = dashboard.value?.customHtml ?? ''
+})
+
+watch(
+  () => currentMode.value === 'custom' && editingMode.value !== 'custom' && !isLoading.value,
+  (isCustomPreviewActive) => {
+    if (!isCustomPreviewActive) clearCustomSubscriptions()
+  },
+)
 </script>
 
 <template>
   <WorkspaceLayout>
     <WidgetLibrary
-      v-if="isEditing"
+      v-if="editingMode"
       :widgets="WIDGET_LIBRARY"
+      :disabled="editingMode === 'custom'"
       @add="addWidget"
       @drag-start="startLibraryDrag"
     />
@@ -115,12 +218,12 @@ onMounted(() => void loadDashboard(loadWidgetValues))
         </div>
         <div class="dashboard-actions">
           <span v-if="statusMessage" class="save-notice" role="status">{{ statusMessage }}</span>
-          <template v-if="isEditing">
+          <template v-if="editingMode">
             <button
               class="button button--primary"
               type="button"
               :disabled="isSaving"
-              @click="saveDashboard"
+              @click="saveCurrentDashboard"
             >
               <svg viewBox="0 0 20 20" aria-hidden="true">
                 <path d="M4 3.5h10l2 2v11H4z" />
@@ -128,30 +231,31 @@ onMounted(() => void loadDashboard(loadWidgetValues))
               </svg>
               {{ isSaving ? 'Saving…' : 'Save' }}
             </button>
-            <button
-              class="button"
-              type="button"
-              @click="
-                statusMessage = 'Custom dashboard editing will be available in a later update.'
-              "
-            >
-              Custom
+            <button class="button" type="button" @click="switchEditingMode">
+              {{ editingMode === 'custom' ? 'Preset' : 'Custom' }}
             </button>
-            <button class="button button--muted" type="button" @click="showPreview">
+            <button class="button button--muted" type="button" @click="showCurrentPreview">
               <svg viewBox="0 0 20 20" aria-hidden="true">
                 <path d="M2.5 10s2.7-5 7.5-5 7.5 5 7.5 5-2.7 5-7.5 5-7.5-5-7.5-5Z" />
                 <circle cx="10" cy="10" r="2" />
               </svg>
               Preview
             </button>
-            <button class="button button--cancel" type="button" @click="cancelEdit">Cancel</button>
+            <button
+              v-if="editingMode === 'preset'"
+              class="button button--cancel"
+              type="button"
+              @click="cancelCurrentEdit"
+            >
+              Cancel
+            </button>
           </template>
           <button
             v-else
             class="button"
             type="button"
             :disabled="isLoading"
-            @click="isPreviewing ? backToEdit() : beginEdit()"
+            @click="isPreviewing ? returnToEdit() : startEditing()"
           >
             <svg viewBox="0 0 20 20" aria-hidden="true">
               <path
@@ -162,6 +266,7 @@ onMounted(() => void loadDashboard(loadWidgetValues))
             {{ isPreviewing ? 'Back to Edit' : 'Edit' }}
           </button>
           <span
+            v-if="currentMode !== 'custom'"
             class="connection-status"
             :class="`connection-status--${socketStatus}`"
             aria-label="WebSocket status"
@@ -185,13 +290,39 @@ onMounted(() => void loadDashboard(loadWidgetValues))
         ref="canvas"
         class="dashboard-canvas"
         :class="{
-          'dashboard-canvas--editing': isEditing,
-          'dashboard-canvas--empty': isEmpty || isLoading,
+          'dashboard-canvas--editing': editingMode === 'preset',
+          'dashboard-canvas--empty': currentMode === 'preset' && (isEmpty || isLoading),
+          'dashboard-canvas--custom-editor': editingMode === 'custom',
         }"
         @dragover.prevent
         @drop.prevent="dropOnCanvas"
       >
         <div v-if="isLoading" class="loading-state" role="status">Loading dashboard…</div>
+        <CustomCodeEditor v-else-if="editingMode === 'custom'" v-model="customHtml" />
+        <div
+          v-else-if="currentMode === 'custom' && !customHtml.trim()"
+          class="empty-state custom-empty-state"
+        >
+          <span class="empty-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <rect x="3.5" y="4.5" width="17" height="15" rx="2" />
+              <path d="m7 9 2 2-2 2m4 0h3" />
+            </svg>
+          </span>
+          <h3>Your custom dashboard is empty</h3>
+          <p>Add HTML in the custom editor to render your dashboard here.</p>
+          <button class="button button--primary" type="button" @click="startEditing">
+            Edit Custom
+          </button>
+        </div>
+        <iframe
+          v-else-if="currentMode === 'custom'"
+          ref="customFrame"
+          class="custom-dashboard-preview"
+          :srcdoc="customPreviewSrcdoc"
+          sandbox="allow-scripts"
+          title="Custom dashboard preview"
+        ></iframe>
         <div v-else-if="isEmpty" class="empty-state">
           <span class="empty-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24">
@@ -202,11 +333,15 @@ onMounted(() => void loadDashboard(loadWidgetValues))
             </svg>
           </span>
           <h3>
-            {{ isEditing ? 'Drop widgets to build your dashboard' : 'Custom Widgets Grid Area' }}
+            {{
+              editingMode === 'preset'
+                ? 'Drop widgets to build your dashboard'
+                : 'Custom Widgets Grid Area'
+            }}
           </h3>
           <p>
             {{
-              isEditing
+              editingMode === 'preset'
                 ? 'Choose a widget from the library or drag it here. Configure each widget before saving.'
                 : 'Use the Edit button on the top right to customize grid layouts and add device widgets.'
             }}
@@ -217,7 +352,7 @@ onMounted(() => void loadDashboard(loadWidgetValues))
           :widgets="widgets"
           :layout="gridLayout"
           :grid-instance="gridInstance"
-          :is-editing="isEditing"
+          :is-editing="editingMode === 'preset'"
           :is-config-open="isConfigOpen"
           :current-values="currentValues"
           :pending-presses="pendingPresses"
@@ -238,7 +373,7 @@ onMounted(() => void loadDashboard(loadWidgetValues))
       </div>
 
       <WidgetConfigModal
-        v-if="isConfigOpen && selectedWidget"
+        v-if="editingMode === 'preset' && isConfigOpen && selectedWidget"
         :widget="selectedWidget"
         :devices="devices"
         @close="closeConfig"
@@ -360,6 +495,22 @@ onMounted(() => void loadDashboard(loadWidgetValues))
   padding: 30px 22px;
   background: #fff;
 }
+.dashboard-canvas--custom-editor {
+  min-height: 420px;
+  padding: 0;
+  overflow: hidden;
+}
+.dashboard-canvas--custom-editor :deep(.custom-editor) {
+  border-radius: 14px 14px 0 0;
+}
+.custom-dashboard-preview {
+  display: block;
+  width: 100%;
+  min-height: 420px;
+  flex: 1;
+  border: 0;
+  background: #fff;
+}
 .dashboard-canvas--editing {
   outline: 2px dashed transparent;
   outline-offset: -10px;
@@ -400,6 +551,9 @@ onMounted(() => void loadDashboard(loadWidgetValues))
   flex-direction: column;
   align-items: center;
   text-align: center;
+}
+.custom-empty-state {
+  margin: auto;
 }
 .empty-icon {
   display: grid;
@@ -469,6 +623,10 @@ onMounted(() => void loadDashboard(loadWidgetValues))
   .dashboard-canvas {
     padding: 20px 14px;
     overflow-x: auto;
+  }
+  .dashboard-canvas--custom-editor {
+    padding: 0;
+    overflow: hidden;
   }
 }
 </style>

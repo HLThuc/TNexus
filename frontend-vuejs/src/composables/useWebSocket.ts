@@ -9,13 +9,61 @@ import {
 import { computed, onBeforeUnmount, ref, watch, type Ref } from 'vue'
 
 export type SocketStatus = 'disconnected' | 'connecting' | 'connected'
+export type CustomLiveValue = {
+  deviceId: string
+  scope: string
+  metricName: string
+  value: unknown
+  timestamp?: number | string
+}
+type CustomValueCallback = (update: CustomLiveValue) => void
+type CustomSubscription = {
+  deviceId: string
+  scope: string
+  metricName: string
+  listeners: Set<CustomValueCallback>
+}
 
-export function useWebSocket(widgets: Ref<DashboardWidget[]>, errorMessage: Ref<string>) {
+function customValueKey(deviceId: string, scope: string, metricName: string): string {
+  const normalizedScope = normalizeScope(scope.replaceAll('-', '_')) ?? scope.toUpperCase()
+  return JSON.stringify([deviceId, normalizedScope, metricName])
+}
+
+function channelForScope(scope: string): string | null {
+  const normalized = normalizeScope(scope.replaceAll('-', '_'))
+  if (normalized === 'TELEMETRY') return 'EVENT'
+  if (normalized === 'CLIENT_ATTRIBUTE') return 'CLIENT-ATTRIBUTE'
+  if (normalized === 'SERVER_ATTRIBUTE') return 'SERVER-ATTRIBUTE'
+  if (normalized === 'SHARED_ATTRIBUTE') return 'SHARED-ATTRIBUTE'
+  return null
+}
+
+function scopeFromEvent(eventName: unknown, scopeValue?: unknown): string | undefined {
+  if (typeof scopeValue === 'string') {
+    const explicitScope = normalizeScope(scopeValue.replaceAll('-', '_'))
+    if (explicitScope) return explicitScope
+  }
+  if (typeof eventName !== 'string') return undefined
+  const event = eventName.toLowerCase()
+  if (event.includes('telemetry')) return 'TELEMETRY'
+  if (event.includes('client')) return 'CLIENT_ATTRIBUTE'
+  if (event.includes('server')) return 'SERVER_ATTRIBUTE'
+  if (event.includes('shared')) return 'SHARED_ATTRIBUTE'
+  return undefined
+}
+
+export function useWebSocket(
+  widgets: Ref<DashboardWidget[]>,
+  errorMessage: Ref<string>,
+  presetEnabled: Ref<boolean> = ref(true),
+) {
   const currentValues = ref<Record<string, LiveValue>>({})
   const socketStatus = ref<SocketStatus>('disconnected')
   const subscribedChannels = new Set<string>()
   const liveWidgetsByKey = new Map<string, DashboardWidget[]>()
   const pendingLiveValues = new Map<string, LiveValueUpdate>()
+  const customSubscriptions = ref(new Map<string, CustomSubscription>())
+  const pendingCustomValues = new Map<string, CustomLiveValue>()
   let socket: WebSocket | null = null
   let reconnectTimer: number | undefined
   let refreshTimer: number | undefined
@@ -25,15 +73,50 @@ export function useWebSocket(widgets: Ref<DashboardWidget[]>, errorMessage: Ref<
 
   const activeChannels = computed(() => {
     const channels = new Set<string>()
-    for (const widget of widgets.value) {
-      const scope = normalizeScope(widget.target.scope)
-      if (scope === 'TELEMETRY') channels.add('EVENT')
-      if (scope === 'CLIENT_ATTRIBUTE') channels.add('CLIENT-ATTRIBUTE')
-      if (scope === 'SERVER_ATTRIBUTE') channels.add('SERVER-ATTRIBUTE')
-      if (scope === 'SHARED_ATTRIBUTE') channels.add('SHARED-ATTRIBUTE')
+    if (presetEnabled.value) {
+      for (const widget of widgets.value) {
+        const scope = normalizeScope(widget.target.scope)
+        if (scope === 'TELEMETRY') channels.add('EVENT')
+        if (scope === 'CLIENT_ATTRIBUTE') channels.add('CLIENT-ATTRIBUTE')
+        if (scope === 'SERVER_ATTRIBUTE') channels.add('SERVER-ATTRIBUTE')
+        if (scope === 'SHARED_ATTRIBUTE') channels.add('SHARED-ATTRIBUTE')
+      }
+    }
+    for (const subscription of customSubscriptions.value.values()) {
+      const channel = channelForScope(subscription.scope)
+      if (channel) channels.add(channel)
     }
     return [...channels]
   })
+
+  function subscribeCustom(
+    deviceId: string,
+    scope: string,
+    metricName: string,
+    callback: CustomValueCallback,
+  ): () => void {
+    const key = customValueKey(deviceId, scope, metricName)
+    const current = customSubscriptions.value.get(key)
+    if (current) current.listeners.add(callback)
+    else {
+      customSubscriptions.value.set(key, {
+        deviceId,
+        scope: normalizeScope(scope.replaceAll('-', '_')) ?? scope.toUpperCase(),
+        metricName,
+        listeners: new Set([callback]),
+      })
+    }
+    customSubscriptions.value = new Map(customSubscriptions.value)
+
+    return () => {
+      const subscription = customSubscriptions.value.get(key)
+      subscription?.listeners.delete(callback)
+      if (subscription && subscription.listeners.size === 0) {
+        customSubscriptions.value.delete(key)
+      }
+      customSubscriptions.value = new Map(customSubscriptions.value)
+    }
+  }
 
   function rebuildLiveWidgetIndex(): void {
     liveWidgetsByKey.clear()
@@ -129,10 +212,33 @@ export function useWebSocket(widgets: Ref<DashboardWidget[]>, errorMessage: Ref<
     const deviceId = String(message.deviceId ?? messageData.deviceId ?? '')
     if (!deviceId) return
 
+    const messageScope = scopeFromEvent(message.event, message.scope ?? messageData.scope)
     const queueValue = (metricName: string, value: unknown, timestamp?: number | string): void => {
       const key = liveValueKey(deviceId, metricName)
-      if (value === undefined || !liveWidgetsByKey.has(key)) return
-      pendingLiveValues.set(key, { deviceId, metricName, value, timestamp })
+      if (value === undefined) return
+      if (liveWidgetsByKey.has(key)) {
+        pendingLiveValues.set(key, { deviceId, metricName, value, timestamp })
+      }
+      const matchingSubscriptions = [...customSubscriptions.value.entries()].filter(
+        ([, subscription]) =>
+          subscription.deviceId === deviceId &&
+          subscription.metricName === metricName &&
+          (!messageScope || normalizeScope(subscription.scope) === messageScope),
+      )
+      const candidateScopes = new Set(
+        matchingSubscriptions.map(([, subscription]) => normalizeScope(subscription.scope)),
+      )
+      if (!messageScope && candidateScopes.size > 1) return
+      for (const [, subscription] of matchingSubscriptions) {
+        pendingCustomValues.set(customValueKey(deviceId, subscription.scope, metricName), {
+          deviceId,
+          scope: subscription.scope,
+          metricName,
+          value,
+          timestamp,
+        })
+      }
+      if (!liveWidgetsByKey.has(key) && matchingSubscriptions.length === 0) return
       if (liveUpdateFrame !== undefined) return
       liveUpdateFrame = window.requestAnimationFrame(() => {
         liveUpdateFrame = undefined
@@ -145,6 +251,12 @@ export function useWebSocket(widgets: Ref<DashboardWidget[]>, errorMessage: Ref<
           }
         }
         pendingLiveValues.clear()
+        for (const [pendingKey, update] of pendingCustomValues) {
+          for (const listener of customSubscriptions.value.get(pendingKey)?.listeners ?? []) {
+            listener(update)
+          }
+        }
+        pendingCustomValues.clear()
       })
     }
 
@@ -226,11 +338,13 @@ export function useWebSocket(widgets: Ref<DashboardWidget[]>, errorMessage: Ref<
     window.clearTimeout(refreshTimer)
     if (liveUpdateFrame !== undefined) window.cancelAnimationFrame(liveUpdateFrame)
     pendingLiveValues.clear()
+    pendingCustomValues.clear()
+    customSubscriptions.value.clear()
     socket?.close()
     socket = null
     socketStatus.value = 'disconnected'
     subscribedChannels.clear()
   })
 
-  return { currentValues, socketStatus, connectSocket }
+  return { currentValues, socketStatus, connectSocket, subscribeCustom }
 }

@@ -2,7 +2,7 @@
 import { RouterLink } from 'vue-router'
 import type { WidgetDefinition, WidgetType } from '@/types/dashboard'
 
-defineProps<{ widgets: WidgetDefinition[] }>()
+const props = defineProps<{ widgets: WidgetDefinition[]; disabled?: boolean }>()
 const emit = defineEmits<{
   add: [type: WidgetType]
   dragStart: [event: DragEvent, type: WidgetType]
@@ -10,20 +10,31 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <aside class="widget-library" aria-label="Widget library">
+  <aside
+    class="widget-library"
+    :class="{ 'widget-library--disabled': props.disabled }"
+    aria-label="Widget library"
+  >
     <RouterLink class="library-brand" to="/dashboard" aria-label="TNexus dashboard">
       <span class="brand-mark">T</span><span>Nexus</span>
     </RouterLink>
     <div class="library-content">
       <h2>Widget Library</h2>
-      <p class="library-hint">Drag a widget onto your dashboard, or select it to add.</p>
+      <p class="library-hint">
+        {{
+          props.disabled
+            ? 'Widgets are unavailable in custom HTML mode.'
+            : 'Drag a widget onto your dashboard, or select it to add.'
+        }}
+      </p>
       <div class="widget-palette">
         <button
           v-for="item in widgets"
           :key="item.type"
           class="palette-card"
           type="button"
-          draggable="true"
+          :draggable="!props.disabled"
+          :disabled="props.disabled"
           :title="item.description"
           @click="emit('add', item.type)"
           @dragstart="emit('dragStart', $event, item.type)"
@@ -251,6 +262,25 @@ const emit = defineEmits<{
   height: 100%;
   border-radius: 3px;
   background: #06b6d4;
+}
+.widget-library--disabled .library-content h2,
+.widget-library--disabled .library-hint {
+  color: #b6bdc9;
+}
+.widget-library--disabled .library-content h2 {
+  margin-bottom: 25px;
+}
+.widget-library--disabled .library-hint {
+  display: none;
+}
+.widget-library--disabled .palette-card {
+  opacity: 0.52;
+  cursor: not-allowed;
+}
+.widget-library--disabled .palette-card:hover {
+  transform: none;
+  border-color: #e5e7eb;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 5%);
 }
 @media (max-width: 760px) {
   .widget-library {

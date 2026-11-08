@@ -222,7 +222,7 @@ export function useDashboard() {
           })
         : []
       gridLayout.value = layoutFromWidgets()
-      await loadWidgetValues()
+      if (!dashboard.value?.isCustom) await loadWidgetValues()
     } catch (error) {
       errorMessage.value = error instanceof Error ? error.message : 'Unable to load the dashboard.'
     } finally {
@@ -271,6 +271,32 @@ export function useDashboard() {
     }
   }
 
+  async function saveCustomDashboard(customHtml: string): Promise<void> {
+    if (isSaving.value) return
+    isSaving.value = true
+    errorMessage.value = ''
+    try {
+      const payload: DashboardConfig = {
+        name: dashboard.value?.name || 'My dashboard',
+        isCustom: true,
+        presetConfig: dashboard.value?.presetConfig
+          ? clone(dashboard.value.presetConfig)
+          : (dashboard.value?.presetConfig ?? null),
+        customHtml,
+      }
+      await apiRequest('/dashboards', { method: 'POST', body: JSON.stringify(payload) })
+      dashboard.value = payload
+      dashboardSnapshot = null
+      isEditing.value = false
+      isPreviewing.value = false
+      statusMessage.value = 'Custom dashboard saved.'
+    } catch (error) {
+      errorMessage.value = error instanceof Error ? error.message : 'Unable to save the dashboard.'
+    } finally {
+      isSaving.value = false
+    }
+  }
+
   async function loadDevices(): Promise<void> {
     if (devices.value.length) return
     try {
@@ -295,7 +321,7 @@ export function useDashboard() {
   return {
     widgets,
     dashboard,
-    devices,
+    devices: devices,
     gridLayout,
     gridInstance,
     isLoading,
@@ -319,6 +345,7 @@ export function useDashboard() {
     backToEdit,
     loadDashboard,
     saveDashboard,
+    saveCustomDashboard,
     openConfig,
     closeConfig,
   }

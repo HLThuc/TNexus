@@ -234,19 +234,14 @@ watch(
             <button class="button" type="button" @click="switchEditingMode">
               {{ editingMode === 'custom' ? 'Preset' : 'Custom' }}
             </button>
-            <button class="button button--muted" type="button" @click="showCurrentPreview">
+            <button class="button" type="button" @click="showCurrentPreview">
               <svg viewBox="0 0 20 20" aria-hidden="true">
                 <path d="M2.5 10s2.7-5 7.5-5 7.5 5 7.5 5-2.7 5-7.5 5-7.5-5-7.5-5Z" />
                 <circle cx="10" cy="10" r="2" />
               </svg>
               Preview
             </button>
-            <button
-              v-if="editingMode === 'preset'"
-              class="button button--cancel"
-              type="button"
-              @click="cancelCurrentEdit"
-            >
+            <button class="button button--cancel" type="button" @click="cancelCurrentEdit">
               Cancel
             </button>
           </template>
@@ -459,9 +454,6 @@ watch(
   border-color: #4338ca;
   background: #4338ca;
   color: #fff;
-}
-.dashboard-page :deep(.button--muted) {
-  color: #94a3b8;
 }
 .dashboard-page :deep(.button--cancel) {
   border-color: #f0d7d5;

@@ -289,9 +289,23 @@ function formatValue(value: unknown): string {
   return String(value)
 }
 
+function formatEditableValue(value: unknown): string {
+  return typeof value === 'string' ? JSON.stringify(value) : formatValue(value)
+}
+
 function parseEditableValue(value: string): unknown {
+  const trimmedValue = value.trim()
+  if (
+    trimmedValue.length >= 2 &&
+    ((trimmedValue.startsWith("'") && trimmedValue.endsWith("'")) ||
+      (trimmedValue.startsWith('"') && trimmedValue.endsWith('"')))
+  ) {
+    if (trimmedValue.startsWith("'")) {
+      return trimmedValue.slice(1, -1).replace(/\\'/g, "'").replace(/\\\\/g, '\\')
+    }
+  }
   try {
-    return JSON.parse(value) as unknown
+    return JSON.parse(trimmedValue) as unknown
   } catch {
     return value
   }
@@ -510,7 +524,14 @@ onMounted(() => {
                 </select></label
               >
               <label class="field field-value"
-                ><span>Value</span><input v-model.number="draft.condition.value"
+                ><span>Value</span
+                ><input
+                  :value="formatEditableValue(draft.condition.value)"
+                  @change="
+                    draft.condition.value = parseEditableValue(
+                      ($event.target as HTMLInputElement).value,
+                    )
+                  "
               /></label>
             </template>
             <template v-else>
@@ -684,7 +705,14 @@ onMounted(() => {
                   </select></label
                 >
                 <label class="field field-value"
-                  ><span>Value</span><input v-model.number="action.subCondition.value"
+                  ><span>Value</span
+                  ><input
+                    :value="formatEditableValue(action.subCondition.value)"
+                    @change="
+                      action.subCondition.value = parseEditableValue(
+                        ($event.target as HTMLInputElement).value,
+                      )
+                    "
                 /></label>
               </template>
             </div>
@@ -786,8 +814,8 @@ onMounted(() => {
               <label class="field action-value"
                 ><span>Value (JSON or text)</span
                 ><input
-                  :value="formatValue(configOf(action).value)"
-                  @input="
+                  :value="formatEditableValue(configOf(action).value)"
+                  @change="
                     configOf(action).value = parseEditableValue(
                       ($event.target as HTMLInputElement).value,
                     )

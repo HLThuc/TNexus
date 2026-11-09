@@ -173,7 +173,7 @@ const scopeOptions = (type: DashboardWidget['type']): SelectOption[] =>
       </p>
     </div>
     <footer class="config-actions">
-      <button class="button" type="button" @click="emit('save')">Done</button>
+      <button class="button button--primary" type="button" @click="emit('save')">Done</button>
     </footer>
   </BaseModal>
 </template>
@@ -276,14 +276,25 @@ const scopeOptions = (type: DashboardWidget['type']): SelectOption[] =>
   padding: 0 24px 20px;
 }
 .config-actions .button {
-  border-color: #5147d9;
-  background: #5147d9;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 80px;
+  height: 34px;
+  padding: 0 16px;
+  border: 1px solid #4f46e5;
+  border-radius: 10px;
+  background: #4f46e5;
   color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
 }
+
 .config-actions .button:hover:not(:disabled) {
   border-color: #4338ca;
   background: #4338ca;
-  color: #fff;
 }
 @media (max-width: 620px) {
   .config-fields {

@@ -5,6 +5,8 @@ import LoginView from '@/views/LoginView.vue'
 import PlaceholderView from '@/views/PlaceholderView.vue'
 import RegisterView from '@/views/RegisterView.vue'
 import ResetPasswordView from '@/views/ResetPasswordView.vue'
+import RuleDetailView from '@/views/RuleDetailView.vue'
+import RulesView from '@/views/RulesView.vue'
 import { createRouter, createWebHistory } from 'vue-router'
 
 const router = createRouter({
@@ -49,7 +51,19 @@ const router = createRouter({
     {
       path: '/rules',
       name: 'rules',
-      component: PlaceholderView,
+      component: RulesView,
+      meta: { title: 'Rules' },
+    },
+    {
+      path: '/rules/new',
+      name: 'rule-create',
+      component: RuleDetailView,
+      meta: { title: 'Create rule' },
+    },
+    {
+      path: '/rules/:id',
+      name: 'rule-detail',
+      component: RuleDetailView,
       meta: { title: 'Rules' },
     },
     {

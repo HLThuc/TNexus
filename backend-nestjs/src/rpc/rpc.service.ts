@@ -1,7 +1,7 @@
 import { JwtPayload } from '@/auth/constants/auth.data';
 import { DeviceStatusEnum } from '@/devices/constants/device.data';
 import { DeviceService } from '@/devices/device.service';
-import { PaginationResponse } from '@/shared/dtos/pagination.dto';
+import { PaginationResponse } from '@/shared/dto/pagination.dto';
 import { MqttPublish } from '@/shared/utils/mqtt.util';
 import {
   BadRequestException,

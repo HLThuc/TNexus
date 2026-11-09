@@ -14,9 +14,10 @@ import { RuleService } from '@/rules/rule.service';
 import { bullMqRedisClient } from '@/shared/configs/redis.config';
 import { WEEKDAY_MAP } from '@/shared/data/common.constant';
 import { TelemetryScopeEnum } from '@/shared/data/common.enum';
+import { getLocalTime } from '@/shared/utils/common.util';
 import { telemetryToAttributeScope } from '@/shared/utils/scope.mapper';
 import { TelemetryService } from '@/telemetry/telemetry.service';
-import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { Injectable, InternalServerErrorException, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { JobsOptions, Queue } from 'bullmq';
 import { QueueNameEnum } from '../constants/rule-queue.data';
 
@@ -44,6 +45,10 @@ export class RuleQueueService implements OnModuleInit, OnModuleDestroy {
 
   getRuleJobId(ruleId: string): string {
     return `rule-${ruleId}`;
+  }
+
+  getScheduleJobId(ruleId: string): string {
+    return `rule-schedule-${ruleId}`;
   }
 
   genRuleActionJobId(ruleId: string): string {
@@ -89,27 +94,32 @@ export class RuleQueueService implements OnModuleInit, OnModuleDestroy {
       await this.ruleQueue.add(ruleJobId, payload, jobOptions);
       return;
     }
-    const date = condition.startTime;
-    const minutes = date.getUTCMinutes();
-    const hours = date.getUTCHours();
+    const { minute, hour, day, weekday } = getLocalTime(condition.startTime, condition.timeZone);
     let cronPattern = '';
 
     // 3. REPEATABLE SCHEDULES: Cron Job Scheduler
     if (condition.type === RuleConditionTypeEnum.SCHEDULE_DAILY) {
-      cronPattern = `${minutes} ${hours} * * *`;
+      cronPattern = `${minute} ${hour} * * *`;
     } else if (condition.type === RuleConditionTypeEnum.SCHEDULE_WEEKLY) {
+      if (delayRaw >= 0 && !condition.days.includes(weekday)) {
+        await this.ruleQueue.add(ruleJobId, payload, jobOptions);
+      }
       const cronDays = condition.days.map((day) => WEEKDAY_MAP[day]).join(',');
-      cronPattern = `${minutes} ${hours} * * ${cronDays}`;
-    } else if (condition.type === RuleConditionTypeEnum.SCHEDULE_MOONTHLY) {
+      cronPattern = `${minute} ${hour} * * ${cronDays}`;
+    } else if (condition.type === RuleConditionTypeEnum.SCHEDULE_MONTHLY) {
+      if (delayRaw >= 0 && !condition.days.includes(day)) {
+        await this.ruleQueue.add(ruleJobId, payload, jobOptions);
+      }
       const cronDays = condition.days.join(',');
-      cronPattern = `${minutes} ${hours} ${cronDays} * *`;
+      cronPattern = `${minute} ${hour} ${cronDays} * *`;
+    } else {
+      throw new InternalServerErrorException('invalid rule condition type');
     }
     await this.ruleQueue.upsertJobScheduler(
-      ruleJobId,
+      this.getScheduleJobId(ruleId),
       {
         pattern: cronPattern,
-        tz: 'UTC',
-        startDate: date,
+        tz: condition.timeZone,
       },
       {
         name: `name of ${ruleJobId}`,
@@ -195,8 +205,8 @@ export class RuleQueueService implements OnModuleInit, OnModuleDestroy {
     };
     const hsetData = JSON.stringify({
       time: new Date(),
-      ruleActionId: action.id,
     });
+    // save rule action job id to remove later
     await this.redisService.redisClient.hset(this.getRuleJobId(ruleId), { [jobId]: hsetData });
     await this.ruleActionQueue.add(QueueNameEnum.RULE_ACTION, payload, jobOptions);
   }
@@ -208,7 +218,7 @@ export class RuleQueueService implements OnModuleInit, OnModuleDestroy {
       await this.ruleQueue.remove(actionJobId);
     }
     await this.ruleQueue.remove(jobId);
-    await this.ruleQueue.removeJobScheduler(jobId);
+    await this.ruleQueue.removeJobScheduler(this.getScheduleJobId(ruleId));
     await this.redisService.del(jobId);
     if (data.condition.type === RuleConditionTypeEnum.THRESHOLD) {
       const condition = data.condition;

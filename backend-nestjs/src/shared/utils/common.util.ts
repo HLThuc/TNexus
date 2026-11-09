@@ -1,3 +1,4 @@
+import { WeekDay } from '@/rules/constants/rule.data';
 import { BadRequestException, InternalServerErrorException } from '@nestjs/common';
 import { ClassConstructor, plainToInstance } from 'class-transformer';
 import { isEnum, validateSync } from 'class-validator';
@@ -80,3 +81,35 @@ export function isEnumGuard<T extends object>(value: unknown, entity: T): value 
 }
 
 export const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+type LocalDate = {
+  day: number;
+  weekday: WeekDay;
+  hour: number;
+  minute: number;
+};
+
+export function getLocalTime(utcDateString: string, timeZone: string): LocalDate {
+  const formatter = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hour: 'numeric',
+    minute: 'numeric',
+    weekday: 'long',
+    day: 'numeric',
+    hour12: false,
+  });
+  const keys = ['day', 'weekday', 'hour', 'minute'];
+  const parts = formatter.formatToParts(new Date(utcDateString));
+  const res: Record<string, number | WeekDay> = {};
+  parts.forEach((i) => {
+    if (i.type === 'weekday') {
+      res[i.type] = i.value.toUpperCase() as WeekDay;
+    } else if (keys.includes(i.type)) res[i.type] = Number(i.value);
+  });
+  for (const key of keys) {
+    if (!(key in res)) {
+      throw new InternalServerErrorException('get local time error');
+    }
+  }
+  return res as LocalDate;
+}

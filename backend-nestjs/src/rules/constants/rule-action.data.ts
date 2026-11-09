@@ -18,7 +18,6 @@ export type SubConditionThresholdType = {
 };
 
 export type RuleActionBaseType = {
-  id: string;
   subCondition: SubConditionTimeRangeType | SubConditionThresholdType | null;
   executionOrder: number;
 };

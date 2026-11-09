@@ -8,13 +8,14 @@ import {
   Equals,
   IsArray,
   IsBoolean,
-  IsDate,
+  IsDateString,
   IsEnum,
   IsIn,
   IsNotEmpty,
   IsNumber,
   IsOptional,
   IsString,
+  IsTimeZone,
   Max,
   MaxLength,
   Min,
@@ -60,45 +61,49 @@ class ScheduleOnceConditionDto {
   @Equals(RuleConditionTypeEnum.ONCE)
   type!: RuleConditionTypeEnum.ONCE;
 
-  @Type(() => Date)
-  @IsDate()
+  @IsDateString()
   @IsFuture()
-  startTime!: Date;
+  startTime!: string;
 }
 
 class ScheduleDailyConditionDto {
   @Equals(RuleConditionTypeEnum.SCHEDULE_DAILY)
   type!: RuleConditionTypeEnum.SCHEDULE_DAILY;
 
-  @Type(() => Date)
-  @IsDate()
+  @IsDateString()
   @IsFuture()
-  startTime!: Date;
+  startTime!: string;
+
+  @IsNotEmpty()
+  @IsTimeZone()
+  timeZone!: string;
 }
 
 class ScheduleWeeklyConditionDto {
   @Equals(RuleConditionTypeEnum.SCHEDULE_WEEKLY)
   type!: RuleConditionTypeEnum.SCHEDULE_WEEKLY;
 
-  @Type(() => Date)
-  @IsDate()
+  @IsDateString()
   @IsFuture()
-  startTime!: Date;
+  startTime!: string;
 
   @IsArray()
   @ArrayNotEmpty()
   @IsIn(['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'], { each: true })
   days!: WeekDay[];
+
+  @IsNotEmpty()
+  @IsTimeZone()
+  timeZone!: string;
 }
 
 class ScheduleMonthlyConditionDto {
-  @Equals(RuleConditionTypeEnum.SCHEDULE_MOONTHLY)
-  type!: RuleConditionTypeEnum.SCHEDULE_MOONTHLY;
+  @Equals(RuleConditionTypeEnum.SCHEDULE_MONTHLY)
+  type!: RuleConditionTypeEnum.SCHEDULE_MONTHLY;
 
-  @Type(() => Date)
-  @IsDate()
+  @IsDateString()
   @IsFuture()
-  startTime!: Date;
+  startTime!: string;
 
   @IsArray()
   @ArrayNotEmpty()
@@ -106,6 +111,10 @@ class ScheduleMonthlyConditionDto {
   @Min(1, { each: true })
   @Max(31, { each: true })
   days!: number[];
+
+  @IsNotEmpty()
+  @IsTimeZone()
+  timeZone!: string;
 }
 
 export type RuleCondition =
@@ -160,7 +169,7 @@ export class CreateRuleDto {
         },
         {
           value: ScheduleMonthlyConditionDto,
-          name: RuleConditionTypeEnum.SCHEDULE_MOONTHLY,
+          name: RuleConditionTypeEnum.SCHEDULE_MONTHLY,
         },
       ],
     },

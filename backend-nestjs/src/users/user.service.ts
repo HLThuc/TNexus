@@ -1,7 +1,7 @@
 import { JwtPayload } from '@/auth/constants/auth.data';
 import { registerUserDto, SafeUser } from '@/auth/dto/auth.dto';
 import { RedisService } from '@/redis/redis.service';
-import { CursorBasedPagiResponse, PaginationResponse } from '@/shared/dtos/pagination.dto';
+import { CursorBasedPagiResponse, PaginationResponse } from '@/shared/dto/pagination.dto';
 import { deleteWeboskcetTopic } from '@/shared/utils/websocket.ultil';
 import { ForbiddenException, HttpException, HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';

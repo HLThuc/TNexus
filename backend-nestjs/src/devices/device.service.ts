@@ -1,6 +1,6 @@
 import { JwtFullData, JwtPayload } from '@/auth/constants/auth.data';
 import { RedisService } from '@/redis/redis.service';
-import { PaginationResponse } from '@/shared/dtos/pagination.dto';
+import { PaginationResponse } from '@/shared/dto/pagination.dto';
 import { isPlainObject, validateInstance } from '@/shared/utils/common.util';
 import { MqttPublish } from '@/shared/utils/mqtt.util';
 import { UserRoleEnum } from '@/users/constants/user.data';

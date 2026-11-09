@@ -6,7 +6,7 @@ export enum RuleConditionTypeEnum {
   ONCE = 'ONCE',
   SCHEDULE_DAILY = 'SCHEDULE_DAILY',
   SCHEDULE_WEEKLY = 'SCHEDULE_WEEKLY',
-  SCHEDULE_MOONTHLY = 'SCHEDULE_MOONTHLY',
+  SCHEDULE_MONTHLY = 'SCHEDULE_MONTHLY',
 }
 
 export enum RuleActionTypeEnum {

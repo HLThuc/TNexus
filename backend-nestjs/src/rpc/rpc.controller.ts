@@ -3,7 +3,7 @@ import { DeviceRateLimit, UserRateLimit } from '@/rate-limit/constants/rate-limi
 import { DeviceRateLimitGuard } from '@/rate-limit/guards/device-rate-limit.guard';
 import { UserRateLimitGuard } from '@/rate-limit/guards/user-rate-limit.guard';
 import { ApiV1Prefix } from '@/shared/configs/api-prefix.config';
-import { PaginationQueryDto, PaginationResponse } from '@/shared/dtos/pagination.dto';
+import { PaginationQueryDto, PaginationResponse } from '@/shared/dto/pagination.dto';
 import { NotEmptyPipe } from '@/shared/pipes/not-empty.pipe';
 import { CurrentUserDto } from '@/users/dto/user.dto';
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common';

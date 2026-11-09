@@ -33,7 +33,7 @@ export const CreateRuleExamples = {
     sumary: 'Schedule Once Rule Example',
     value: {
       userId: '1',
-      name: 'Daily Report Rule',
+      name: 'Once Report Rule',
       minInterval: 5,
       isActive: true,
       condition: {
@@ -48,12 +48,13 @@ export const CreateRuleExamples = {
     sumary: 'Schedule Daily Rule Example',
     value: {
       userId: '1',
-      name: 'Weekly Maintenance Rule',
+      name: 'Daily Maintenance Rule',
       minInterval: 5,
       isActive: true,
       condition: {
-        type: RuleConditionTypeEnum.ONCE,
+        type: RuleConditionTypeEnum.SCHEDULE_DAILY,
         startTime: new Date('2026-10-15T09:00:00Z'),
+        timeZone: 'Asia/Ho_Chi_Minh',
       },
       ruleActions: RuleActionSetDataExample,
     },
@@ -70,6 +71,7 @@ export const CreateRuleExamples = {
         type: RuleConditionTypeEnum.SCHEDULE_WEEKLY,
         startTime: new Date('2026-10-15T09:00:00Z'),
         days: ['MONDAY', 'WEDNESDAY', 'FRIDAY'],
+        timeZone: 'Asia/Ho_Chi_Minh',
       },
       ruleActions: RuleActionNoneExample,
     },
@@ -83,9 +85,10 @@ export const CreateRuleExamples = {
       minInterval: 5,
       isActive: true,
       condition: {
-        type: RuleConditionTypeEnum.SCHEDULE_MOONTHLY,
+        type: RuleConditionTypeEnum.SCHEDULE_MONTHLY,
         startTime: new Date('2026-10-15T09:00:00Z'),
         days: [1, 15, 30],
+        timeZone: 'Asia/Ho_Chi_Minh',
       },
       ruleActions: RuleActionNotifyExample2,
     },

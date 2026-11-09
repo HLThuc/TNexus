@@ -5,7 +5,7 @@ import { RolesGuard } from '@/auth/guards/roles.guard';
 import { UserRateLimit } from '@/rate-limit/constants/rate-limit.data';
 import { UserRateLimitGuard } from '@/rate-limit/guards/user-rate-limit.guard';
 import { ApiV1Prefix } from '@/shared/configs/api-prefix.config';
-import { CursorBasedPagiResponse, PaginationQueryDto, PaginationResponse } from '@/shared/dtos/pagination.dto';
+import { CursorBasedPagiResponse, PaginationQueryDto, PaginationResponse } from '@/shared/dto/pagination.dto';
 import { NotEmptyPipe } from '@/shared/pipes/not-empty.pipe';
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';

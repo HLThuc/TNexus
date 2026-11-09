@@ -59,6 +59,9 @@ async function loadRules(): Promise<void> {
 function conditionLabel(type?: string): string {
   if (!type || type === 'NONE') return 'N/A'
   if (type === 'THRESHOLD') return 'Threshold'
+  if (type === 'SCHEDULE_DAILY') return 'Daily'
+  if (type === 'SCHEDULE_WEEKLY') return 'Weekly'
+  if (type === 'SCHEDULE_MONTHLY') return 'Monthly'
   if (type.startsWith('SCHEDULE')) return 'Schedule'
   if (type === 'ONCE') return 'Once'
   return type

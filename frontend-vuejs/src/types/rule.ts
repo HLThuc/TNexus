@@ -1,5 +1,11 @@
 export type RuleConditionType =
-  'THRESHOLD' | 'ONCE' | 'SCHEDULE_WEEKLY' | 'SCHEDULE_MONTHLY' | 'SCHEDULE' | 'NONE'
+  | 'THRESHOLD'
+  | 'ONCE'
+  | 'SCHEDULE_DAILY'
+  | 'SCHEDULE_WEEKLY'
+  | 'SCHEDULE_MONTHLY'
+  | 'SCHEDULE'
+  | 'NONE'
 
 export type RuleCondition = {
   type: RuleConditionType | string
@@ -10,6 +16,7 @@ export type RuleCondition = {
   value?: unknown
   startTime?: string
   days?: Array<string | number>
+  timeZone?: string
   from?: string
   to?: string
   tzOffset?: number

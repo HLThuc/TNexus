@@ -28,6 +28,17 @@ const operators = [
 ]
 const scopes = ['TELEMETRY', 'CLIENT', 'SERVER', 'SHARED']
 const actionTypes = ['DELAY', 'NOTIFICATION', 'SET_DATA', 'NONE']
+const weekDays = [
+  { value: 'MONDAY', label: 'Mon' },
+  { value: 'TUESDAY', label: 'Tue' },
+  { value: 'WEDNESDAY', label: 'Wed' },
+  { value: 'THURSDAY', label: 'Thu' },
+  { value: 'FRIDAY', label: 'Fri' },
+  { value: 'SATURDAY', label: 'Sat' },
+  { value: 'SUNDAY', label: 'Sun' },
+]
+const monthDays = Array.from({ length: 31 }, (_, index) => index + 1)
+const browserTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
 const actionTypeLabels: Record<string, string> = {
   DELAY: 'Delay',
   NOTIFICATION: 'Notification',
@@ -43,12 +54,47 @@ const scopeLabels: Record<string, string> = {
 const conditionTypes = [
   { value: 'THRESHOLD', label: 'Threshold' },
   { value: 'ONCE', label: 'Once' },
-  { value: 'SCHEDULE_WEEKLY', label: 'Weekly schedule' },
-  { value: 'SCHEDULE_MONTHLY', label: 'Monthly schedule' },
+  { value: 'SCHEDULE_DAILY', label: 'Daily' },
+  { value: 'SCHEDULE_WEEKLY', label: 'Weekly' },
+  { value: 'SCHEDULE_MONTHLY', label: 'Monthly' },
 ]
 
 function cloneRule(rule: Rule): Rule {
   return JSON.parse(JSON.stringify(rule)) as Rule
+}
+
+function toLocalDateTimeInput(value?: string): string {
+  if (!value) return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
+  return localDate.toISOString().slice(0, 16)
+}
+
+function toApiDateTime(value?: string): string {
+  if (!value) return ''
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? value : date.toISOString()
+}
+
+function formatStartTime(value?: string, timeZone?: string): string {
+  if (!value) return '—'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  try {
+    return date.toLocaleString(undefined, timeZone ? { timeZone } : undefined)
+  } catch {
+    return date.toLocaleString()
+  }
+}
+
+function prepareRuleForEditing(rule: Rule): Rule {
+  const editable = cloneRule(rule)
+  editable.condition.startTime = toLocalDateTimeInput(editable.condition.startTime)
+  if (editable.condition.type.startsWith('SCHEDULE')) {
+    editable.condition.timeZone = browserTimeZone
+  }
+  return editable
 }
 
 function createEmptyRule(): Rule {
@@ -93,7 +139,7 @@ async function loadRule(): Promise<void> {
   try {
     const rule = await getRule(ruleId.value)
     original.value = cloneRule(rule)
-    draft.value = cloneRule(rule)
+    draft.value = prepareRuleForEditing(rule)
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : 'Unable to load this rule.'
   } finally {
@@ -103,7 +149,7 @@ async function loadRule(): Promise<void> {
 
 function beginEditing(): void {
   if (!original.value) return
-  draft.value = cloneRule(original.value)
+  draft.value = prepareRuleForEditing(original.value)
   isEditing.value = true
   errorMessage.value = ''
 }
@@ -157,21 +203,83 @@ function setConditionType(condition: RuleCondition, type: string): void {
       operator: '>',
       value: '',
     })
-  else if (type === 'ONCE') Object.assign(condition, { startTime: '' })
-  else Object.assign(condition, { startTime: '', days: [] })
+  else if (type === 'ONCE')
+    Object.assign(condition, { startTime: '', days: undefined, timeZone: undefined })
+  else
+    Object.assign(condition, {
+      startTime: '',
+      days: type === 'SCHEDULE_WEEKLY' || type === 'SCHEDULE_MONTHLY' ? [] : undefined,
+      timeZone: browserTimeZone,
+    })
 }
 
-function parseDays(event: Event, type: string): Array<string | number> {
-  const value = (event.target as HTMLInputElement).value
-  const items = value
-    .split(',')
-    .map((item) => item.trim())
-    .filter(Boolean)
-  return type === 'SCHEDULE_MONTHLY'
-    ? items
-        .map((item) => Number(item))
-        .filter((item) => Number.isInteger(item) && item >= 1 && item <= 31)
-    : items.map((item) => item.toUpperCase())
+function toggleWeekDay(condition: RuleCondition, day: string): void {
+  const selected = new Set((condition.days || []).map(String))
+  if (selected.has(day)) selected.delete(day)
+  else selected.add(day)
+  condition.days = weekDays.map((item) => item.value).filter((value) => selected.has(value))
+}
+
+function toggleMonthDay(condition: RuleCondition, day: number): void {
+  const selected = new Set((condition.days || []).map(Number))
+  if (selected.has(day)) selected.delete(day)
+  else selected.add(day)
+  condition.days = [...selected].sort((a, b) => a - b)
+}
+
+function formatSelectedDays(condition: RuleCondition): string {
+  if (!condition.days?.length) return 'No days selected'
+  if (condition.type === 'SCHEDULE_WEEKLY') {
+    return weekDays
+      .filter((day) => condition.days?.includes(day.value))
+      .map((day) => day.label)
+      .join(', ')
+  }
+  return [...condition.days].sort((a, b) => Number(a) - Number(b)).join(', ')
+}
+
+function makeConditionPayload(condition: RuleCondition): RuleCondition {
+  if (condition.type === 'THRESHOLD') {
+    return {
+      type: 'THRESHOLD',
+      deviceId: condition.deviceId,
+      scope: condition.scope,
+      metricName: condition.metricName,
+      operator: condition.operator,
+      value: condition.value,
+    }
+  }
+  if (condition.type === 'ONCE') {
+    return { type: 'ONCE', startTime: toApiDateTime(condition.startTime) }
+  }
+  if (condition.type === 'SCHEDULE_DAILY') {
+    return {
+      type: 'SCHEDULE_DAILY',
+      startTime: toApiDateTime(condition.startTime),
+      timeZone: condition.timeZone || browserTimeZone,
+    }
+  }
+  if (condition.type === 'SCHEDULE_WEEKLY') {
+    return {
+      type: 'SCHEDULE_WEEKLY',
+      startTime: toApiDateTime(condition.startTime),
+      days: weekDays
+        .map((day) => day.value)
+        .filter((day) => (condition.days || []).map(String).includes(day)),
+      timeZone: condition.timeZone || browserTimeZone,
+    }
+  }
+  if (condition.type === 'SCHEDULE_MONTHLY') {
+    return {
+      type: 'SCHEDULE_MONTHLY',
+      startTime: toApiDateTime(condition.startTime),
+      days: [...new Set((condition.days || []).map(Number))]
+        .filter((day) => Number.isInteger(day) && day >= 1 && day <= 31)
+        .sort((a, b) => a - b),
+      timeZone: condition.timeZone || browserTimeZone,
+    }
+  }
+  return { ...condition }
 }
 
 function formatValue(value: unknown): string {
@@ -197,7 +305,7 @@ function makePayload(rule: Rule): RulePayload {
   return {
     name: rule.name.trim(),
     isActive: rule.isActive,
-    condition: rule.condition,
+    condition: makeConditionPayload(rule.condition),
     minInterval: Math.max(60, Number(rule.minInterval) || 60),
     ruleActions: rule.ruleActions.map((action, index) => ({
       actionType: action.actionType,
@@ -215,6 +323,25 @@ async function saveRule(): Promise<void> {
   if (!draft.value) return
   if (!draft.value.name.trim()) {
     errorMessage.value = 'Enter a name for this rule.'
+    return
+  }
+  if (
+    ['ONCE', 'SCHEDULE_DAILY', 'SCHEDULE_WEEKLY', 'SCHEDULE_MONTHLY'].includes(
+      draft.value.condition.type,
+    ) &&
+    !draft.value.condition.startTime
+  ) {
+    errorMessage.value = 'Choose a start date and time for this condition.'
+    return
+  }
+  if (
+    ['SCHEDULE_WEEKLY', 'SCHEDULE_MONTHLY'].includes(draft.value.condition.type) &&
+    !draft.value.condition.days?.length
+  ) {
+    errorMessage.value =
+      draft.value.condition.type === 'SCHEDULE_WEEKLY'
+        ? 'Select at least one day of the week.'
+        : 'Select at least one day of the month.'
     return
   }
   if (draft.value.ruleActions.length === 0) {
@@ -387,19 +514,48 @@ onMounted(() => {
               /></label>
             </template>
             <template v-else>
-              <label class="field field-start"
-                ><span>Start time</span
-                ><input
-                  v-model="draft.condition.startTime"
-                  :type="draft.condition.type === 'ONCE' ? 'datetime-local' : 'datetime-local'"
-              /></label>
-              <label v-if="draft.condition.type.startsWith('SCHEDULE')" class="field field-days"
-                ><span>Days (comma separated)</span
-                ><input
-                  :value="draft.condition.days?.join(', ')"
-                  placeholder="MONDAY, WEDNESDAY"
-                  @input="draft.condition.days = parseDays($event, draft.condition.type)"
-              /></label>
+              <label class="field field-start">
+                <span>{{
+                  draft.condition.type === 'ONCE' ? 'Run at' : 'Start date and time'
+                }}</span>
+                <input v-model="draft.condition.startTime" type="datetime-local" />
+              </label>
+              <div v-if="draft.condition.type === 'SCHEDULE_WEEKLY'" class="field day-picker-field">
+                <span>Repeat on</span>
+                <div class="weekday-picker" role="group" aria-label="Choose days of the week">
+                  <button
+                    v-for="day in weekDays"
+                    :key="day.value"
+                    type="button"
+                    :class="{ 'is-selected': draft.condition.days?.includes(day.value) }"
+                    :aria-pressed="draft.condition.days?.includes(day.value) || false"
+                    @click="toggleWeekDay(draft.condition, day.value)"
+                  >
+                    {{ day.label }}
+                  </button>
+                </div>
+                <small>Select one or more days.</small>
+              </div>
+              <div
+                v-else-if="draft.condition.type === 'SCHEDULE_MONTHLY'"
+                class="field day-picker-field"
+              >
+                <span>Repeat on days</span>
+                <div class="monthday-picker" role="group" aria-label="Choose days of the month">
+                  <button
+                    v-for="day in monthDays"
+                    :key="day"
+                    type="button"
+                    :class="{ 'is-selected': draft.condition.days?.includes(day) }"
+                    :aria-pressed="draft.condition.days?.includes(day) || false"
+                    :aria-label="`Day ${day}`"
+                    @click="toggleMonthDay(draft.condition, day)"
+                  >
+                    {{ day }}
+                  </button>
+                </div>
+                <small>Select one or more dates (1–31).</small>
+              </div>
             </template>
             <label class="field field-interval"
               ><span>Min interval (seconds, min 60s)</span
@@ -431,10 +587,24 @@ onMounted(() => {
             </template>
             <template v-else>
               <div class="field field-start">
-                <span>Start time</span><output>{{ draft.condition.startTime || '—' }}</output>
+                <span>{{
+                  draft.condition.type === 'ONCE' ? 'Run at' : 'Start date and time'
+                }}</span>
+                <output>{{
+                  formatStartTime(draft.condition.startTime, draft.condition.timeZone)
+                }}</output>
               </div>
-              <div v-if="draft.condition.days?.length" class="field field-days">
-                <span>Days</span><output>{{ draft.condition.days.join(', ') }}</output>
+              <div
+                v-if="
+                  draft.condition.type === 'SCHEDULE_WEEKLY' ||
+                  draft.condition.type === 'SCHEDULE_MONTHLY'
+                "
+                class="field field-days"
+              >
+                <span>{{
+                  draft.condition.type === 'SCHEDULE_WEEKLY' ? 'Repeats on' : 'Days of the month'
+                }}</span>
+                <output>{{ formatSelectedDays(draft.condition) }}</output>
               </div>
             </template>
             <div class="field field-interval">
@@ -890,6 +1060,60 @@ onMounted(() => {
 .field-days {
   grid-column: span 5;
 }
+.day-picker-field {
+  grid-column: 1 / -1;
+}
+.weekday-picker,
+.monthday-picker {
+  display: grid;
+  gap: 8px;
+}
+.weekday-picker {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.monthday-picker {
+  grid-template-columns: repeat(7, minmax(36px, 44px));
+}
+.weekday-picker button,
+.monthday-picker button {
+  min-height: 36px;
+  border: 1px solid #dce1ea;
+  border-radius: 8px;
+  background: #fff;
+  color: #53617b;
+  cursor: pointer;
+  font-size: 12px;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+.monthday-picker button {
+  min-height: 38px;
+  font-variant-numeric: tabular-nums;
+}
+.weekday-picker button:hover,
+.monthday-picker button:hover {
+  border-color: #aaa5ef;
+  color: #5147d9;
+}
+.weekday-picker button.is-selected,
+.monthday-picker button.is-selected {
+  border-color: #5147d9;
+  background: #f0effb;
+  color: #5147d9;
+  font-weight: 600;
+}
+.weekday-picker button:focus-visible,
+.monthday-picker button:focus-visible {
+  outline: 2px solid #5147d9;
+  outline-offset: 2px;
+}
+.day-picker-field small {
+  color: #8793a8;
+  font-size: 10px;
+  font-weight: 400;
+}
 .field-interval {
   grid-column: span 3;
 }
@@ -1068,6 +1292,9 @@ onMounted(() => {
   .field-start {
     grid-column: span 4;
   }
+  .condition-fields .day-picker-field {
+    grid-column: 1 / -1;
+  }
   .condition-fields .field-days {
     grid-column: span 6;
   }
@@ -1114,6 +1341,7 @@ onMounted(() => {
   .field-type,
   .field-start,
   .field-days,
+  .day-picker-field,
   .field-interval,
   .subcondition-fields .field,
   .subcondition-fields .field-device,
@@ -1140,6 +1368,13 @@ onMounted(() => {
   }
   .remove-action {
     grid-column: 1 / -1;
+  }
+  .weekday-picker {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .monthday-picker {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 6px;
   }
 }
 </style>

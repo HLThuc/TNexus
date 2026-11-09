@@ -1,6 +1,6 @@
 import type { CustomLiveValue } from '@/composables/useWebSocket'
 import { apiRequest } from '@/services/api'
-import { normalizeScope } from '@/types/dashboard'
+import { attributeApiScope, normalizeScope } from '@/types/dashboard'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 export type CustomDashboardSubscribe = (
@@ -19,6 +19,7 @@ type CustomFrameMessage = {
   deviceId?: unknown
   scope?: unknown
   metricName?: unknown
+  value?: unknown
 }
 
 type PendingApiRequest = {
@@ -76,6 +77,17 @@ function buildSdkScript(): string {
     pending.set(id, { resolve, reject, timeoutId });
     window.parent.postMessage({ __tnexusDashboard: true, type: 'API_REQUEST', id, endpoint, options }, '*');
   });
+  const requestData = (type, deviceId, scope, metricName, value) => new Promise((resolve, reject) => {
+    const id = String(++requestId);
+    const timeoutId = window.setTimeout(() => {
+      const request = pending.get(id);
+      if (request) { pending.delete(id); request.reject(new Error('Data request timed out')); }
+    }, 30000);
+    pending.set(id, { resolve, reject, timeoutId });
+    window.parent.postMessage({ __tnexusDashboard: true, type, id, deviceId, scope, metricName, value }, '*');
+  });
+  window.getData = (deviceId, scope, metricName) => requestData('DATA_GET', deviceId, scope, metricName);
+  window.setData = (deviceId, scope, metricName, value) => requestData('DATA_SET', deviceId, scope, metricName, value);
   window.addEventListener('message', (event) => {
     if (event.source !== window.parent || !event.data || event.data.__tnexusDashboard !== true) return;
     const message = event.data;
@@ -178,6 +190,69 @@ export function useCustomDashboard(subscribeCustom: CustomDashboardSubscribe) {
     }
   }
 
+  async function handleDataRequest(
+    message: CustomFrameMessage,
+    sourceWindow: Window,
+  ): Promise<void> {
+    const id = String(message.id ?? '')
+    const deviceId = typeof message.deviceId === 'string' ? message.deviceId.trim() : ''
+    const metricName = typeof message.metricName === 'string' ? message.metricName.trim() : ''
+    const scope = typeof message.scope === 'string' ? normalizeScope(message.scope) : undefined
+
+    try {
+      if (!id || !deviceId || !metricName || !scope || scope === 'RPC') {
+        throw new Error('Provide a device, metric, and a telemetry or attribute scope.')
+      }
+
+      const encodedDeviceId = encodeURIComponent(deviceId)
+      const encodedMetricName = encodeURIComponent(metricName)
+      const attributeScope = attributeApiScope(scope)
+      if (message.type === 'DATA_GET') {
+        const path =
+          scope === 'TELEMETRY'
+            ? `/telemetry/devices/${encodedDeviceId}/latest?metricName=${encodedMetricName}`
+            : `/attributes/${attributeScope}/devices/${encodedDeviceId}?metricName=${encodedMetricName}`
+        const response = await apiRequest<Record<string, unknown>>(path)
+        const entry = response.data?.[metricName]
+        const value =
+          entry !== null && typeof entry === 'object' && 'value' in entry
+            ? (entry as { value: unknown }).value
+            : undefined
+        if (customFrame.value?.contentWindow === sourceWindow) {
+          sendToCustomFrame({ type: 'API_RESULT', id, data: value }, sourceWindow)
+        }
+        return
+      }
+
+      if (message.type !== 'DATA_SET') throw new Error('Unsupported data operation.')
+      if (scope !== 'TELEMETRY' && attributeScope === 'CLIENT') {
+        throw new Error('Client attributes are read-only. Choose Server or Shared Attribute.')
+      }
+      const path =
+        scope === 'TELEMETRY'
+          ? `/telemetry/devices/${encodedDeviceId}`
+          : `/attributes/${attributeScope}/devices/${encodedDeviceId}`
+      await apiRequest(path, {
+        method: 'POST',
+        body: JSON.stringify({ data: { [metricName]: message.value } }),
+      })
+      if (customFrame.value?.contentWindow === sourceWindow) {
+        sendToCustomFrame({ type: 'API_RESULT', id, data: { success: true } }, sourceWindow)
+      }
+    } catch (error) {
+      if (customFrame.value?.contentWindow === sourceWindow) {
+        sendToCustomFrame(
+          {
+            type: 'API_RESULT',
+            id,
+            error: error instanceof Error ? error.message : 'Dashboard data request failed.',
+          },
+          sourceWindow,
+        )
+      }
+    }
+  }
+
   function handleCustomFrameMessage(event: MessageEvent<unknown>): void {
     const sourceWindow = customFrame.value?.contentWindow
     if (!sourceWindow || event.source !== sourceWindow) return
@@ -205,6 +280,9 @@ export function useCustomDashboard(subscribeCustom: CustomDashboardSubscribe) {
       return
     }
     if (message.type === 'API_REQUEST') void handleApiRequest(message, sourceWindow)
+    if (message.type === 'DATA_GET' || message.type === 'DATA_SET') {
+      void handleDataRequest(message, sourceWindow)
+    }
   }
 
   onMounted(() => window.addEventListener('message', handleCustomFrameMessage))

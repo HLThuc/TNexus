@@ -330,6 +330,10 @@ export class RuleService implements OnApplicationBootstrap {
     }
   }
 
+  async disableRule(id: string): Promise<void> {
+    await this.ruleRepository.update({ id }, { isActive: false });
+  }
+
   async validateRuleOwnership(ruleId: string, currentUser: JwtPayload): Promise<Rule> {
     const rule = await this.ruleRepository.findOne({
       where: {

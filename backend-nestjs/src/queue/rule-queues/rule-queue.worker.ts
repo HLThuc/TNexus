@@ -66,6 +66,9 @@ export class RuleQueueWorker implements OnModuleInit, OnModuleDestroy {
   }
 
   async handeRuleExecution(job: Job<QueuedRule>): Promise<void> {
+    if (job.data.disableRuleAtRun) {
+      await this.ruleService.disableRule(job.data.ruleId);
+    }
     await this.ruleQueueService.addRuleAction(job.data.ruleId, 0, job.data.totalActionNumber);
   }
 

@@ -75,3 +75,4 @@
 - setup ssl for mqtt
 - rate limit ws refresh
 - limit ws client number
+- restore rule after redis restart

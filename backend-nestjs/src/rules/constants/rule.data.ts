@@ -43,6 +43,7 @@ export type QueuedRuleThreshold = {
 export type QueuedRule = {
   ruleId: string;
   totalActionNumber: number;
+  disableRuleAtRun: boolean;
 };
 
 export type QueuedActionRule = {

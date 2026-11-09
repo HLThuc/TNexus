@@ -70,11 +70,12 @@ export class RuleQueueService implements OnModuleInit, OnModuleDestroy {
       return;
     }
     const totalActionNUmber = await this.ruleService.getTotalActionNumber(ruleId);
-    const delayRaw = condition.startTime.getTime() - Date.now();
+    const delayRaw = new Date(condition.startTime).getTime() - Date.now();
     const delay = delayRaw < 0 ? 0 : delayRaw;
     const payload: QueuedRule = {
       ruleId: ruleId,
       totalActionNumber: totalActionNUmber,
+      disableRuleAtRun: false,
     };
     const jobOptions: JobsOptions = {
       jobId: ruleJobId,
@@ -84,6 +85,7 @@ export class RuleQueueService implements OnModuleInit, OnModuleDestroy {
 
     // 2. ONCE RULE: Delayed Job
     if (condition.type === RuleConditionTypeEnum.ONCE) {
+      payload.disableRuleAtRun = true;
       await this.ruleQueue.add(ruleJobId, payload, jobOptions);
       return;
     }

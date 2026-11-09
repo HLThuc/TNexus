@@ -89,7 +89,10 @@ export class RuleService implements OnApplicationBootstrap {
   }
 
   async createNewRule(payload: CreateRuleDto, currentUser: JwtPayload): Promise<Rule> {
-    await this.userService.validateUserManager(currentUser, payload.userId);
+    const userId = payload.userId || currentUser.id;
+    if (payload.userId && payload.userId !== userId) {
+      await this.userService.validateUserManager(currentUser, payload.userId);
+    }
     if (payload.condition.type === RuleConditionTypeEnum.THRESHOLD) {
       const ruleCondition = payload.condition;
       await this.deviceService.validateDeviceOwnership(ruleCondition.deviceId, currentUser);
@@ -107,17 +110,17 @@ export class RuleService implements OnApplicationBootstrap {
       }
     }
     const newRule = this.ruleRepository.create({
-      userId: payload.userId,
+      userId,
       name: payload.name,
       condition: payload.condition,
       minInterval: payload.minInterval,
       isActive: payload.isActive,
     });
     return this.dataSource.transaction(async (manager) => {
-      await manager.query(`SELECT pg_advisory_xact_lock(hashtextextended('rules:' || $1, 0))`, [payload.userId]);
+      await manager.query(`SELECT pg_advisory_xact_lock(hashtextextended('rules:' || $1, 0))`, [userId]);
       const currentCount = await manager.count(Rule, {
         where: {
-          userId: payload.userId,
+          userId,
         },
       });
       if (currentCount >= this.maxRulePerUser) {
@@ -176,7 +179,10 @@ export class RuleService implements OnApplicationBootstrap {
   }
 
   async updateRule(id: string, payload: UpdateRuleDto, currentUser: JwtPayload): Promise<Rule> {
-    await this.userService.validateUserManager(currentUser, payload.userId);
+    const userId = payload.userId || currentUser.id;
+    if (payload.userId && payload.userId !== userId) {
+      await this.userService.validateUserManager(currentUser, payload.userId);
+    }
     return await this.dataSource.transaction(async (manager) => {
       // if threshold type, validate device owner
       if (payload.condition.type === RuleConditionTypeEnum.THRESHOLD) {
@@ -201,7 +207,7 @@ export class RuleService implements OnApplicationBootstrap {
       });
       const updatedRule = await manager.save(Rule, {
         id: id,
-        userId: payload.userId,
+        userId,
         name: payload.name,
         condition: payload.condition,
         minInterval: payload.minInterval,

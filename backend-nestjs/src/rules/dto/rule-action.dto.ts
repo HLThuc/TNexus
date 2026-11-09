@@ -7,7 +7,6 @@ import {
   IsEnum,
   IsNotEmpty,
   IsNumber,
-  IsObject,
   IsOptional,
   IsString,
   Matches,
@@ -60,7 +59,7 @@ export class SubConditionThresholdDto {
   operator!: CompareOperatorEnum;
 
   @IsNotEmpty()
-  @IsSafeObject()
+  @IsSafeObject(4)
   value!: MetricDataType;
 }
 
@@ -115,7 +114,8 @@ export class SetDataConfigDto {
   @IsNotEmpty()
   metricName!: string;
 
-  @IsObject()
+  @IsNotEmpty()
+  @IsSafeObject(4)
   value!: Record<string, any>;
 }
 

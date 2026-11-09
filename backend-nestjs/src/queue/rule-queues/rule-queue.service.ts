@@ -128,20 +128,11 @@ export class RuleQueueService implements OnModuleInit, OnModuleDestroy {
     const minuteFrom = Number(minuteFromStr);
     const hourTo = Number(hourToStr);
     const minuteTo = Number(minuteToStr);
-    const now = new Date();
-    const fromTime = new Date(now.getTime() - tzOffset * 60_000); // offset
-    const toTime = fromTime;
-    const refNumOfFrom = hourFrom * 60 + minuteFrom;
-    const refNumOfTo = hourTo * 60 + minuteTo;
-    fromTime.setHours(hourFrom);
-    fromTime.setMinutes(minuteFrom);
-    toTime.setHours(hourTo);
-    toTime.setMinutes(minuteTo);
-    // If the "time from" is later than the "time to," it means the "time to" falls on the following day.
-    if (refNumOfFrom > refNumOfTo) {
-      toTime.setDate(toTime.getDate() + 1);
-    }
-    if (fromTime <= now && now <= toTime) return true;
+    const now = new Date(Date.now() + tzOffset * 60_000);
+    const fromWindowMinute = hourFrom * 60 + minuteFrom;
+    const toWindowMinute = hourTo * 60 + minuteTo;
+    const nowWindowMinute = now.getHours() * 60 + now.getMinutes();
+    if (fromWindowMinute <= nowWindowMinute && nowWindowMinute <= toWindowMinute) return true;
     return false;
   }
 

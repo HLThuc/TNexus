@@ -1,5 +1,6 @@
 import { CompareOperatorEnum, TelemetryScopeEnum } from '@/shared/data/common.enum';
 import { IsFuture } from '@/shared/decorators/is-future.decorator';
+import { IsSafeObject } from '@/shared/decorators/is-safe-object.decorator';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -15,6 +16,7 @@ import {
   IsOptional,
   IsString,
   Max,
+  MaxLength,
   Min,
   ValidateNested,
 } from 'class-validator';
@@ -48,7 +50,7 @@ export class ThresholdConditionDto {
   @IsEnum(CompareOperatorEnum)
   operator!: CompareOperatorEnum;
 
-  @IsNumber()
+  @IsSafeObject(4)
   value!: number;
 }
 
@@ -120,9 +122,10 @@ export abstract class ScheduleConditionBaseDto {
 // ==================== UNION DTO FOR CONTROLLER / API ====================
 
 export class CreateRuleDto {
+  @IsOptional()
   @IsString()
-  @IsNotEmpty()
-  userId!: string;
+  @MaxLength(19)
+  userId?: string;
 
   @IsString()
   @IsNotEmpty()
@@ -189,5 +192,6 @@ export class GetRulesByUserIdQuery {
   @IsOptional()
   @Type(() => String)
   @IsString()
+  @MaxLength(19)
   userId?: string;
 }

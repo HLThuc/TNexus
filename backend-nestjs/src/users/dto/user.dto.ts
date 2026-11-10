@@ -1,5 +1,15 @@
+import { PaginationQueryDto } from '@/shared/dto/pagination.dto';
 import { ApiProperty } from '@nestjs/swagger';
-import { IsEmail, IsEnum, IsNotEmpty, IsString, IsStrongPassword, MaxLength, MinLength } from 'class-validator';
+import {
+  IsEmail,
+  IsEnum,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  IsStrongPassword,
+  MaxLength,
+  MinLength,
+} from 'class-validator';
 import { UserRoleEnum, UserStatusEnum } from '../constants/user.data';
 
 export class CreateUserDto {
@@ -92,4 +102,15 @@ export class ChangePasswordDto {
   @MaxLength(150)
   @ApiProperty({ example: 'NewPass@456' })
   newPassword!: string;
+}
+
+export class GetUserDto extends PaginationQueryDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(150)
+  keyword?: string;
+
+  @IsOptional()
+  @IsEnum(UserRoleEnum)
+  role?: UserRoleEnum;
 }

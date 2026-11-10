@@ -88,7 +88,7 @@ export class UserService implements OnModuleInit {
   async findById(id: string): Promise<SafeUser | null> {
     return this.userRepository
       .createQueryBuilder('u')
-      .select(['u.id', 'u.email', 'u.name', 'u.role', 'u.status', 'u.parentId'])
+      .select(['u.id', 'u.email', 'u.name', 'u.role', 'u.status', 'u.parentId', 'u.createdAt'])
       .where('id = :id', { id })
       .getOne();
   }
@@ -128,17 +128,28 @@ export class UserService implements OnModuleInit {
     currentUser: JwtPayload,
     page: number,
     limit: number,
+    keyword?: string,
+    role?: UserRoleEnum,
   ): Promise<{ data: SafeUser[]; pagination: PaginationResponse }> {
-    const total =
-      currentUser.role === UserRoleEnum.SUPER_ADMIN
-        ? await this.userRepository.count()
-        : await this.userRepository
-            .createQueryBuilder('adm')
-            .where('adm.id = :currentUserId', { currentUserId: currentUser.id })
-            .orWhere('adm.parent_id = :currentUserId', {
-              currentUserId: currentUser.id,
-            })
-            .getCount();
+    const query = this.userRepository
+      .createQueryBuilder('u')
+      .select(['u.id', 'u.email', 'u.name', 'u.role', 'u.status', 'u.parentId', 'u.createdAt']);
+    // if admin or user, add query parentId
+    if (currentUser.role !== UserRoleEnum.SUPER_ADMIN) {
+      query.where('u.id = :currentUserId', { currentUserId: currentUser.id }).orWhere('u.parent_id = :currentUserId', {
+        currentUserId: currentUser.id,
+      });
+    }
+    if (role) {
+      query.andWhere('u.role = :role', { role });
+    }
+    // search keyword email, name
+    if (keyword) {
+      query.andWhere('(u.email ILIKE :keyword OR u.name ILIKE :keyword)', {
+        keyword: `%${keyword}%`,
+      });
+    }
+    const total = await query.getCount();
     if (!total) {
       return {
         data: [],
@@ -159,26 +170,7 @@ export class UserService implements OnModuleInit {
         ExceptionMessages.PAGE_OUT_OF_RANGE.replace('{page}', String(page)).replace('{totalPage}', String(totalPage)),
       );
     }
-    const users =
-      currentUser.role === UserRoleEnum.SUPER_ADMIN
-        ? await this.userRepository
-            .createQueryBuilder('adm')
-            .select(['adm.id', 'adm.email', 'adm.name', 'adm.role', 'adm.status', 'adm.parentId'])
-            .take(limit)
-            .skip(offset)
-            .orderBy('adm.id', 'ASC')
-            .getMany()
-        : await this.userRepository
-            .createQueryBuilder('adm')
-            .select(['adm.id', 'adm.email', 'adm.name', 'adm.role', 'adm.status', 'adm.parentId'])
-            .where('adm.id = :currentUserId', { currentUserId: currentUser.id })
-            .orWhere('adm.parent_id = :currentUserId', {
-              currentUserId: currentUser.id,
-            })
-            .take(limit)
-            .skip(offset)
-            .orderBy('adm.id', 'ASC')
-            .getMany();
+    const users = await query.take(limit).skip(offset).orderBy('u.id', 'ASC').getMany();
     return {
       data: users,
       pagination: {
@@ -196,26 +188,29 @@ export class UserService implements OnModuleInit {
     currentUser: JwtPayload,
     lastId: string,
     limit: number,
+    keyword?: string,
+    role?: UserRoleEnum,
   ): Promise<{ data: SafeUser[]; pagination: CursorBasedPagiResponse }> {
-    const users =
-      currentUser.role === UserRoleEnum.SUPER_ADMIN
-        ? await this.userRepository
-            .createQueryBuilder('adm')
-            .select(['adm.id', 'adm.email', 'adm.name', 'adm.role', 'adm.status', 'adm.parentId'])
-            .where('adm.id > :lastId', { lastId })
-            .take(limit + 1)
-            .orderBy('adm.id', 'ASC')
-            .getMany()
-        : await this.userRepository
-            .createQueryBuilder('adm')
-            .select(['adm.id', 'adm.email', 'adm.name', 'adm.role', 'adm.status', 'adm.parentId'])
-            .where('(adm.id > :lastId) AND (adm.parent_id = :currentUserId OR adm.id = :currentUserId)', {
-              lastId,
-              currentUserId: currentUser.id,
-            })
-            .take(limit + 1)
-            .orderBy('adm.id', 'ASC')
-            .getMany();
+    const query = this.userRepository
+      .createQueryBuilder('u')
+      .select(['u.id', 'u.email', 'u.name', 'u.role', 'u.status', 'u.parentId', 'u.createdAt'])
+      .where('u.id > :lastId', { lastId });
+    if (currentUser.role !== UserRoleEnum.SUPER_ADMIN) {
+      query.andWhere('u.parent_id = :currentUserId OR u.id = :currentUserId', { currentUserId: currentUser.id });
+    }
+    if (role) {
+      query.andWhere('u.role = :role', { role });
+    }
+    // search keyword email, name
+    if (keyword) {
+      query.andWhere('(u.email ILIKE :keyword OR u.name ILIKE :keyword)', {
+        keyword: `%${keyword}%`,
+      });
+    }
+    const users = await query
+      .take(limit + 1)
+      .orderBy('u.id', 'ASC')
+      .getMany();
     if (users.length === limit + 1) {
       return {
         data: users.slice(0, users.length - 1),
@@ -241,11 +236,13 @@ export class UserService implements OnModuleInit {
     page: number | undefined,
     lastId: string | undefined,
     limit: number,
+    keyword?: string,
+    role?: UserRoleEnum,
   ): Promise<{ data: SafeUser[]; pagination: PaginationResponse | CursorBasedPagiResponse }> {
     if (page !== undefined || lastId === undefined) {
-      return await this.getUserOffsetBased(currentUser, page || 1, limit);
+      return await this.getUserOffsetBased(currentUser, page || 1, limit, keyword, role);
     }
-    return await this.getUserCursorBased(currentUser, lastId || '0', limit);
+    return await this.getUserCursorBased(currentUser, lastId || '0', limit, keyword, role);
   }
 
   async deleteUser(id: string, currentRole: UserRoleEnum): Promise<boolean> {
@@ -274,7 +271,6 @@ export class UserService implements OnModuleInit {
     if (!user) {
       throw new NotFoundException(ExceptionMessages.USER_ID_NOT_AVAILABLE);
     }
-    console.log(user);
     if (oldPassword === newPassword) {
       throw new ForbiddenException(ExceptionMessages.PASSWORD_MUST_DIFFER);
     }

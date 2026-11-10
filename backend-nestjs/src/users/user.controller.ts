@@ -5,13 +5,13 @@ import { RolesGuard } from '@/auth/guards/roles.guard';
 import { UserRateLimit } from '@/rate-limit/constants/rate-limit.data';
 import { UserRateLimitGuard } from '@/rate-limit/guards/user-rate-limit.guard';
 import { ApiV1Prefix } from '@/shared/configs/api-prefix.config';
-import { CursorBasedPagiResponse, PaginationQueryDto, PaginationResponse } from '@/shared/dto/pagination.dto';
+import { CursorBasedPagiResponse, PaginationResponse } from '@/shared/dto/pagination.dto';
 import { NotEmptyPipe } from '@/shared/pipes/not-empty.pipe';
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { UserRoleEnum } from './constants/user.data';
-import { ChangePasswordDto, CreateUserDto, CurrentUserDto, RenameDto } from './dto/user.dto';
+import { ChangePasswordDto, CreateUserDto, CurrentUserDto, GetUserDto, RenameDto } from './dto/user.dto';
 import { UserService } from './user.service';
 
 @ApiTags('2. users')
@@ -78,6 +78,7 @@ export class UserController {
               name: 'Super Admin',
               role: 'SUPER_ADMIN',
               status: 'ACTIVE',
+              createdAt: '2026-10-31T09:58:24.375Z',
             },
           },
         },
@@ -116,6 +117,19 @@ export class UserController {
     type: Number,
     description: 'Number of items per page (e.g. 10, 20...). Default: 10',
   })
+  @ApiQuery({
+    name: 'keyword',
+    required: false,
+    type: String,
+    description: 'search keywords, search by email and name, case-insensitive',
+  })
+  @ApiQuery({
+    name: 'role',
+    required: false,
+    type: String,
+    enum: UserRoleEnum,
+    description: 'filter by user role, default not affect',
+  })
   @ApiResponse({
     status: 200,
     description: 'Returns user information',
@@ -133,6 +147,7 @@ export class UserController {
                   name: 'admin1',
                   role: 'USER',
                   status: 'ACTIVE',
+                  createdAt: '2026-10-31T09:58:24.375Z',
                 },
               ],
               pagination: {
@@ -151,14 +166,14 @@ export class UserController {
   })
   async getUsers(
     @CurrentUser() currentUser: CurrentUserDto,
-    @Query() pagi: PaginationQueryDto,
+    @Query() query: GetUserDto,
   ): Promise<{
     success: boolean;
     data: SafeUser[];
     pagination: PaginationResponse | CursorBasedPagiResponse;
   }> {
-    const { page, limit, lastId } = pagi;
-    const users = await this.userService.getUsers(currentUser, page, lastId, limit || 10);
+    const { page, limit, lastId, keyword, role } = query;
+    const users = await this.userService.getUsers(currentUser, page, lastId, limit || 10, keyword, role);
     return {
       success: true,
       ...users,
@@ -185,6 +200,7 @@ export class UserController {
               name: 'admin1',
               role: 'ADMIN',
               status: 'ACTIVE',
+              createdAt: '2026-10-31T09:58:24.375Z',
             },
           },
         },
@@ -204,11 +220,33 @@ export class UserController {
 
   @Get(':id/set-password-url')
   @Roles(UserRoleEnum.SUPER_ADMIN)
-  async getResetPasswordUrl(@Param('id', NotEmptyPipe) id: string): Promise<{ success: true; url: string }> {
+  @ApiOperation({
+    summary: 'Generate reset password URL',
+    description: 'Generates a unique reset password URL for the specified user. Requires SUPER_ADMIN role.',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Returns the generated reset password URL',
+    content: {
+      'application/json': {
+        examples: {
+          resetPasswordUrlExample: {
+            value: {
+              success: true,
+              data: {
+                url: 'https://example.com/reset-password?token=abc123xyz',
+              },
+            },
+          },
+        },
+      },
+    },
+  })
+  async getResetPasswordUrl(@Param('id', NotEmptyPipe) id: string): Promise<{ success: true; data: { url: string } }> {
     const url = await this.userService.generateResetPasswordUrl(id);
     return {
       success: true,
-      url,
+      data: { url },
     };
   }
 

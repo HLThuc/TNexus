@@ -27,7 +27,7 @@ const toastKind = ref<'success' | 'error'>('success')
 let toastTimer: ReturnType<typeof setTimeout> | undefined
 
 const avatarInitial = computed(() =>
-  (profile.value?.name || profile.value?.email || 'U')[0].toUpperCase(),
+  (profile.value?.name || profile.value?.email || 'U').charAt(0).toUpperCase(),
 )
 
 function formatEnum(value?: string): string {

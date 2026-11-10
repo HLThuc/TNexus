@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import WorkspaceLayout from '@/components/WorkspaceLayout.vue'
 import DeviceGeneralModal from '@/components/DeviceGeneralModal.vue'
 import AddDeviceModal from '@/components/CreateDeviceModal.vue'
+import BaseModal from '@/components/base/BaseModal.vue'
 import { apiRequest } from '@/services/api'
 
 type Device = { id: string; name: string; status: string }
@@ -28,6 +29,8 @@ const pageInfo = ref<PageInfo>({
 })
 const isLoading = ref(false)
 const deletingDeviceId = ref('')
+const devicePendingDelete = ref<Device | null>(null)
+const deleteErrorMessage = ref('')
 const selectedDeviceId = ref('')
 const isAddDeviceOpen = ref(false)
 const errorMessage = ref('')
@@ -125,17 +128,31 @@ async function loadDevices(): Promise<void> {
   }
 }
 
-async function deleteDevice(device: Device): Promise<void> {
-  if (!window.confirm(`Delete “${device.name}”? This action cannot be undone.`)) return
+function openDeleteConfirmation(device: Device): void {
+  devicePendingDelete.value = device
+  deleteErrorMessage.value = ''
+}
+
+function closeDeleteConfirmation(): void {
+  if (deletingDeviceId.value) return
+  devicePendingDelete.value = null
+  deleteErrorMessage.value = ''
+}
+
+async function deleteDevice(): Promise<void> {
+  const device = devicePendingDelete.value
+  if (!device || deletingDeviceId.value) return
   deletingDeviceId.value = device.id
-  errorMessage.value = ''
+  deleteErrorMessage.value = ''
   try {
     await apiRequest(`/devices/${encodeURIComponent(device.id)}`, { method: 'DELETE' })
+    devicePendingDelete.value = null
     showNotice(`${device.name} was deleted.`)
     if (devices.value.length === 1 && page.value > 1) page.value -= 1
     else await loadDevices()
   } catch (error) {
-    errorMessage.value = error instanceof Error ? error.message : 'Unable to delete this device.'
+    deleteErrorMessage.value =
+      error instanceof Error ? error.message : 'Unable to delete this device.'
   } finally {
     deletingDeviceId.value = ''
   }
@@ -243,7 +260,7 @@ onBeforeUnmount(() => {
                       :aria-label="`Delete ${device.name}`"
                       title="Delete device"
                       :disabled="deletingDeviceId === device.id"
-                      @click.stop="deleteDevice(device)"
+                      @click.stop="openDeleteConfirmation(device)"
                       @keydown.stop
                     >
                       <svg viewBox="0 0 20 20" aria-hidden="true">
@@ -318,6 +335,52 @@ onBeforeUnmount(() => {
       </section>
     </div>
     <div v-if="notice" class="toast-message" role="status">{{ notice }}</div>
+    <BaseModal
+      v-if="devicePendingDelete"
+      title="Delete device"
+      labelled-by="delete-device-title"
+      panel-class="delete-device-modal"
+      @close="closeDeleteConfirmation"
+    >
+      <div class="delete-dialog-content">
+        <span class="delete-dialog-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M12 8v5m0 3h.01M10.3 3.9 2.8 17.1A2 2 0 0 0 4.5 20h15a2 2 0 0 0 1.7-2.9L13.7 3.9a2 2 0 0 0-3.4 0Z"
+            />
+          </svg>
+        </span>
+        <div class="delete-dialog-copy">
+          <h2 id="delete-device-title">Delete this device?</h2>
+          <p>
+            You’re about to delete <strong>{{ devicePendingDelete.name }}</strong
+            >. This action cannot be undone.
+          </p>
+        </div>
+      </div>
+      <p v-if="deleteErrorMessage" class="delete-error-message" role="alert">
+        {{ deleteErrorMessage }}
+      </p>
+      <footer class="delete-dialog-actions">
+        <button
+          class="delete-cancel-button"
+          type="button"
+          :disabled="Boolean(deletingDeviceId)"
+          @click="closeDeleteConfirmation"
+        >
+          Cancel
+        </button>
+        <button
+          class="delete-confirm-button"
+          type="button"
+          :disabled="Boolean(deletingDeviceId)"
+          @click="deleteDevice"
+        >
+          <span v-if="deletingDeviceId" class="delete-button-spinner" aria-hidden="true"></span>
+          {{ deletingDeviceId ? 'Deleting…' : 'Delete device' }}
+        </button>
+      </footer>
+    </BaseModal>
     <AddDeviceModal
       v-if="isAddDeviceOpen"
       @close="isAddDeviceOpen = false"
@@ -679,6 +742,125 @@ button.pagination-button {
   box-shadow: 0 8px 24px rgb(34 39 61 / 12%);
   color: #34364a;
   font-size: 13px;
+}
+:deep(.delete-device-modal) {
+  width: min(100%, 560px);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.delete-dialog-content {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 28px 28px 0;
+}
+.delete-dialog-icon {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 10px;
+  background: #fff1f0;
+  color: #c9372c;
+}
+.delete-dialog-icon svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
+}
+.delete-dialog-copy h2 {
+  margin: 1px 0 8px;
+  color: #202233;
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.25px;
+}
+.delete-dialog-copy p {
+  margin: 0;
+  color: #727787;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.delete-dialog-copy strong {
+  color: #34364a;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.delete-error-message {
+  margin: 18px 0 0;
+  padding: 10px 12px;
+  border-radius: 7px;
+  background: #fff4f2;
+  color: #b42318;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.delete-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin: 26px 0 0;
+  padding: 18px 28px;
+  border-top: 1px solid #edeef3;
+  background: #fcfcfe;
+  border-radius: 0 0 11px 11px;
+}
+.delete-cancel-button,
+.delete-confirm-button {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 16px;
+  border: 1px solid #dde0e7;
+  border-radius: 8px;
+  background: #fff;
+  color: #34364a;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 550;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    box-shadow 140ms ease;
+}
+.delete-cancel-button:hover:not(:disabled) {
+  border-color: #c7cad4;
+  background: #f8f8fb;
+}
+.delete-confirm-button {
+  border-color: #c9372c;
+  background: #c9372c;
+  color: #fff;
+}
+.delete-confirm-button:hover:not(:disabled) {
+  border-color: #ad2c23;
+  background: #ad2c23;
+}
+.delete-cancel-button:focus-visible,
+.delete-confirm-button:focus-visible {
+  outline: 3px solid rgb(79 70 199 / 25%);
+  outline-offset: 2px;
+}
+.delete-cancel-button:disabled,
+.delete-confirm-button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+.delete-button-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgb(255 255 255 / 45%);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin 0.75s linear infinite;
 }
 @keyframes spin {
   to {

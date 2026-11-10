@@ -1,3 +1,4 @@
+import { ExceptionMessages } from '@/shared/data/common.constant';
 import { sleep } from '@/shared/utils/common.util';
 import { UserRoleEnum, UserStatusEnum } from '@/users/constants/user.data';
 import { User } from '@/users/entities/user.entity';
@@ -50,6 +51,6 @@ export class SuperAdminSeed implements OnModuleInit {
         await sleep(3000);
       }
     }
-    throw new InternalServerErrorException('cannot create superadmin');
+    throw new InternalServerErrorException(ExceptionMessages.CANNOT_CREATE_SUPERADMIN);
   }
 }

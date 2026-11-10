@@ -1,5 +1,6 @@
 import { AuthService } from '@/auth/auth.service';
 import { RedisService } from '@/redis/redis.service';
+import { ExceptionMessages } from '@/shared/data/common.constant';
 import { InternalServerErrorException, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import {
   OnGatewayConnection,
@@ -58,14 +59,14 @@ export class WebsocketService implements OnGatewayConnection, OnGatewayDisconnec
     callbackfn: (client: WebsocketClient, payload: WsSubscribePayload) => boolean | Promise<boolean>,
   ): void {
     if (this.canSubscribeMap.get(channel)) {
-      throw new InternalServerErrorException('duplicate websocket channel subscription');
+      throw new InternalServerErrorException(ExceptionMessages.DUPLICATE_WS_SUBSCRIPTION);
     }
     this.canSubscribeMap.set(channel, callbackfn);
   }
 
   removeCanSubscribe(channel: string): void {
     if (!this.canSubscribeMap.get(channel)) {
-      throw new InternalServerErrorException('websocket channel not found');
+      throw new InternalServerErrorException(ExceptionMessages.WS_CHANNEL_NOT_FOUND);
     }
     this.canSubscribeMap.delete(channel);
   }
@@ -75,14 +76,14 @@ export class WebsocketService implements OnGatewayConnection, OnGatewayDisconnec
     callbackfn: (client: WebsocketClient, payload: wsUnsubscribePayload) => void | Promise<void>,
   ): void {
     if (this.onUnsubscribeMap.get(channel)) {
-      throw new InternalServerErrorException('duplicate websocket channel unsubscription');
+      throw new InternalServerErrorException(ExceptionMessages.DUPLICATE_WS_UNSUBSCRIPTION);
     }
     this.onUnsubscribeMap.set(channel, callbackfn);
   }
 
   removeOnUnsubscribe(channel: string): void {
     if (!this.onUnsubscribeMap.get(channel)) {
-      throw new InternalServerErrorException('websocket channel not found');
+      throw new InternalServerErrorException(ExceptionMessages.WS_CHANNEL_NOT_FOUND);
     }
     this.onUnsubscribeMap.delete(channel);
   }

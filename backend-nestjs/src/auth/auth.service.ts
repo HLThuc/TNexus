@@ -11,6 +11,7 @@ import {
   HttpException,
   HttpStatus,
   Injectable,
+  NotFoundException,
   OnModuleInit,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -61,7 +62,7 @@ export class AuthService implements OnModuleInit {
       const payload: JwtFullData = await this.jwtService.verifyAsync(jwt);
       const isDeleted = await this.usersService.isDeleted(payload.id);
       if (isDeleted) {
-        throw new UnauthorizedException('user has been delete');
+        throw new UnauthorizedException(ExceptionMessages.USER_HAS_BEEN_DELETED);
       }
       return payload;
     } catch {
@@ -79,9 +80,7 @@ export class AuthService implements OnModuleInit {
     }
     if (bcrypt.compareSync(password, user.passwordHash)) {
       if (user.status === UserStatusEnum.FORCE_CHANGE) {
-        throw new BadRequestException(
-          'You should change your password after the account is initialized for the first time.',
-        );
+        throw new BadRequestException(ExceptionMessages.MUST_CHANGE_PASSWORD_FIRST);
       }
       const payload: JwtPayload = {
         email: user.email,
@@ -113,7 +112,7 @@ export class AuthService implements OnModuleInit {
         user: safeUser,
       };
     }
-    throw new HttpException('wrong email or password', HttpStatus.UNAUTHORIZED);
+    throw new UnauthorizedException(ExceptionMessages.WRONG_EMAIL_PASSWORD);
   }
 
   async refresh(refreshToken: string): Promise<{ accessToken: string; refreshToken: string }> {
@@ -123,17 +122,17 @@ export class AuthService implements OnModuleInit {
         secret: this.jwtRefreshSecret,
       });
     } catch {
-      throw new HttpException('invalid refresh token', HttpStatus.UNAUTHORIZED);
+      throw new UnauthorizedException(ExceptionMessages.INVALID_REFRESH_TOKEN);
     }
 
     const userId = await this.redisService.get(`refresh:${payload.jti}`);
     if (!userId || userId !== payload.id) {
-      throw new HttpException('refresh token revoked', HttpStatus.UNAUTHORIZED);
+      throw new UnauthorizedException(ExceptionMessages.REFRESH_TOKEN_REVOKED);
     }
 
     await this.redisService.del(`refresh:${payload.jti}`);
     const user = await this.usersService.findById(userId);
-    if (!user) throw new HttpException('user not found', HttpStatus.UNAUTHORIZED);
+    if (!user) throw new UnauthorizedException(ExceptionMessages.USER_NOT_FOUND);
 
     const accessPayload: JwtPayload = { email: user.email, id: user.id, role: user.role, status: user.status };
     const accessToken = this.jwtService.sign(accessPayload);
@@ -179,7 +178,7 @@ export class AuthService implements OnModuleInit {
     }
     const user = await this.usersService.findByEmail(email);
     if (user) {
-      throw new ConflictException('This email is already in use.');
+      throw new ConflictException(ExceptionMessages.EMAIL_ALREADY_IN_USE);
     }
     const otp = this.generateOtp();
     const data = { otp, remainRetry: 3 };
@@ -206,10 +205,10 @@ export class AuthService implements OnModuleInit {
       } else {
         await this.redisService.redisClient.eval(this.luaSaveIfAlive, 1, redisKey, 'remainRetry', remainRetry);
       }
-      throw new BadRequestException('The OTP has expired or does not exist!');
+      throw new BadRequestException(ExceptionMessages.OTP_EXPIRED);
     }
     if (savedOtp['otp'] !== data.otp) {
-      throw new BadRequestException('Incorrect OTP!');
+      throw new BadRequestException(ExceptionMessages.OTP_INCORRECT);
     }
     const newUser = await this.usersService.createUser(data, null);
     await this.redisService.del(redisKey);
@@ -228,7 +227,7 @@ export class AuthService implements OnModuleInit {
     const redisKey = `token:${email}`;
     const user = await this.usersService.findByEmail(email);
     if (!user) {
-      throw new HttpException('email not found!', HttpStatus.NOT_FOUND);
+      throw new NotFoundException(ExceptionMessages.EMAIL_NOT_FOUND);
     }
     const expiredAt = await this.redisService.redisClient.expiretime(redisKey);
     const elapsedTime = expiredAt - Date.now() / 1000;
@@ -258,15 +257,15 @@ export class AuthService implements OnModuleInit {
   async resetPassword(email: string, newPassword: string, token: string): Promise<boolean> {
     const user = await this.usersService.findByEmail(email);
     if (!user) {
-      throw new HttpException('email not found!', HttpStatus.NOT_FOUND);
+      throw new NotFoundException(ExceptionMessages.EMAIL_NOT_FOUND);
     }
     const redisKey = `token:${email}`;
     const savedToken = await this.redisService.get(redisKey);
     if (!savedToken) {
-      throw new BadRequestException('The token has expired or does not exist!');
+      throw new BadRequestException(ExceptionMessages.TOKEN_EXPIRED);
     }
     if (savedToken !== token) {
-      throw new BadRequestException('Incorrect OTP!');
+      throw new BadRequestException(ExceptionMessages.TOKEN_INCORRECT);
     }
     if (user.status === UserStatusEnum.FORCE_CHANGE) {
       user.status = UserStatusEnum.ACTIVE;

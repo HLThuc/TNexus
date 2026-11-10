@@ -1,3 +1,4 @@
+import { ExceptionMessages } from '@/shared/data/common.constant';
 import { CanActivate, ExecutionContext, HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { Request } from 'express';
@@ -19,7 +20,7 @@ export class IpRateLimitGuard implements CanActivate {
     const extraKey = limitData.extraKey || `${context.getClass().name}-${context.getHandler().name}`;
     const allowed = await this.rateLimitService.isAllowed(`ip-${ip}-${extraKey}`, limitData.limit, limitData.windowSec);
     if (!allowed) {
-      throw new HttpException('Too Many Requests', HttpStatus.TOO_MANY_REQUESTS);
+      throw new HttpException(ExceptionMessages.TOO_MANY_REQUESTS, HttpStatus.TOO_MANY_REQUESTS);
     }
     return true;
   }

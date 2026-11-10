@@ -1,4 +1,5 @@
 import { InternalServerErrorException } from '@nestjs/common';
+import { ExceptionMessages } from '../data/common.constant';
 import { CompareOperatorEnum } from '../data/common.enum';
 
 /**
@@ -15,5 +16,7 @@ export function compareTelemetryData(leftVal: any, rightVal: any, operator: Comp
   if (operator === CompareOperatorEnum.LT) return leftVal < rightVal;
   if (operator === CompareOperatorEnum.LTE) return leftVal <= rightVal;
   if (operator === CompareOperatorEnum.NE) return leftVal === rightVal;
-  throw new InternalServerErrorException(`invalid operator type: ${String(operator)}`);
+  throw new InternalServerErrorException(
+    ExceptionMessages.INVALID_OPERATOR_TYPE.replace('{operator}', String(operator)),
+  );
 }

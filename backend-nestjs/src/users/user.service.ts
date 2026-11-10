@@ -1,16 +1,10 @@
 import { JwtPayload } from '@/auth/constants/auth.data';
 import { registerUserDto, SafeUser } from '@/auth/dto/auth.dto';
 import { RedisService } from '@/redis/redis.service';
+import { ExceptionMessages } from '@/shared/data/common.constant';
 import { CursorBasedPagiResponse, PaginationResponse } from '@/shared/dto/pagination.dto';
 import { deleteWeboskcetTopic } from '@/shared/utils/websocket.ultil';
-import {
-  ForbiddenException,
-  HttpException,
-  HttpStatus,
-  Injectable,
-  NotFoundException,
-  OnModuleInit,
-} from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
@@ -48,7 +42,7 @@ export class UserService implements OnModuleInit {
       .getRawOne<{ id: string }>();
 
     if (!admin) {
-      throw new NotFoundException('Super Admin not found');
+      throw new NotFoundException(ExceptionMessages.SUPER_ADMIN_NOT_FOUND);
     }
     this.superAdminId = admin.id;
     return this.superAdminId;
@@ -69,7 +63,7 @@ export class UserService implements OnModuleInit {
     const parentId = currentUser ? currentUser.id : null;
     const usedEmailUser = await this.userRepository.exists({ where: { email } });
     if (usedEmailUser) {
-      throw new HttpException('this email has been use, please use other email', HttpStatus.FORBIDDEN);
+      throw new ForbiddenException(ExceptionMessages.EMAIL_ALREADY_USED);
     }
     const salt = bcrypt.genSaltSync(10);
     const hashedPassword = await bcrypt.hash(password, salt);
@@ -102,7 +96,7 @@ export class UserService implements OnModuleInit {
   async rename(id: string, newName: string, currentRole: UserRoleEnum): Promise<SafeUser> {
     const user = await this.findById(id);
     if (!user) {
-      throw new HttpException('user id is now available', HttpStatus.NOT_FOUND);
+      throw new NotFoundException(ExceptionMessages.USER_ID_AVAILABLE);
     }
     if (UserRoleMap[currentRole] > UserRoleMap[user.role]) {
       throw new ForbiddenException(
@@ -111,7 +105,7 @@ export class UserService implements OnModuleInit {
     }
     const res = await this.userRepository.update(id, { name: newName });
     if (res.affected === 0) {
-      throw new HttpException('update user name failed', HttpStatus.BAD_REQUEST);
+      throw new BadRequestException(ExceptionMessages.UPDATE_USER_NAME_FAILED);
     }
     user.name = newName;
     return user;
@@ -119,7 +113,7 @@ export class UserService implements OnModuleInit {
 
   async getUserInfo(id: string, currentUser?: JwtPayload): Promise<SafeUser> {
     function thr() {
-      throw new ForbiddenException('You do not have the authority to perform this action for this userId.');
+      throw new ForbiddenException(ExceptionMessages.NO_AUTHORITY_FOR_USER);
     }
     if (currentUser && currentUser.id !== id && currentUser.role !== UserRoleEnum.SUPER_ADMIN) {
       if (currentUser.role === UserRoleEnum.USER) thr();
@@ -161,7 +155,9 @@ export class UserService implements OnModuleInit {
     const totalPage = Math.ceil(total / limit);
     const offset = (page - 1) * limit;
     if (offset >= total) {
-      throw new HttpException(`Page ${page} is out of range. Total pages: ${totalPage}`, HttpStatus.BAD_REQUEST);
+      throw new BadRequestException(
+        ExceptionMessages.PAGE_OUT_OF_RANGE.replace('{page}', String(page)).replace('{totalPage}', String(totalPage)),
+      );
     }
     const users =
       currentUser.role === UserRoleEnum.SUPER_ADMIN
@@ -255,14 +251,14 @@ export class UserService implements OnModuleInit {
   async deleteUser(id: string, currentRole: UserRoleEnum): Promise<boolean> {
     const deletingUser = await this.findById(id);
     if (!deletingUser) {
-      throw new HttpException('user id is not available', HttpStatus.NOT_FOUND);
+      throw new NotFoundException(ExceptionMessages.USER_ID_NOT_AVAILABLE);
     }
     if (UserRoleMap[currentRole] > UserRoleMap[deletingUser.role]) {
-      throw new ForbiddenException('You do not have permission to perform this action.');
+      throw new ForbiddenException(ExceptionMessages.NO_PERMISSION);
     }
     const res = await this.userRepository.softDelete(id);
     if (res.affected === 0) {
-      throw new HttpException('delete user failed', HttpStatus.BAD_REQUEST);
+      throw new BadRequestException(ExceptionMessages.DELETE_USER_FAILED);
     }
     await this.redisService.redisClient.hdel('user-deleted', id);
     await deleteWeboskcetTopic(this.redisService, id);
@@ -276,14 +272,14 @@ export class UserService implements OnModuleInit {
       .where('id = :id', { id })
       .getOne();
     if (!user) {
-      throw new HttpException('user id is not available', HttpStatus.NOT_FOUND);
+      throw new NotFoundException(ExceptionMessages.USER_ID_NOT_AVAILABLE);
     }
     console.log(user);
     if (oldPassword === newPassword) {
-      throw new HttpException('old password and new password must be difference', HttpStatus.FORBIDDEN);
+      throw new ForbiddenException(ExceptionMessages.PASSWORD_MUST_DIFFER);
     }
     if (!bcrypt.compareSync(oldPassword, user.passwordHash)) {
-      throw new HttpException('wrong old password', HttpStatus.FORBIDDEN);
+      throw new ForbiddenException(ExceptionMessages.WRONG_OLD_PASSWORD);
     }
     const salt = bcrypt.genSaltSync(10);
     const hashedPassword = await bcrypt.hash(newPassword, salt);
@@ -299,7 +295,7 @@ export class UserService implements OnModuleInit {
   async generateResetPasswordUrl(id: string): Promise<string> {
     const user = await this.validateAndGetUser(id);
     if (!user) {
-      throw new HttpException('email not found!', HttpStatus.NOT_FOUND);
+      throw new NotFoundException(ExceptionMessages.EMAIL_NOT_FOUND);
     }
     const redisKey = `token:${user.email}`;
     const token = randomBytes(32).toString('hex');
@@ -310,7 +306,7 @@ export class UserService implements OnModuleInit {
   async validateAndGetUser(id: string): Promise<SafeUser> {
     const user = await this.findById(id);
     if (!user) {
-      throw new HttpException('user id does not exist', HttpStatus.NOT_FOUND);
+      throw new NotFoundException(ExceptionMessages.USER_ID_NOT_EXIST);
     }
     return user;
   }
@@ -325,7 +321,7 @@ export class UserService implements OnModuleInit {
 
   async validateUserManager(currentUser: JwtPayload, validatingUserId: string): Promise<void> {
     function thr() {
-      throw new ForbiddenException('You do not have the authority to perform this action for this userId.');
+      throw new ForbiddenException(ExceptionMessages.NO_AUTHORITY_FOR_USER);
     }
     if (currentUser.id === validatingUserId || currentUser.role === UserRoleEnum.SUPER_ADMIN) return;
     if (currentUser.role === UserRoleEnum.USER) thr();
@@ -357,7 +353,7 @@ export class UserService implements OnModuleInit {
         .withDeleted()
         .getRawOne<{ deletedAt: string }>();
       if (!user) {
-        throw new NotFoundException('user not found');
+        throw new NotFoundException(ExceptionMessages.USER_NOT_FOUND);
       }
       await this.redisService.hsetex(hkey, id, user.deletedAt ? 1 : 0, ttl);
       if (user.deletedAt) {

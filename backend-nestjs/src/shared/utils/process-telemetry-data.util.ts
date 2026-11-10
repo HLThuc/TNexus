@@ -1,6 +1,7 @@
 import { DeviceLatestMetric } from '@/telemetry/entities/device-latest-metric.entity';
 import { Telemetry } from '@/telemetry/entities/telemetry.entity';
 import { InternalServerErrorException } from '@nestjs/common';
+import { ExceptionMessages } from '../data/common.constant';
 import { MetricDataType } from '../data/common.data';
 
 /**
@@ -12,5 +13,5 @@ export function processTelemetryRawData(rawData: DeviceLatestMetric | Telemetry)
   else if (rawData.valString !== null && rawData.valString !== undefined) return rawData.valString;
   else if (rawData.valBoolean !== null && rawData.valBoolean !== undefined) return rawData.valBoolean;
   else if (rawData.valJson !== null && rawData.valJson !== undefined) return rawData.valJson as Record<string, unknown>;
-  throw new InternalServerErrorException('invalid data type input');
+  throw new InternalServerErrorException(ExceptionMessages.INVALID_DATA_TYPE_INPUT);
 }

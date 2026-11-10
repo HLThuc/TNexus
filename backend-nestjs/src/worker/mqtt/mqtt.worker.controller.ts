@@ -1,6 +1,7 @@
 import { DeviceStatusEnum } from '@/devices/constants/device.data';
 import { DeviceService } from '@/devices/device.service';
 import { ApiV1Prefix, MqttPrefixUrl } from '@/shared/configs/api-prefix.config';
+import { ExceptionMessages } from '@/shared/data/common.constant';
 import {
   Body,
   Controller,
@@ -53,11 +54,11 @@ export class MqttWorkerController implements OnModuleInit {
       return { result: 'ok' };
     }
     if (username !== clientid) {
-      throw new UnauthorizedException('username must be identical to clientid');
+      throw new UnauthorizedException(ExceptionMessages.USERNAME_MUST_MATCH_CLIENTID);
     }
     const device = await this.deviceService.getDeviceCacheByToken(username);
     if (!device) {
-      throw new UnauthorizedException('invalid Device Token');
+      throw new UnauthorizedException(ExceptionMessages.INVALID_DEVICE_TOKEN);
     }
     device.status = DeviceStatusEnum.ONLINE;
     this.deviceWorkerService
@@ -82,16 +83,16 @@ export class MqttWorkerController implements OnModuleInit {
     const { acc, topic, username, clientid } = body;
     if (username === this.adminUsername) return { result: 'ok' };
     if (username !== clientid) {
-      throw new UnauthorizedException('username must be identical to clientid');
+      throw new UnauthorizedException(ExceptionMessages.USERNAME_MUST_MATCH_CLIENTID);
     }
     const splitedTopic = topic.split('/', 3);
     if (splitedTopic.length < 3) {
-      throw new UnauthorizedException('Forbidden Topic');
+      throw new UnauthorizedException(ExceptionMessages.FORBIDDEN_TOPIC);
     }
     const deviceToken = splitedTopic[2];
     const device = await this.deviceService.getDeviceCacheByToken(deviceToken);
     if (!device || deviceToken !== clientid) {
-      throw new UnauthorizedException('Forbidden Topic');
+      throw new UnauthorizedException(ExceptionMessages.FORBIDDEN_TOPIC);
     }
     if (
       topic.startsWith(`${MqttPrefixUrl}/${deviceToken}/${mqttScopeEnum.telemetry}`) &&
@@ -119,7 +120,7 @@ export class MqttWorkerController implements OnModuleInit {
     ) {
       return { result: 'ok' };
     }
-    throw new UnauthorizedException('Forbidden Topic');
+    throw new UnauthorizedException(ExceptionMessages.FORBIDDEN_TOPIC);
   }
 
   @Post('devices/offline')

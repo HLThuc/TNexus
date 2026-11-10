@@ -2,6 +2,7 @@ import { WeekDay } from '@/rules/constants/rule.data';
 import { BadRequestException, InternalServerErrorException } from '@nestjs/common';
 import { ClassConstructor, plainToInstance } from 'class-transformer';
 import { isEnum, validateSync } from 'class-validator';
+import { ExceptionMessages } from '../data/common.constant';
 import { Jsonb, MetricDataType } from '../data/common.data';
 import { DataTypeEnum } from '../data/common.enum';
 
@@ -44,7 +45,7 @@ export function getDataType(data: unknown): DataTypeEnum {
     return DataTypeEnum.DOUBLE;
   }
   if (isPlainObject(data)) return DataTypeEnum.JSON;
-  throw new InternalServerErrorException(`invalid data type: ${String(data)}`);
+  throw new InternalServerErrorException(ExceptionMessages.INVALID_DATA_TYPE.replace('{data}', String(data)));
 }
 
 export function parseDataType(data: unknown, dataType: DataTypeEnum): MetricDataType {
@@ -62,7 +63,7 @@ export function parseDataType(data: unknown, dataType: DataTypeEnum): MetricData
 }
 
 export function validateInstance<T extends object>(cls: ClassConstructor<T>, plain: unknown): T {
-  if (typeof plain !== 'object') throw new BadRequestException('plain must be object type');
+  if (typeof plain !== 'object') throw new BadRequestException(ExceptionMessages.PLAIN_MUST_BE_OBJECT);
   const data = plainToInstance(cls, plain);
   const errors = validateSync(data, {
     whitelist: true,
@@ -70,7 +71,7 @@ export function validateInstance<T extends object>(cls: ClassConstructor<T>, pla
   });
 
   if (errors.length > 0) {
-    throw new BadRequestException('invalid instance data');
+    throw new BadRequestException(ExceptionMessages.INVALID_INSTANCE_DATA);
   }
 
   return data;
@@ -108,7 +109,7 @@ export function getLocalTime(utcDateString: string, timeZone: string): LocalDate
   });
   for (const key of keys) {
     if (!(key in res)) {
-      throw new InternalServerErrorException('get local time error');
+      throw new InternalServerErrorException(ExceptionMessages.GET_LOCAL_TIME_ERROR);
     }
   }
   return res as LocalDate;

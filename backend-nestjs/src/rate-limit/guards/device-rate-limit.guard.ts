@@ -1,4 +1,5 @@
 import { JwtPayload } from '@/auth/constants/auth.data';
+import { ExceptionMessages } from '@/shared/data/common.constant';
 import { UserRoleEnum } from '@/users/constants/user.data';
 import { CanActivate, ExecutionContext, HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
@@ -28,7 +29,7 @@ export class DeviceRateLimitGuard implements CanActivate {
       limitData.windowSec,
     );
     if (!allowed) {
-      throw new HttpException('Too Many Requests', HttpStatus.TOO_MANY_REQUESTS);
+      throw new HttpException(ExceptionMessages.TOO_MANY_REQUESTS, HttpStatus.TOO_MANY_REQUESTS);
     }
     return true;
   }

@@ -1,4 +1,5 @@
 import { RedisService } from '@/redis/redis.service';
+import { ExceptionMessages } from '@/shared/data/common.constant';
 import { MetricDataType } from '@/shared/data/common.data';
 import {
   HttpException,
@@ -210,7 +211,7 @@ export class TelemetryBatchService implements OnModuleInit {
       await this.redisService.redisClient.decrby(this.TELEMETRY_COUNTER_KEY, dataCount);
     }
     if (!len) {
-      throw new InternalServerErrorException('System busy, failed to buffer data');
+      throw new InternalServerErrorException(ExceptionMessages.SYSTEM_BUSY_BUFFER_FAILED);
     }
     if (len >= this.flushBatchSize) {
       await this.redisService.redisClient.publish(this.FLUSH_TELEMTRY_CHANEL, 'flush');

@@ -1,6 +1,7 @@
 import { JwtPayload } from '@/auth/constants/auth.data';
 import { DeviceStatusEnum } from '@/devices/constants/device.data';
 import { DeviceService } from '@/devices/device.service';
+import { ExceptionMessages } from '@/shared/data/common.constant';
 import { PaginationResponse } from '@/shared/dto/pagination.dto';
 import { MqttPublish } from '@/shared/utils/mqtt.util';
 import {
@@ -48,7 +49,7 @@ export class RpcService implements OnModuleInit {
         },
       });
       if (count >= this.maxQueued) {
-        throw new BadRequestException('The device command queue is full; please wait for the device to respond.');
+        throw new BadRequestException(ExceptionMessages.DEVICE_COMMAND_QUEUE_FULL);
       }
       return await manager.save(RpcPersistent, rpcPersistent);
     });
@@ -185,7 +186,7 @@ export class RpcService implements OnModuleInit {
       },
     });
     if (!rpcPersis) {
-      throw new NotFoundException('rpc persistent id is not avaiable!');
+      throw new NotFoundException(ExceptionMessages.RPC_PERSISTENT_ID_NOT_AVAILABLE);
     }
     const now = new Date();
     if (rpcPersis.expiresAt <= now) {

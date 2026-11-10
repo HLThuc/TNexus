@@ -12,7 +12,7 @@ import {
 } from '@/rules/constants/rule.data';
 import { RuleService } from '@/rules/rule.service';
 import { bullMqRedisClient } from '@/shared/configs/redis.config';
-import { WEEKDAY_MAP } from '@/shared/data/common.constant';
+import { ExceptionMessages, WEEKDAY_MAP } from '@/shared/data/common.constant';
 import { TelemetryScopeEnum } from '@/shared/data/common.enum';
 import { getLocalTime } from '@/shared/utils/common.util';
 import { telemetryToAttributeScope } from '@/shared/utils/scope.mapper';
@@ -113,7 +113,7 @@ export class RuleQueueService implements OnModuleInit, OnModuleDestroy {
       const cronDays = condition.days.join(',');
       cronPattern = `${minute} ${hour} ${cronDays} * *`;
     } else {
-      throw new InternalServerErrorException('invalid rule condition type');
+      throw new InternalServerErrorException(ExceptionMessages.INVALID_RULE_CONDITION_TYPE);
     }
     await this.ruleQueue.upsertJobScheduler(
       this.getScheduleJobId(ruleId),

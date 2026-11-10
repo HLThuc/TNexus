@@ -1,3 +1,4 @@
+import { ExceptionMessages } from '@/shared/data/common.constant';
 import { UserService } from '@/users/user.service';
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -23,7 +24,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
    */
   async validate(payload: JwtPayload): Promise<JwtPayload> {
     const isDeleted = await this.userService.isDeleted(payload.id);
-    if (isDeleted) throw new UnauthorizedException('user has been deleted');
+    if (isDeleted) throw new UnauthorizedException(ExceptionMessages.USER_HAS_BEEN_DELETED);
     return {
       email: payload.email,
       id: payload.id,

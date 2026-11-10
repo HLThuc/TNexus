@@ -1,4 +1,5 @@
 import { getRedisConfig } from '@/shared/configs/redis.config';
+import { ExceptionMessages } from '@/shared/data/common.constant';
 import {
   BadGatewayException,
   Injectable,
@@ -74,7 +75,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   transfromData(data: unknown): string | number {
     if (typeof data === 'string' || typeof data === 'number') return data;
     if (typeof data === 'object' && data !== null) return JSON.stringify(data);
-    throw new InternalServerErrorException(`invalid input data type: ${typeof data}`);
+    throw new InternalServerErrorException(ExceptionMessages.INVALID_INPUT_DATA_TYPE.replace('{type}', typeof data));
   }
 
   get redisClient(): Redis {
@@ -104,7 +105,9 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
         await this.pubSubClient.subscribe(channel);
       } catch (err) {
         this.mapPubSubOnMsg.delete(channel);
-        throw new BadGatewayException(`subscribe to ${channel} failed with reason: ${err}`);
+        throw new BadGatewayException(
+          ExceptionMessages.SUBSCRIBE_FAILED.replace('{channel}', channel).replace('{err}', String(err)),
+        );
       }
     }
     this.mapPubSubOnMsg.get(channel)?.set(clientId, onMsgCb);
@@ -136,7 +139,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
       .hexpire(hkey, seconds, 'FIELDS', 1, fieldKey)
       .exec();
     if (!result || result.length !== 2 || result[0][0] !== null || result[1][0] !== null) {
-      throw new InternalServerErrorException('redis hsetex errror');
+      throw new InternalServerErrorException(ExceptionMessages.REDIS_HSETEX_ERROR);
     }
   }
 

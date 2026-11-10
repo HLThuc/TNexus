@@ -3,6 +3,7 @@ import { DeviceData } from '@/devices/constants/device.data';
 import { DeviceService } from '@/devices/device.service';
 import { RedisService } from '@/redis/redis.service';
 import { RuleService } from '@/rules/rule.service';
+import { ExceptionMessages } from '@/shared/data/common.constant';
 import { AttributeScopeToWsChanel, TelemetryActionData } from '@/shared/data/common.data';
 import { CompareOperatorEnum } from '@/shared/data/common.enum';
 import { getDataType } from '@/shared/utils/common.util';
@@ -78,7 +79,7 @@ export class AttributeService {
     payload: SaveAttributeType,
     retry: number = 0,
   ): Promise<boolean> {
-    if (retry > 3) throw new BadRequestException('check field limit failed');
+    if (retry > 3) throw new BadRequestException(ExceptionMessages.CHECK_FIELD_LIMIT_FAILED);
     const { data } = payload;
     const hashKey = this.genLimitHkey(deviceId, scope);
     const redisClient = this.redisService.redisClient;
@@ -145,7 +146,9 @@ export class AttributeService {
     const canSave = await this.checkFieldLimitNumber(deviceId, scope, payload);
     if (!canSave) {
       if (currentUser) {
-        throw new BadRequestException(`The number of data fields in your ${scope} has exceed ${this.maxFieldNumber}`);
+        throw new BadRequestException(
+          ExceptionMessages.MAX_FIELD_NUMBER.replace('{scope}', scope).replace('{max}', String(this.maxFieldNumber)),
+        );
       }
       return;
     }
@@ -188,7 +191,7 @@ export class AttributeService {
       });
     } catch (err) {
       await this.redisService.del(this.genLimitHkey(deviceId, scope));
-      throw new BadGatewayException(`save attribute to DB failed: ${err}`);
+      throw new BadGatewayException(ExceptionMessages.SAVE_ATTRIBUTE_FAILED.replace('{err}', String(err)));
     }
     const wsData: TelemetryActionData = {
       deviceId,

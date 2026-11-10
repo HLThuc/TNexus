@@ -2,6 +2,7 @@ import { JwtPayload } from '@/auth/constants/auth.data';
 import { DeviceService } from '@/devices/device.service';
 import { RedisService } from '@/redis/redis.service';
 import { RuleService } from '@/rules/rule.service';
+import { ExceptionMessages } from '@/shared/data/common.constant';
 import { TelemetryActionData } from '@/shared/data/common.data';
 import { CompareOperatorEnum, OrderByEnum, TelemetryScopeEnum } from '@/shared/data/common.enum';
 import { compareTelemetryData } from '@/shared/utils/compare.util';
@@ -9,7 +10,7 @@ import { singleFlightLock } from '@/shared/utils/distributed-lock.util';
 import { processTelemetryRawData } from '@/shared/utils/process-telemetry-data.util';
 import { publishWebsocketMessage } from '@/shared/utils/websocket.ultil';
 import { RedisWebsocketDto } from '@/worker/websockets/constants/websocket.dto';
-import { BadRequestException, ForbiddenException, HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { Between, DataSource, In, LessThan, Repository } from 'typeorm';
@@ -78,7 +79,7 @@ export class TelemetryService {
   ) {}
 
   async checkFieldLimitNumber(deviceId: string, payload: saveTelemetryType, retry: number = 0): Promise<boolean> {
-    if (retry > 3) throw new BadRequestException('check field limit failed');
+    if (retry > 3) throw new BadRequestException(ExceptionMessages.CHECK_FIELD_LIMIT_FAILED);
     const { data } = payload;
     const hashKey = `tllm:${deviceId}`;
     const redisClient = this.redisService.redisClient;
@@ -133,12 +134,14 @@ export class TelemetryService {
     if (currentUser) await this.deviceService.validateDeviceOwnership(deviceId, currentUser);
     const { data } = payload;
     if (typeof payload.data !== 'object') {
-      throw new HttpException('data input must be object type', HttpStatus.FORBIDDEN);
+      throw new ForbiddenException(ExceptionMessages.DATA_INPUT_MUST_BE_OBJECT);
     }
     const satifyFieldLimit = await this.checkFieldLimitNumber(deviceId, payload);
     if (!satifyFieldLimit) {
       if (currentUser) {
-        throw new BadRequestException(`The number of data fields has exceed ${this.maxFieldNumber}`);
+        throw new BadRequestException(
+          ExceptionMessages.MAX_FIELD_NUMBER_EXCEEDED.replace('{max}', String(this.maxFieldNumber)),
+        );
       }
       return;
     }
@@ -224,7 +227,7 @@ export class TelemetryService {
   ): Promise<TelemetryHistoryData> {
     const orderType = queryData.orderBy || OrderByEnum.ASC;
     if (queryData.startTs >= queryData.endTs) {
-      throw new ForbiddenException('endTs must greater than startTs');
+      throw new ForbiddenException(ExceptionMessages.END_TS_MUST_GREATER);
     }
     await this.deviceService.validateDeviceOwnership(deviceId, currentUser);
     let metricNames = queryData.metricName || [];

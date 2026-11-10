@@ -1,5 +1,6 @@
 import { JwtFullData, JwtPayload } from '@/auth/constants/auth.data';
 import { RedisService } from '@/redis/redis.service';
+import { ExceptionMessages } from '@/shared/data/common.constant';
 import { PaginationResponse } from '@/shared/dto/pagination.dto';
 import { isPlainObject, validateInstance } from '@/shared/utils/common.util';
 import { MqttPublish } from '@/shared/utils/mqtt.util';
@@ -8,8 +9,6 @@ import { UserService } from '@/users/user.service';
 import {
   BadRequestException,
   ForbiddenException,
-  HttpException,
-  HttpStatus,
   Injectable,
   InternalServerErrorException,
   Logger,
@@ -87,13 +86,13 @@ export class DeviceService implements OnModuleInit {
           where: { userId: userId },
         });
         if (deviceCount >= this.userMaxDevice) {
-          throw new BadRequestException('You have reached the maximum allowed devices for your account.');
+          throw new BadRequestException(ExceptionMessages.MAX_DEVICES_REACHED);
         }
       }
       return await manager.save(Device, newDevice);
     });
     if (!res) {
-      throw new HttpException('create new device failed', HttpStatus.BAD_REQUEST);
+      throw new BadRequestException(ExceptionMessages.CREATE_DEVICE_FAILED);
     }
     const { id, name, status, token } = res;
     return { id, name, status, token, userId };
@@ -138,7 +137,9 @@ export class DeviceService implements OnModuleInit {
     }
     const offset = (page - 1) * limit;
     if (offset >= total) {
-      throw new HttpException(`Page ${page} is out of range. Total pages: ${totalPage}`, HttpStatus.BAD_REQUEST);
+      throw new BadRequestException(
+        ExceptionMessages.PAGE_OUT_OF_RANGE.replace('{page}', String(page)).replace('{totalPage}', String(totalPage)),
+      );
     }
     const devices = findAll
       ? await this.deviceRepository
@@ -184,7 +185,7 @@ export class DeviceService implements OnModuleInit {
 
   async updateDevice(id: string, payload: UpdateDeviceDto, currentUser: JwtPayload): Promise<DeviceData> {
     if (!payload || !Object.keys(payload).length) {
-      throw new BadRequestException('At least one field must be provided to update');
+      throw new BadRequestException(ExceptionMessages.UPDATE_FIELDS_REQUIRED);
     }
     const device = await this.validateDeviceOwnership(id, currentUser);
     device.name = payload.name || device.name;
@@ -200,7 +201,7 @@ export class DeviceService implements OnModuleInit {
       id: id,
     });
     if (res.affected === 0) {
-      throw new HttpException('delete device failed', HttpStatus.BAD_REQUEST);
+      throw new BadRequestException(ExceptionMessages.DELETE_DEVICE_FAILED);
     }
     await this.deleteCache(device);
   }
@@ -221,12 +222,12 @@ export class DeviceService implements OnModuleInit {
     const device = await this.validateAndGetDevice(deviceId);
     if (device.userId === currentUser.id || currentUser.role === UserRoleEnum.SUPER_ADMIN) return device;
     if (currentUser.role === UserRoleEnum.USER) {
-      throw new ForbiddenException('The user role does not have permission to perform this action for other users.');
+      throw new ForbiddenException(ExceptionMessages.ROLE_NO_PERMISSION_FOR_OTHERS);
     }
     const targetUser = await this.userService.validateAndGetUser(device.userId);
     // Case current User is admin role, who are manager of device owner with user role
     if (targetUser.parentId !== currentUser.id) {
-      throw new ForbiddenException('You do not have the authority to perform this action for this userId.');
+      throw new ForbiddenException(ExceptionMessages.NO_AUTHORITY_FOR_USER);
     }
     return device;
   }
@@ -238,7 +239,7 @@ export class DeviceService implements OnModuleInit {
       },
     });
     if (!device) {
-      throw new NotFoundException('device not found');
+      throw new NotFoundException(ExceptionMessages.DEVICE_NOT_FOUND);
     }
     const deviceData: DeviceData = {
       id: device.id,
@@ -264,7 +265,7 @@ export class DeviceService implements OnModuleInit {
         token,
       },
     });
-    if (!device) throw new NotFoundException('device token is not available');
+    if (!device) throw new NotFoundException(ExceptionMessages.DEVICE_TOKEN_NOT_AVAILABLE);
     const deviceData: DeviceData = {
       id: device.id,
       token: device.token,
@@ -362,7 +363,7 @@ export class DeviceService implements OnModuleInit {
       clearTimeout(statusData.timer);
       try {
         const results: unknown = JSON.parse(strPayload);
-        if (!isPlainObject(results)) throw new InternalServerErrorException('invalid data type');
+        if (!isPlainObject(results)) throw new InternalServerErrorException(ExceptionMessages.INVALID_DATA_TYPE_SHORT);
         if (statusData) statusData.resolve(results);
       } catch {
         this.logger.error(`failed when parse device status response: ${strPayload}`);
@@ -398,6 +399,6 @@ export class DeviceService implements OnModuleInit {
         return [device.userId, superAdminId];
       }
     }
-    throw new InternalServerErrorException('invalid device owner');
+    throw new InternalServerErrorException(ExceptionMessages.INVALID_DEVICE_OWNER);
   }
 }

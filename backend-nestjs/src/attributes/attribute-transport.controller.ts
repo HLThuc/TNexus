@@ -4,6 +4,7 @@ import { IpRateLimit } from '@/rate-limit/constants/rate-limit.data';
 import { IpRateLimitGuard } from '@/rate-limit/guards/ip-rate-limit.guard';
 import { RateLimitService } from '@/rate-limit/rate-limit.service';
 import { ApiV1Prefix } from '@/shared/configs/api-prefix.config';
+import { ExceptionMessages } from '@/shared/data/common.constant';
 import { MetricDataType } from '@/shared/data/common.data';
 import { NotEmptyPipe } from '@/shared/pipes/not-empty.pipe';
 import {
@@ -47,7 +48,7 @@ export class AttributeTransportController {
         await this.rateLimitService.raiseValue(`ip-${ip}-${AttributeTransportController.rateLimitExtraKey}`, 50, 2, 20);
       }
       this.logger.error('cannot get ip');
-      throw new NotFoundException('invalid device token');
+      throw new NotFoundException(ExceptionMessages.DEVICE_TOKEN_NOT_FOUND);
     }
   }
 
@@ -91,6 +92,6 @@ export class AttributeTransportController {
     const device = await this.rateLimitAndGetDevice(deviceToken, req);
     const res = await this.attributeService.getAttribute(device.id, [metricName], scope);
     if (metricName in res) return res[metricName].value;
-    throw new NotFoundException('metricName not found');
+    throw new NotFoundException(ExceptionMessages.METRIC_NAME_NOT_FOUND);
   }
 }

@@ -1,3 +1,4 @@
+import { ExceptionMessages } from '@/shared/data/common.constant';
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { ROLES_KEY } from '../decorators/roles.decorator';
@@ -32,13 +33,13 @@ export class RolesGuard implements CanActivate {
 
     // Verify if user object exists and contains a valid string role property
     if (!this.hasStringRole(user)) {
-      throw new ForbiddenException('You do not have the authority to perform this action.');
+      throw new ForbiddenException(ExceptionMessages.NO_AUTHORITY);
     }
 
     // check whether role is in list of valid roles
     const hasRole = requiredRoles.includes(user?.role);
     if (!hasRole) {
-      throw new ForbiddenException('You do not have the authority to perform this action.');
+      throw new ForbiddenException(ExceptionMessages.NO_AUTHORITY);
     }
 
     return true;

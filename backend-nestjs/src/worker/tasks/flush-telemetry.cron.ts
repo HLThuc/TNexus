@@ -1,4 +1,5 @@
 import { RedisService } from '@/redis/redis.service';
+import { ExceptionMessages } from '@/shared/data/common.constant';
 import { MetricDataType } from '@/shared/data/common.data';
 import { DataTypeEnum } from '@/shared/data/common.enum';
 import { getDataType, validateInstance } from '@/shared/utils/common.util';
@@ -108,7 +109,7 @@ export class FlushTelemetryCron implements OnModuleInit, OnModuleDestroy {
     results: [error: Error | null, result: unknown][] | null,
   ): [Partial<Telemetry>[], TelemetryMetricObjType] {
     if (!results || results.length === 0) {
-      throw new InternalServerErrorException('flush telemetry failed at step get data from pipeline');
+      throw new InternalServerErrorException(ExceptionMessages.FLUSH_TELEMETRY_FAILED);
     }
     const records: Partial<Telemetry>[] = [];
     const deviceObj: TelemetryMetricObjType = {};

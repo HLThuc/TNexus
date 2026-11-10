@@ -2,6 +2,7 @@ import { AttributeScopeEnum } from '@/attributes/constants/attribute.data';
 import { JwtPayload } from '@/auth/constants/auth.data';
 import { DeviceService } from '@/devices/device.service';
 import { RedisService } from '@/redis/redis.service';
+import { ExceptionMessages } from '@/shared/data/common.constant';
 import { TelemetryScopeEnum } from '@/shared/data/common.enum';
 import { compareTelemetryData } from '@/shared/utils/compare.util';
 import { UserService } from '@/users/user.service';
@@ -100,7 +101,7 @@ export class RuleService implements OnApplicationBootstrap {
     payload.ruleActions.sort((a, b) => a.executionOrder - b.executionOrder);
     for (const [index, action] of payload.ruleActions.entries()) {
       if (action.executionOrder !== index) {
-        throw new BadRequestException('executionOrder must start at 0 and increment.');
+        throw new BadRequestException(ExceptionMessages.EXECUTION_ORDER_INVALID);
       }
     }
     for (const action of payload.ruleActions) {
@@ -124,7 +125,9 @@ export class RuleService implements OnApplicationBootstrap {
         },
       });
       if (currentCount >= this.maxRulePerUser) {
-        throw new BadRequestException(`Device has reached the maximum limit of ${this.maxRulePerUser} rules`);
+        throw new BadRequestException(
+          ExceptionMessages.MAX_RULE_PER_USER.replace('{max}', String(this.maxRulePerUser)),
+        );
       }
       const ruleActionRecords = payload.ruleActions.map((ruleAction, index) => {
         return manager.create(RuleAction, {
@@ -161,7 +164,7 @@ export class RuleService implements OnApplicationBootstrap {
       .where('rule.id = :id', { id })
       .getOne();
     if (!rule) {
-      throw new NotFoundException('rule not found');
+      throw new NotFoundException(ExceptionMessages.RULE_NOT_FOUND);
     }
     return rule;
   }
@@ -192,7 +195,7 @@ export class RuleService implements OnApplicationBootstrap {
       payload.ruleActions.sort((a, b) => a.executionOrder - b.executionOrder);
       for (const [index, action] of payload.ruleActions.entries()) {
         if (action.executionOrder !== index) {
-          throw new BadRequestException('executionOrder must start at 0 and increment.');
+          throw new BadRequestException(ExceptionMessages.EXECUTION_ORDER_INVALID);
         }
       }
       for (const action of payload.ruleActions) {
@@ -237,7 +240,7 @@ export class RuleService implements OnApplicationBootstrap {
       id: ruleId,
     });
     if (res.affected === 0) {
-      throw new ForbiddenException('delete rule failed');
+      throw new ForbiddenException(ExceptionMessages.DELETE_RULE_FAILED);
     }
   }
 
@@ -249,7 +252,12 @@ export class RuleService implements OnApplicationBootstrap {
       },
     });
     if (!action) {
-      throw new InternalServerErrorException(`rule action ${ruleId}:${executionOrder} not found`);
+      throw new InternalServerErrorException(
+        ExceptionMessages.RULE_ACTION_NOT_FOUND.replace('{ruleId}', String(ruleId)).replace(
+          '{executionOrder}',
+          String(executionOrder),
+        ),
+      );
     }
     return action;
   }
@@ -269,7 +277,7 @@ export class RuleService implements OnApplicationBootstrap {
       if (existKey) {
         const rawData = await this.redisService.get(key);
         if (!rawData) {
-          throw new InternalServerErrorException('Redis: existing key but data is null');
+          throw new InternalServerErrorException(ExceptionMessages.REDIS_KEY_NULL_DATA);
         }
         const data = JSON.parse(rawData) as QueuedRuleThreshold;
         const rule = await this.ruleRepository.findOne({
@@ -278,7 +286,7 @@ export class RuleService implements OnApplicationBootstrap {
           },
         });
         if (!rule) {
-          throw new InternalServerErrorException('rule existing in redis but not found in DB');
+          throw new InternalServerErrorException(ExceptionMessages.RULE_IN_REDIS_NOT_IN_DB);
         }
         rule.isActive = false;
         await this.ruleRepository.save(rule);
@@ -298,7 +306,7 @@ export class RuleService implements OnApplicationBootstrap {
     if (existKey) {
       const rawData = await this.redisService.get(key);
       if (!rawData) {
-        throw new InternalServerErrorException('Redis: existing key but data is null');
+        throw new InternalServerErrorException(ExceptionMessages.REDIS_KEY_NULL_DATA);
       }
       const data = JSON.parse(rawData) as QueuedRuleThreshold;
       const now = new Date();
@@ -318,7 +326,7 @@ export class RuleService implements OnApplicationBootstrap {
       });
       const totatActionNumber = await this.getTotalActionNumber(data.ruleId);
       if (!firstAction) {
-        throw new InternalServerErrorException('ruleAction not found');
+        throw new InternalServerErrorException(ExceptionMessages.RULE_ACTION_NOT_FOUND_SHORT);
       }
       data.lastRun = now.getTime();
       // update last run
@@ -341,7 +349,7 @@ export class RuleService implements OnApplicationBootstrap {
       },
     });
     if (!rule) {
-      throw new ForbiddenException('You do not have the authority to perform this action for this userId.');
+      throw new ForbiddenException(ExceptionMessages.NO_AUTHORITY_FOR_USER);
     }
     await this.userService.validateUserManager(currentUser, rule.userId);
     return rule;

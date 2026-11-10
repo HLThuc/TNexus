@@ -1,3 +1,4 @@
+import { ExceptionMessages } from '@/shared/data/common.constant';
 import { Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Resend } from 'resend';
@@ -16,7 +17,7 @@ export class EmailService {
     if (!templateStr) return '';
     return templateStr.replace(/\{\{(\w+)\}\}/g, (_, key) => {
       if (typeof key !== 'string') {
-        throw new InternalServerErrorException('type of key in email template must be string');
+        throw new InternalServerErrorException(ExceptionMessages.EMAIL_TEMPLATE_KEY_MUST_BE_STRING);
       }
       return context[key] !== undefined ? String(context[key]) : `{{${key}}}`;
     });

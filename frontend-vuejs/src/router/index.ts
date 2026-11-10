@@ -2,11 +2,11 @@ import DashboardView from '@/views/DashboardView.vue'
 import DevicesView from '@/views/DevicesView.vue'
 import ForgotPasswordView from '@/views/ForgotPasswordView.vue'
 import LoginView from '@/views/LoginView.vue'
-import PlaceholderView from '@/views/PlaceholderView.vue'
 import RegisterView from '@/views/RegisterView.vue'
 import ResetPasswordView from '@/views/ResetPasswordView.vue'
 import RuleDetailView from '@/views/RuleDetailView.vue'
 import RulesView from '@/views/RulesView.vue'
+import UsersView from '@/views/UsersView.vue'
 import { createRouter, createWebHistory } from 'vue-router'
 
 const router = createRouter({
@@ -69,7 +69,7 @@ const router = createRouter({
     {
       path: '/users',
       name: 'users',
-      component: PlaceholderView,
+      component: UsersView,
       meta: { title: 'Users' },
     },
     {

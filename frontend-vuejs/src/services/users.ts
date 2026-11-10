@@ -1,5 +1,71 @@
 import { apiRequest } from '@/services/api'
-import type { UserProfile } from '@/types/user'
+import type { UserListPagination, UserProfile, UserRole } from '@/types/user'
+
+export type UsersPage = {
+  users: UserProfile[]
+  pagination: UserListPagination
+}
+
+export async function getUsersPage(
+  page: number,
+  limit: number,
+  keyword: string,
+  role: string,
+): Promise<UsersPage> {
+  const query = new URLSearchParams({ page: String(page), limit: String(limit) })
+  if (keyword.trim()) query.set('keyword', keyword.trim())
+  if (role !== 'ALL') query.set('role', role)
+
+  const response = await apiRequest<UserProfile[]>(`/users?${query.toString()}`)
+  return {
+    users: response.data || [],
+    pagination: (response.pagination || {
+      page,
+      limit,
+      totalPage: 1,
+      totalItem: response.data?.length || 0,
+      canNext: false,
+      canPrev: false,
+    }) as UserListPagination,
+  }
+}
+
+export async function createUser(input: {
+  email: string
+  name: string
+  password: string
+  role: UserRole
+}): Promise<UserProfile> {
+  const response = await apiRequest<UserProfile>('/users', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  })
+  return response.data as UserProfile
+}
+
+export async function getUserById(id: string): Promise<UserProfile> {
+  const response = await apiRequest<UserProfile>(`/users/${encodeURIComponent(id)}`)
+  return response.data as UserProfile
+}
+
+export async function renameUser(id: string, name: string): Promise<UserProfile> {
+  const response = await apiRequest<UserProfile>(`/users/${encodeURIComponent(id)}/rename`, {
+    method: 'PATCH',
+    body: JSON.stringify({ name }),
+  })
+  return response.data as UserProfile
+}
+
+export async function getUserPasswordUrl(id: string): Promise<string> {
+  const response = await apiRequest<{ url: string }>(
+    `/users/${encodeURIComponent(id)}/set-password-url`,
+  )
+  return response.data?.url || ''
+}
+
+export async function deleteUser(id: string): Promise<void> {
+  await apiRequest<unknown>(`/users/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}
 
 export async function getCurrentUser(): Promise<UserProfile | null> {
   const response = await apiRequest<UserProfile>('/users/me')

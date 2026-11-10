@@ -1,7 +1,7 @@
 // src/auth/auth.service.ts
 import { EmailForgotPassword, EmailOtp, EmailTemplateTypeEnum } from '@/email/constants/email.data';
-import { RateLimitService } from '@/rate-limit/rate-limit.service';
 import { RedisService } from '@/redis/redis.service';
+import { ExceptionMessages } from '@/shared/data/common.constant';
 import { sendEmail } from '@/shared/utils/email.util';
 import { UserStatusEnum } from '@/users/constants/user.data';
 import { UserService } from '@/users/user.service';
@@ -34,12 +34,13 @@ export class AuthService implements OnModuleInit {
   private jwtRefreshSecret: string = '';
   private jwtRefreshExpiresIn: number = 0;
   private frontEndUrl: string = '';
+  private registerOtpTtl: number = 0;
+  private emailTokenResetPasswordTtl: number = 0;
   constructor(
     private readonly usersService: UserService,
     private readonly jwtService: JwtService,
     private readonly redisService: RedisService,
     private readonly configService: ConfigService,
-    private readonly rateLimitService: RateLimitService,
     private readonly eventEmitter: EventEmitter2,
   ) {}
 
@@ -47,6 +48,8 @@ export class AuthService implements OnModuleInit {
     this.jwtRefreshSecret = this.configService.getOrThrow<string>('JWT_REFRESH_SECRET');
     this.jwtRefreshExpiresIn = +this.configService.getOrThrow<number>('JWT_REFRESH_EXPIRES_IN');
     this.frontEndUrl = this.configService.getOrThrow<string>('FRONTEND_URL');
+    this.registerOtpTtl = +this.configService.get<number>('RESISTER_OTP_TTL', 900);
+    this.emailTokenResetPasswordTtl = +this.configService.get<number>('EMAIL_TOKEN_RESET_PASSWORD_TTL', 1800);
   }
 
   private generateOtp(): string {
@@ -67,9 +70,12 @@ export class AuthService implements OnModuleInit {
   }
 
   async login(email: string, password: string): Promise<LoginResponse> {
+    if (password.length > 64) {
+      throw new HttpException(ExceptionMessages.WRONG_EMAIL_PASSWORD, HttpStatus.UNAUTHORIZED);
+    }
     const user = await this.usersService.findByEmail(email);
     if (!user) {
-      throw new HttpException('wrong email or password', HttpStatus.UNAUTHORIZED);
+      throw new HttpException(ExceptionMessages.WRONG_EMAIL_PASSWORD, HttpStatus.UNAUTHORIZED);
     }
     if (bcrypt.compareSync(password, user.passwordHash)) {
       if (user.status === UserStatusEnum.FORCE_CHANGE) {
@@ -156,12 +162,12 @@ export class AuthService implements OnModuleInit {
   }
 
   async sendOtp(email: string): Promise<void> {
-    const TTL_SECONDS = 900; // 15 minute
+    const ttlSecond = this.registerOtpTtl;
     const redisKey = `otp:${email}`;
     const expiredAt = await this.redisService.redisClient.expiretime(redisKey);
     const elapsedTime = expiredAt - Date.now() / 1000;
-    if (elapsedTime > 0 && TTL_SECONDS - elapsedTime < 60) {
-      const remainTime = 60 - (TTL_SECONDS - elapsedTime);
+    if (elapsedTime > 0 && ttlSecond - elapsedTime < 60) {
+      const remainTime = 60 - (ttlSecond - elapsedTime);
       throw new HttpException(
         {
           statusCode: HttpStatus.TOO_MANY_REQUESTS,
@@ -177,7 +183,7 @@ export class AuthService implements OnModuleInit {
     }
     const otp = this.generateOtp();
     const data = { otp, remainRetry: 3 };
-    await this.redisService.redisClient.pipeline().hset(redisKey, data).expire(redisKey, TTL_SECONDS).exec();
+    await this.redisService.redisClient.pipeline().hset(redisKey, data).expire(redisKey, ttlSecond).exec();
     // Send Otp use Email via Resend
     const emailData: EmailOtp = {
       subject: 'Your Verification Code',
@@ -218,7 +224,7 @@ export class AuthService implements OnModuleInit {
   }
 
   async forgotPassword(email: string): Promise<void> {
-    const TTL_SECONDS = 1800; // 30 minutes
+    const ttlSecond = this.emailTokenResetPasswordTtl;
     const redisKey = `token:${email}`;
     const user = await this.usersService.findByEmail(email);
     if (!user) {
@@ -226,8 +232,8 @@ export class AuthService implements OnModuleInit {
     }
     const expiredAt = await this.redisService.redisClient.expiretime(redisKey);
     const elapsedTime = expiredAt - Date.now() / 1000;
-    if (elapsedTime > 0 && TTL_SECONDS - elapsedTime < 60) {
-      const remainTime = 60 - (TTL_SECONDS - elapsedTime);
+    if (elapsedTime > 0 && ttlSecond - elapsedTime < 60) {
+      const remainTime = 60 - (ttlSecond - elapsedTime);
       throw new HttpException(
         {
           statusCode: HttpStatus.TOO_MANY_REQUESTS,
@@ -238,7 +244,7 @@ export class AuthService implements OnModuleInit {
       );
     }
     const token = randomBytes(32).toString('hex');
-    await this.redisService.set(redisKey, token, TTL_SECONDS);
+    await this.redisService.set(redisKey, token, ttlSecond);
     const resetUrl = `${this.frontEndUrl}/reset-password?token=${token}&email=${email}`;
     const emailData: EmailForgotPassword = {
       subject: 'Password Reset Request',

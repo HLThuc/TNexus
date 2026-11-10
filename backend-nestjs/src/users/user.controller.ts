@@ -202,6 +202,16 @@ export class UserController {
     };
   }
 
+  @Get(':id/set-password-url')
+  @Roles(UserRoleEnum.SUPER_ADMIN)
+  async getResetPasswordUrl(@Param('id', NotEmptyPipe) id: string): Promise<{ success: true; url: string }> {
+    const url = await this.userService.generateResetPasswordUrl(id);
+    return {
+      success: true,
+      url,
+    };
+  }
+
   @Patch(':id/rename')
   @UserRateLimit(1, 30)
   @ApiOperation({
@@ -272,7 +282,7 @@ export class UserController {
   }
 
   @Patch('change-password')
-  @UserRateLimit(2, 30)
+  @UserRateLimit(10, 30)
   @ApiOperation({
     summary: 'Change user password',
     description: "Changes the current authenticated user's password using old and new passwords.",

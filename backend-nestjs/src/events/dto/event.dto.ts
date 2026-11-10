@@ -1,6 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsEnum, IsNotEmpty, IsNumber, IsOptional, IsString, Max, Min } from 'class-validator';
+import { IsEnum, IsNotEmpty, IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 import { EventFilterEnum } from '../constants/event.data';
 
 export class EventFilterDto {
@@ -18,16 +18,24 @@ export class GetEventDto extends EventFilterDto {
   @Max(30)
   limit?: number;
 
+  /**
+   * use for pagination
+   */
   @IsOptional()
   @Type(() => String)
   @IsString()
+  @MaxLength(19)
   lastId?: string;
 }
 
 export class UptoIdDto {
+  /**
+   * used to mask all as read
+   */
   @IsNotEmpty()
   @Type(() => String)
   @IsString()
+  @MaxLength(19)
   @ApiProperty({
     example: '1',
   })

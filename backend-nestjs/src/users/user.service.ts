@@ -3,22 +3,39 @@ import { registerUserDto, SafeUser } from '@/auth/dto/auth.dto';
 import { RedisService } from '@/redis/redis.service';
 import { CursorBasedPagiResponse, PaginationResponse } from '@/shared/dto/pagination.dto';
 import { deleteWeboskcetTopic } from '@/shared/utils/websocket.ultil';
-import { ForbiddenException, HttpException, HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  HttpException,
+  HttpStatus,
+  Injectable,
+  NotFoundException,
+  OnModuleInit,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
+import { randomBytes } from 'crypto';
 import { Repository } from 'typeorm';
 import { UserRoleEnum, UserRoleMap } from './constants/user.data';
 import { CreateUserDto } from './dto/user.dto';
 import { User } from './entities/user.entity';
 
 @Injectable()
-export class UserService {
+export class UserService implements OnModuleInit {
   private superAdminId: string | null = null;
+  private sadminTokenResetPasswordTtl: number = 0;
+  private frontEndUrl: string = '';
   constructor(
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
     private readonly redisService: RedisService,
+    private readonly configService: ConfigService,
   ) {}
+
+  onModuleInit() {
+    this.frontEndUrl = this.configService.getOrThrow<string>('FRONTEND_URL');
+    this.sadminTokenResetPasswordTtl = +this.configService.get<number>('SADMIN_TOKEN_RESET_PASSWORD_TTL', 900);
+  }
 
   async getSuperAdminId(): Promise<string> {
     if (this.superAdminId) {
@@ -255,12 +272,13 @@ export class UserService {
   async changePassword(id: string, oldPassword: string, newPassword: string): Promise<boolean> {
     const user = await this.userRepository
       .createQueryBuilder('u')
-      .select(['u.password_hash'])
+      .select(['u.id', 'u.passwordHash'])
       .where('id = :id', { id })
       .getOne();
     if (!user) {
       throw new HttpException('user id is not available', HttpStatus.NOT_FOUND);
     }
+    console.log(user);
     if (oldPassword === newPassword) {
       throw new HttpException('old password and new password must be difference', HttpStatus.FORBIDDEN);
     }
@@ -276,6 +294,17 @@ export class UserService {
 
   async saveUpdatedUser(user: User): Promise<User> {
     return await this.userRepository.save(user);
+  }
+
+  async generateResetPasswordUrl(id: string): Promise<string> {
+    const user = await this.validateAndGetUser(id);
+    if (!user) {
+      throw new HttpException('email not found!', HttpStatus.NOT_FOUND);
+    }
+    const redisKey = `token:${user.email}`;
+    const token = randomBytes(32).toString('hex');
+    await this.redisService.set(redisKey, token, this.sadminTokenResetPasswordTtl);
+    return `${this.frontEndUrl}/reset-password?token=${token}&email=${user.email}`;
   }
 
   async validateAndGetUser(id: string): Promise<SafeUser> {

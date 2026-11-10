@@ -9,3 +9,7 @@ export const WEEKDAY_MAP: Record<WeekDay, number> = {
   SATURDAY: 6,
   SUNDAY: 0,
 };
+
+export enum ExceptionMessages {
+  WRONG_EMAIL_PASSWORD = 'wrong email or password',
+}

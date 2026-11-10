@@ -39,10 +39,12 @@ export class ThresholdConditionDto {
 
   @IsString()
   @IsNotEmpty()
+  @MaxLength(19)
   deviceId!: string;
 
   @IsString()
   @IsNotEmpty()
+  @MaxLength(64)
   metricName!: string;
 
   @IsEnum(TelemetryScopeEnum)
@@ -138,6 +140,7 @@ export class CreateRuleDto {
 
   @IsString()
   @IsNotEmpty()
+  @MaxLength(150)
   name!: string;
 
   /**

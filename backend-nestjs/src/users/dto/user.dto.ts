@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsEmail, IsEnum, IsNotEmpty, IsString, IsStrongPassword, MaxLength } from 'class-validator';
+import { IsEmail, IsEnum, IsNotEmpty, IsString, IsStrongPassword, MaxLength, MinLength } from 'class-validator';
 import { UserRoleEnum, UserStatusEnum } from '../constants/user.data';
 
 export class CreateUserDto {
@@ -23,14 +23,8 @@ export class CreateUserDto {
 
   @IsNotEmpty()
   @IsString()
-  @MaxLength(150)
-  @IsStrongPassword(
-    { minLength: 8, minUppercase: 1, minNumbers: 1, minSymbols: 1 },
-    {
-      message:
-        'The new password must be at least 8 characters long and include uppercase letters, numbers, and special characters.',
-    },
-  )
+  @MinLength(8, { message: 'The new password must be at least 8 characters long' })
+  @MaxLength(64, { message: 'Password is too long. Please enter at most 64 characters.' })
   @ApiProperty({
     example: '123456Aa@',
     description: 'strong user password',

@@ -11,7 +11,9 @@ import {
   IsString,
   Matches,
   Max,
+  MaxLength,
   Min,
+  MinLength,
   ValidateNested,
 } from 'class-validator';
 import { ChannelNofityEnum, RuleActionTypeEnum, SubConditionTypeEnum } from '../constants/rule.data';
@@ -46,6 +48,7 @@ export class SubConditionThresholdDto {
 
   @IsString()
   @IsNotEmpty()
+  @MaxLength(19)
   deviceId!: string;
 
   @IsString()
@@ -105,6 +108,7 @@ export class RuleActionNoneDto extends RuleActionBaseDto {
 export class SetDataConfigDto {
   @IsString()
   @IsNotEmpty()
+  @MaxLength(19)
   deviceId!: string;
 
   @IsEnum(TelemetryScopeEnum)
@@ -112,6 +116,7 @@ export class SetDataConfigDto {
 
   @IsString()
   @IsNotEmpty()
+  @MaxLength(64)
   metricName!: string;
 
   @IsNotEmpty()
@@ -152,6 +157,8 @@ export class NotifyConfigDto {
 
   @IsString()
   @IsNotEmpty()
+  @MinLength(6)
+  @MaxLength(254)
   target!: string;
 
   @IsString()

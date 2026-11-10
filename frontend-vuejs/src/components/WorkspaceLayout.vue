@@ -67,6 +67,11 @@ async function logout(): Promise<void> {
     isLoggingOut.value = false
   }
 }
+
+function navigateToSettings(): void {
+  isProfileMenuOpen.value = false
+  void router.push({ name: 'settings' })
+}
 </script>
 
 <template>
@@ -131,6 +136,41 @@ async function logout(): Promise<void> {
           <span>Users</span>
         </RouterLink>
       </nav>
+      <div class="sidebar-settings-wrap">
+        <RouterLink
+          class="nav-link sidebar-settings"
+          :class="{ 'nav-link--active': route.name === 'settings' }"
+          to="/settings"
+          aria-label="Settings"
+        >
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 20 20"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <g clip-path="url(#clip0_222_2397)">
+              <path
+                d="M7.5 10C7.5 11.3798 8.62021 12.5 10 12.5C11.3798 12.5 12.5 11.3798 12.5 10C12.5 8.62021 11.3798 7.5 10 7.5C8.62021 7.5 7.5 8.62021 7.5 10V10"
+                stroke-width="1.66667"
+                stroke="#727787"
+              />
+              <path
+                d="M16.1666 12.5C15.9396 13.0143 16.0485 13.6149 16.4416 14.0167L16.4916 14.0667C16.8045 14.3793 16.9804 14.8035 16.9804 15.2458C16.9804 15.6882 16.8045 16.1124 16.4916 16.425C16.179 16.738 15.7548 16.9138 15.3124 16.9138C14.8701 16.9138 14.4459 16.738 14.1333 16.425L14.0833 16.375C13.6814 15.982 13.0808 15.8731 12.5666 16.1C12.0629 16.3159 11.7354 16.8103 11.7333 17.3583V17.5C11.7333 18.4205 10.9871 19.1667 10.0666 19.1667C9.14611 19.1667 8.39992 18.4205 8.39992 17.5V17.425C8.38672 16.8606 8.02981 16.3616 7.49992 16.1667C6.98568 15.9397 6.38507 16.0486 5.98325 16.4417L5.93325 16.4917C5.62064 16.8046 5.19643 16.9805 4.75409 16.9805C4.31174 16.9805 3.88753 16.8046 3.57492 16.4917C3.26196 16.1791 3.08611 15.7549 3.08611 15.3125C3.08611 14.8702 3.26196 14.446 3.57492 14.1333L3.62492 14.0833C4.01797 13.6815 4.12687 13.0809 3.89992 12.5667C3.68403 12.063 3.18962 11.7355 2.64159 11.7333H2.49992C1.57944 11.7333 0.833252 10.9872 0.833252 10.0667C0.833252 9.1462 1.57944 8.40001 2.49992 8.40001H2.57492C3.13936 8.38681 3.63836 8.0299 3.83325 7.50001C4.06021 6.98577 3.95131 6.38517 3.55825 5.98334L3.50825 5.93334C3.19529 5.62073 3.01944 5.19653 3.01944 4.75418C3.01944 4.31183 3.19529 3.88762 3.50825 3.57501C3.82087 3.26205 4.24507 3.0862 4.68742 3.0862C5.12977 3.0862 5.55397 3.26205 5.86659 3.57501L5.91658 3.62501C6.31841 4.01806 6.91901 4.12697 7.43325 3.90001H7.49992C8.00364 3.68412 8.33107 3.18971 8.33325 2.64168V2.50001C8.33325 1.57954 9.07944 0.833344 9.99992 0.833344C10.9204 0.833344 11.6666 1.57954 11.6666 2.50001V2.57501C11.6688 3.12305 11.9962 3.61745 12.4999 3.83334C13.0142 4.0603 13.6148 3.9514 14.0166 3.55834L14.0666 3.50834C14.3792 3.19538 14.8034 3.01953 15.2458 3.01953C15.6881 3.01953 16.1123 3.19538 16.4249 3.50834C16.7379 3.82096 16.9137 4.24516 16.9137 4.68751C16.9137 5.12986 16.7379 5.55406 16.4249 5.86668L16.3749 5.91668C15.9819 6.3185 15.873 6.9191 16.0999 7.43334V7.50001C16.3158 8.00374 16.8102 8.33116 17.3583 8.33334H17.4999C18.4204 8.33334 19.1666 9.07953 19.1666 10C19.1666 10.9205 18.4204 11.6667 17.4999 11.6667H17.4249C16.8769 11.6689 16.3825 11.9963 16.1666 12.5V12.5"
+                stroke-width="1.66667"
+                stroke="#727787"
+              />
+            </g>
+            <defs>
+              <clipPath id="clip0_222_2397">
+                <rect width="20" height="20" fill="white" />
+              </clipPath>
+            </defs>
+          </svg>
+          <span>Settings</span>
+        </RouterLink>
+      </div>
     </aside>
 
     <section
@@ -162,10 +202,10 @@ async function logout(): Promise<void> {
               </svg>
             </button>
             <div v-if="isProfileMenuOpen" id="profile-dropdown" class="profile-dropdown">
-              <div class="dropdown-account">
+              <button class="dropdown-account" type="button" @click="navigateToSettings">
                 <strong>{{ profile?.name || 'TNexus user' }}</strong
                 ><span>{{ profile?.email || '—' }}</span>
-              </div>
+              </button>
               <p v-if="profileError" class="profile-error">{{ profileError }}</p>
               <button type="button" :disabled="isLoggingOut" @click="logout">
                 {{ isLoggingOut ? 'Logging out…' : 'Logout' }}
@@ -262,6 +302,14 @@ a {
 .sidebar-nav {
   display: grid;
   gap: 8px;
+}
+.sidebar-settings-wrap {
+  margin-top: auto;
+  padding-top: 16px;
+  border-top: 1px solid #e1e4ee;
+}
+.sidebar-settings {
+  color: #625cf2;
 }
 .nav-link {
   position: relative;
@@ -437,17 +485,31 @@ a {
   box-shadow: 0 14px 32px rgb(22 28 45 / 12%);
 }
 .dropdown-account {
+  width: 100%;
   display: grid;
   gap: 5px;
-  padding: 5px 5px 12px;
+  padding: 8px 7px 13px;
+  border: 0;
   border-bottom: 1px solid #eff0f4;
+  background: #fff;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
   font-size: 12px;
+}
+.dropdown-account:hover strong {
+  color: #4f46c7;
+}
+.dropdown-account:focus-visible {
+  outline: 2px solid rgb(79 70 199 / 35%);
+  outline-offset: -2px;
+  border-radius: 6px;
 }
 .dropdown-account span {
   color: #858a99;
   font-size: 11px;
 }
-.profile-dropdown button {
+.profile-dropdown button:not(.dropdown-account) {
   width: 100%;
   margin-top: 9px;
   padding: 9px;
@@ -460,10 +522,10 @@ a {
   font-size: 12px;
   font-weight: 600;
 }
-.profile-dropdown button:hover {
+.profile-dropdown button:not(.dropdown-account):hover {
   background: #ffe9e7;
 }
-.profile-dropdown button:disabled {
+.profile-dropdown button:not(.dropdown-account):disabled {
   opacity: 0.6;
   cursor: wait;
 }

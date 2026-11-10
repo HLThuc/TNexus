@@ -72,6 +72,16 @@ export async function getCurrentUser(): Promise<UserProfile | null> {
   return response.data || null
 }
 
+export async function changeCurrentUserPassword(
+  oldPassword: string,
+  newPassword: string,
+): Promise<void> {
+  await apiRequest<unknown>('/users/change-password', {
+    method: 'PATCH',
+    body: JSON.stringify({ oldPassword, newPassword }),
+  })
+}
+
 export async function getAllUsers(): Promise<UserProfile[]> {
   const users: UserProfile[] = []
   const loadedIds = new Set<string>()

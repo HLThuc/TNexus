@@ -6,6 +6,7 @@ import RegisterView from '@/views/RegisterView.vue'
 import ResetPasswordView from '@/views/ResetPasswordView.vue'
 import RuleDetailView from '@/views/RuleDetailView.vue'
 import RulesView from '@/views/RulesView.vue'
+import SettingsView from '@/views/SettingsView.vue'
 import UsersView from '@/views/UsersView.vue'
 import { createRouter, createWebHistory } from 'vue-router'
 
@@ -71,6 +72,12 @@ const router = createRouter({
       name: 'users',
       component: UsersView,
       meta: { title: 'Users' },
+    },
+    {
+      path: '/settings',
+      name: 'settings',
+      component: SettingsView,
+      meta: { title: 'Settings' },
     },
     {
       path: '/:pathMatch(.*)*',

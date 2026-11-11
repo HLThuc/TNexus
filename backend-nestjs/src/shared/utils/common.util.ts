@@ -44,7 +44,7 @@ export function getDataType(data: unknown): DataTypeEnum {
     if (Number.isInteger(data)) return DataTypeEnum.INT;
     return DataTypeEnum.DOUBLE;
   }
-  if (isPlainObject(data)) return DataTypeEnum.JSON;
+  if (Array.isArray(data) || isPlainObject(data)) return DataTypeEnum.JSON;
   throw new InternalServerErrorException(ExceptionMessages.INVALID_DATA_TYPE.replace('{data}', String(data)));
 }
 

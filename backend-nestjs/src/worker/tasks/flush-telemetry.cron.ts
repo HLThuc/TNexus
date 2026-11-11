@@ -3,7 +3,7 @@ import { ExceptionMessages } from '@/shared/data/common.constant';
 import { MetricDataType } from '@/shared/data/common.data';
 import { DataTypeEnum } from '@/shared/data/common.enum';
 import { getDataType, validateInstance } from '@/shared/utils/common.util';
-import { DeviceLatestMetricRawType, TelemetryMetricObjType } from '@/telemetry/constants/telemetry.data';
+import { TelemetryMetricObjType } from '@/telemetry/constants/telemetry.data';
 import { TelemetryBufferDto } from '@/telemetry/dto/telemetry.dto';
 import { DeviceLatestMetric } from '@/telemetry/entities/device-latest-metric.entity';
 import { Telemetry } from '@/telemetry/entities/telemetry.entity';
@@ -169,18 +169,17 @@ export class FlushTelemetryCron implements OnModuleInit, OnModuleDestroy {
     const deletedDeviceObj: TelemetryMetricObjType = {};
     const deletedEntities = await this.deviceLatestMetricRepository
       .createQueryBuilder('dlm')
-      .select(['dlm.device_id', 'dlm.deleted_at', 'dlm.metric_name'])
-      .where('device_id IN (:...deviceIds)', { deviceIds: Object.keys(DeviceObj) })
-      .andWhere('deleted_at IS NOT NULL')
+      .select(['dlm.deviceId', 'dlm.deletedAt', 'dlm.metricName'])
+      .where('dlm.deviceId IN (:...deviceIds)', { deviceIds: Object.keys(DeviceObj) })
+      .andWhere('dlm.deletedAt IS NOT NULL')
       .withDeleted()
-      .getRawMany();
-    deletedEntities.forEach((item) => {
-      const dlm = item as DeviceLatestMetricRawType;
-      if (dlm.deleted_at) {
-        if (!deletedDeviceObj[dlm.device_id]) {
-          deletedDeviceObj[dlm.device_id] = {};
+      .getMany();
+    deletedEntities.forEach((dlm) => {
+      if (dlm.deletedAt) {
+        if (!deletedDeviceObj[dlm.deviceId]) {
+          deletedDeviceObj[dlm.deviceId] = {};
         }
-        deletedDeviceObj[dlm.device_id][dlm.metric_name] = dlm.deleted_at;
+        deletedDeviceObj[dlm.deviceId][dlm.metricName] = dlm.deletedAt;
       }
     });
     const filteredLatest: Record<string, Partial<Telemetry>> = {};

@@ -331,6 +331,25 @@ input:focus-visible {
   opacity: 0.75;
 }
 
+.auth-remember {
+  display: inline-flex;
+  min-height: 20px;
+  align-items: center;
+  gap: 10px;
+  margin-top: -6px;
+  color: #475569;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.auth-remember input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #4f46e5;
+  cursor: pointer;
+}
+
 .auth-spinner {
   width: 16px;
   height: 16px;

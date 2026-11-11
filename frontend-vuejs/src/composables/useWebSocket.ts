@@ -1,3 +1,4 @@
+import { getAccessToken, getRefreshToken, updateAuthTokens } from '@/services/auth'
 import {
   liveValueKey,
   normalizeScope,
@@ -141,7 +142,7 @@ export function useWebSocket(
   )
 
   function refreshAccessToken(): void {
-    const accessToken = sessionStorage.getItem('tnexus_access_token')
+    const accessToken = getAccessToken()
     if (!accessToken) return
     try {
       const encodedPayload = accessToken.split('.')[1]?.replaceAll('-', '+').replaceAll('_', '/')
@@ -151,7 +152,7 @@ export function useWebSocket(
       const delay = Math.max(1000, payload.exp * 1000 - Date.now() - 60_000)
       window.clearTimeout(refreshTimer)
       refreshTimer = window.setTimeout(() => {
-        const refreshJwt = sessionStorage.getItem('tnexus_refresh_token')
+        const refreshJwt = getRefreshToken()
         if (socket?.readyState === WebSocket.OPEN && refreshJwt) {
           socket.send(JSON.stringify({ event: 'refresh', data: { refreshJwt } }))
         }
@@ -163,7 +164,7 @@ export function useWebSocket(
 
   function subscribeToActiveChannels(): void {
     if (!socket || socket.readyState !== WebSocket.OPEN) return
-    const token = sessionStorage.getItem('tnexus_access_token')
+    const token = getAccessToken()
     if (!token) return
     for (const channel of activeChannels.value) {
       if (subscribedChannels.has(channel)) continue
@@ -185,12 +186,10 @@ export function useWebSocket(
       return
     }
     if (message.event === 'refreshed') {
-      if (typeof message.accessToken === 'string') {
-        sessionStorage.setItem('tnexus_access_token', message.accessToken)
-      }
-      if (typeof message.refreshToken === 'string') {
-        sessionStorage.setItem('tnexus_refresh_token', message.refreshToken)
-      }
+      updateAuthTokens({
+        accessToken: typeof message.accessToken === 'string' ? message.accessToken : undefined,
+        refreshToken: typeof message.refreshToken === 'string' ? message.refreshToken : undefined,
+      })
       for (const channel of subscribedChannels) {
         socket?.send(JSON.stringify({ event: 'unsubscribe', data: { channel } }))
       }
@@ -281,7 +280,7 @@ export function useWebSocket(
   }
 
   function connectSocket(): void {
-    if (socket || !activeChannels.value.length || !sessionStorage.getItem('tnexus_access_token')) {
+    if (socket || !activeChannels.value.length || !getAccessToken()) {
       return
     }
     const apiUrl = import.meta.env.VITE_API_BASE_URL || 'https://api.thuchl.io.vn/api/v1'

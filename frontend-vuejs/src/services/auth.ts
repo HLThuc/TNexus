@@ -61,13 +61,41 @@ export async function postAuth<T extends ApiPayload = ApiPayload>(
   return payload as T
 }
 
-export function saveAuthTokens(payload: ApiPayload): void {
+const ACCESS_TOKEN_KEY = 'tnexus_access_token'
+const REFRESH_TOKEN_KEY = 'tnexus_refresh_token'
+const REMEMBER_ME_KEY = 'tnexus_remember_me'
+
+export function getAccessToken(): string | null {
+  return localStorage.getItem(ACCESS_TOKEN_KEY) || sessionStorage.getItem(ACCESS_TOKEN_KEY)
+}
+
+export function getRefreshToken(): string | null {
+  return localStorage.getItem(REFRESH_TOKEN_KEY) || sessionStorage.getItem(REFRESH_TOKEN_KEY)
+}
+
+export function updateAuthTokens(tokens: { accessToken?: string; refreshToken?: string }): void {
+  const storage = localStorage.getItem(REMEMBER_ME_KEY) === 'true' ? localStorage : sessionStorage
+  if (tokens.accessToken) storage.setItem(ACCESS_TOKEN_KEY, tokens.accessToken)
+  if (tokens.refreshToken) storage.setItem(REFRESH_TOKEN_KEY, tokens.refreshToken)
+}
+
+export function clearAuthTokens(): void {
+  localStorage.removeItem(ACCESS_TOKEN_KEY)
+  localStorage.removeItem(REFRESH_TOKEN_KEY)
+  sessionStorage.removeItem(ACCESS_TOKEN_KEY)
+  sessionStorage.removeItem(REFRESH_TOKEN_KEY)
+}
+
+export function saveAuthTokens(payload: ApiPayload, rememberMe = false): void {
   const result = payload.data ?? payload
+  clearAuthTokens()
+  localStorage.setItem(REMEMBER_ME_KEY, String(rememberMe))
+  const storage = rememberMe ? localStorage : sessionStorage
   if (typeof result.accessToken === 'string') {
-    sessionStorage.setItem('tnexus_access_token', result.accessToken)
+    storage.setItem(ACCESS_TOKEN_KEY, result.accessToken)
   }
   if (typeof result.refreshToken === 'string') {
-    sessionStorage.setItem('tnexus_refresh_token', result.refreshToken)
+    storage.setItem(REFRESH_TOKEN_KEY, result.refreshToken)
   }
 }
 

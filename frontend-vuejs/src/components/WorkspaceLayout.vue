@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import NotificationBell from '@/components/NotificationBell.vue'
 import { apiRequest, unwrapData } from '@/services/api'
-import { postAuth } from '@/services/auth'
+import { clearAuthTokens, getAccessToken, postAuth } from '@/services/auth'
 
 type Profile = { name?: string; email?: string }
 
@@ -30,7 +30,7 @@ onMounted(async () => {
   document.addEventListener('pointerdown', handleDocumentPointerDown)
   document.addEventListener('keydown', handleDocumentKeydown)
 
-  const accessToken = sessionStorage.getItem('tnexus_access_token')
+  const accessToken = getAccessToken()
   if (!accessToken) {
     await router.replace({ name: 'login' })
     return
@@ -40,8 +40,7 @@ onMounted(async () => {
   } catch (error) {
     profileError.value = error instanceof Error ? error.message : 'Unable to load your profile.'
     if ('status' in (error as object) && (error as { status?: number }).status === 401) {
-      sessionStorage.removeItem('tnexus_access_token')
-      sessionStorage.removeItem('tnexus_refresh_token')
+      clearAuthTokens()
       await router.replace({ name: 'login' })
     }
   }
@@ -53,7 +52,7 @@ onBeforeUnmount(() => {
 })
 
 async function logout(): Promise<void> {
-  const accessToken = sessionStorage.getItem('tnexus_access_token') || ''
+  const accessToken = getAccessToken() || ''
   isProfileMenuOpen.value = false
   isLoggingOut.value = true
   try {
@@ -61,8 +60,7 @@ async function logout(): Promise<void> {
   } catch {
     // Credentials must be cleared even when the API is unavailable.
   } finally {
-    sessionStorage.removeItem('tnexus_access_token')
-    sessionStorage.removeItem('tnexus_refresh_token')
+    clearAuthTokens()
     await router.replace({ name: 'login' })
     isLoggingOut.value = false
   }

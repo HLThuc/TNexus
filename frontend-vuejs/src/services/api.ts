@@ -1,4 +1,4 @@
-import { getApiBaseUrl } from '@/services/auth'
+import { getAccessToken, getApiBaseUrl } from '@/services/auth'
 
 export type ApiResponse<T> = {
   success?: boolean
@@ -28,7 +28,7 @@ export async function apiRequest<T>(
   path: string,
   options: RequestInit = {},
 ): Promise<ApiResponse<T>> {
-  const accessToken = sessionStorage.getItem('tnexus_access_token')
+  const accessToken = getAccessToken()
   if (!accessToken) throw new AuthenticatedApiError('Please sign in to continue.', 401)
 
   let response: Response

@@ -9,6 +9,7 @@ const route = useRoute()
 const router = useRouter()
 const email = ref('')
 const password = ref('')
+const rememberMe = ref(localStorage.getItem('tnexus_remember_me') === 'true')
 const showPassword = ref(false)
 const isSubmitting = ref(false)
 const feedback = ref<{ type: 'error' | 'success'; message: string } | null>(null)
@@ -34,11 +35,11 @@ async function submitLogin(): Promise<void> {
       email: email.value.trim(),
       password: password.value,
     })
-    saveAuthTokens(payload)
     const result = (payload.data ?? payload) as ApiPayload
     if (!result.accessToken && !result.token) {
       throw new Error('The server did not return an access token. Please try again.')
     }
+    saveAuthTokens(payload, rememberMe.value)
     await router.push({ name: 'dashboard' })
   } catch (error) {
     feedback.value = {
@@ -111,6 +112,11 @@ async function submitLogin(): Promise<void> {
           <span v-if="isSubmitting" class="auth-spinner" aria-hidden="true"></span>
           {{ isSubmitting ? 'Signing in…' : 'Login' }}
         </button>
+
+        <label class="auth-remember">
+          <input v-model="rememberMe" type="checkbox" name="rememberMe" />
+          <span>Remember me</span>
+        </label>
       </form>
 
       <nav class="auth-links auth-links--stacked" aria-label="Account links">

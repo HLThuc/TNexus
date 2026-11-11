@@ -287,11 +287,6 @@ onMounted(() => {
 
       <p v-if="notice" class="notice" role="status">{{ notice }}</p>
       <p v-if="errorMessage" class="error-message" role="alert">{{ errorMessage }}</p>
-      <datalist id="rule-device-options">
-        <option v-for="device in deviceOptions" :key="device.id" :value="device.id">
-          {{ device.name }}
-        </option>
-      </datalist>
       <div v-if="isLoading" class="loading-state"><span class="spinner"></span>Loading rule…</div>
       <div v-else-if="draft" class="detail-body">
         <header class="detail-heading">
@@ -326,6 +321,7 @@ onMounted(() => {
           v-model="draft.condition"
           v-model:min-interval="draft.minInterval"
           :editing="isEditing"
+          :device-options="deviceOptions"
         />
 
         <div class="actions-heading">
@@ -339,6 +335,7 @@ onMounted(() => {
           :index="index"
           :editing="isEditing"
           :can-remove="draft.ruleActions.length > 1"
+          :device-options="deviceOptions"
           @update:model-value="draft.ruleActions[index] = $event"
           @remove="draft.ruleActions.splice(index, 1)"
         />

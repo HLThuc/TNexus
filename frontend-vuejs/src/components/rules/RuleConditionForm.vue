@@ -1,11 +1,16 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import BaseDeviceSelect from '@/components/base/BaseDeviceSelect.vue'
+import BaseSelect from '@/components/base/BaseSelect.vue'
 import type { RuleCondition } from '@/types/rule'
 
 const condition = defineModel<RuleCondition>({ required: true })
 const minInterval = defineModel<number>('minInterval', { required: true })
 
-defineProps<{ editing: boolean }>()
+defineProps<{
+  editing: boolean
+  deviceOptions: Array<{ id: string; name: string }>
+}>()
 
 const operators = [
   { value: '>', label: 'Greater than' },
@@ -146,37 +151,44 @@ function formatStartTime(value?: string, timeZone?: string): string {
     <div v-if="editing" class="field-grid condition-fields">
       <label class="field field-type">
         <span>Condition type</span>
-        <select
-          :value="condition.type"
-          @change="setConditionType(($event.target as HTMLSelectElement).value)"
-        >
-          <option v-for="option in conditionTypes" :key="option.value" :value="option.value">
-            {{ option.label }}
-          </option>
-        </select>
+        <BaseSelect
+          :model-value="condition.type"
+          :options="conditionTypes"
+          aria-label="Condition type"
+          @update:model-value="setConditionType"
+        />
       </label>
       <template v-if="condition.type === 'THRESHOLD'">
         <label class="field field-device">
-          <span>Device ID</span><input v-model="condition.deviceId" list="rule-device-options" />
+          <span>Device</span>
+          <BaseDeviceSelect
+            :model-value="condition.deviceId || ''"
+            :devices="deviceOptions"
+            placeholder="Select a device"
+            aria-label="Device"
+            @update:model-value="condition.deviceId = $event"
+          />
         </label>
         <label class="field field-scope">
           <span>Scope</span>
-          <select v-model="condition.scope">
-            <option v-for="scope in scopes" :key="scope" :value="scope">
-              {{ displayScope(scope) }}
-            </option>
-          </select>
+          <BaseSelect
+            :model-value="condition.scope || ''"
+            :options="scopes.map((scope) => ({ value: scope, label: displayScope(scope) }))"
+            aria-label="Scope"
+            @update:model-value="condition.scope = $event"
+          />
         </label>
         <label class="field field-metric"
           ><span>Metric name</span><input v-model="condition.metricName"
         /></label>
         <label class="field field-operator">
           <span>Operator</span>
-          <select v-model="condition.operator">
-            <option v-for="operator in operators" :key="operator.value" :value="operator.value">
-              {{ operator.label }}
-            </option>
-          </select>
+          <BaseSelect
+            :model-value="condition.operator || ''"
+            :options="operators"
+            aria-label="Operator"
+            @update:model-value="condition.operator = $event"
+          />
         </label>
         <label class="field field-value">
           <span>Value</span>

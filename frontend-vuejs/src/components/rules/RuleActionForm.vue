@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import BaseDeviceSelect from '@/components/base/BaseDeviceSelect.vue'
+import BaseSelect from '@/components/base/BaseSelect.vue'
 import type { RuleAction, RuleActionConfig } from '@/types/rule'
 
 const action = defineModel<RuleAction>({ required: true })
@@ -6,6 +8,7 @@ const props = defineProps<{
   editing: boolean
   index: number
   canRemove: boolean
+  deviceOptions: Array<{ id: string; name: string }>
 }>()
 const emit = defineEmits<{ remove: [] }>()
 
@@ -18,7 +21,16 @@ const operators = [
   { value: '!==', label: 'Not equal to' },
 ]
 const scopes = ['TELEMETRY', 'CLIENT', 'SERVER', 'SHARED']
-const actionTypes = ['DELAY', 'NOTIFICATION', 'SET_DATA', 'NONE']
+const actionTypes = [
+  { value: 'DELAY', label: 'Delay' },
+  { value: 'NOTIFICATION', label: 'Notification' },
+  { value: 'SET_DATA', label: 'Set data' },
+  { value: 'NONE', label: 'None' },
+]
+const subConditionTypes = [
+  { value: 'THRESHOLD', label: 'Threshold' },
+  { value: 'TIME_RANGE', label: 'Time range' },
+]
 const actionTypeLabels: Record<string, string> = {
   DELAY: 'Delay',
   NOTIFICATION: 'Notification',
@@ -117,13 +129,12 @@ function parseEditableValue(value: string): unknown {
       <div v-if="editing" class="field-grid subcondition-fields">
         <label class="field field-type">
           <span>Type</span>
-          <select
-            :value="action.subCondition.type"
-            @change="setSubConditionType(($event.target as HTMLSelectElement).value)"
-          >
-            <option value="THRESHOLD">Threshold</option>
-            <option value="TIME_RANGE">Time range</option>
-          </select>
+          <BaseSelect
+            :model-value="action.subCondition.type"
+            :options="subConditionTypes"
+            aria-label="Subcondition type"
+            @update:model-value="setSubConditionType"
+          />
         </label>
         <template v-if="action.subCondition.type === 'TIME_RANGE'">
           <label class="field"
@@ -134,28 +145,36 @@ function parseEditableValue(value: string): unknown {
           /></label>
         </template>
         <template v-else>
-          <label class="field field-device"
-            ><span>Device ID</span
-            ><input v-model="action.subCondition.deviceId" list="rule-device-options"
-          /></label>
+          <label class="field field-device">
+            <span>Device</span>
+            <BaseDeviceSelect
+              :model-value="action.subCondition.deviceId || ''"
+              :devices="deviceOptions"
+              placeholder="Select a device"
+              aria-label="Subcondition device"
+              @update:model-value="action.subCondition.deviceId = $event"
+            />
+          </label>
           <label class="field field-scope">
             <span>Scope</span>
-            <select v-model="action.subCondition.scope">
-              <option v-for="scope in scopes" :key="scope" :value="scope">
-                {{ displayScope(scope) }}
-              </option>
-            </select>
+            <BaseSelect
+              :model-value="action.subCondition.scope || ''"
+              :options="scopes.map((scope) => ({ value: scope, label: displayScope(scope) }))"
+              aria-label="Subcondition scope"
+              @update:model-value="action.subCondition.scope = $event"
+            />
           </label>
           <label class="field field-metric"
             ><span>Metric name</span><input v-model="action.subCondition.metricName"
           /></label>
           <label class="field field-operator">
             <span>Operator</span>
-            <select v-model="action.subCondition.operator">
-              <option v-for="operator in operators" :key="operator.value" :value="operator.value">
-                {{ operator.label }}
-              </option>
-            </select>
+            <BaseSelect
+              :model-value="action.subCondition.operator || ''"
+              :options="operators"
+              aria-label="Subcondition operator"
+              @update:model-value="action.subCondition.operator = $event"
+            />
           </label>
           <label class="field field-value">
             <span>Value</span>
@@ -215,14 +234,12 @@ function parseEditableValue(value: string): unknown {
     <div v-if="editing" class="field-grid action-fields">
       <label class="field action-type">
         <span>Action type</span>
-        <select
-          :value="action.actionType"
-          @change="setActionType(($event.target as HTMLSelectElement).value)"
-        >
-          <option v-for="type in actionTypes" :key="type" :value="type">
-            {{ displayActionType(type) }}
-          </option>
-        </select>
+        <BaseSelect
+          :model-value="action.actionType"
+          :options="actionTypes"
+          aria-label="Action type"
+          @update:model-value="setActionType"
+        />
       </label>
       <template v-if="action.actionType === 'DELAY'">
         <label class="field action-delay"
@@ -233,9 +250,12 @@ function parseEditableValue(value: string): unknown {
       <template v-else-if="action.actionType === 'NOTIFICATION'">
         <label class="field action-channel">
           <span>Channel</span
-          ><select v-model="configOf().channel">
-            <option value="EMAIL">Email</option>
-          </select>
+          <BaseSelect
+            :model-value="configOf().channel || ''"
+            :options="[{ value: 'EMAIL', label: 'Email' }]"
+            aria-label="Notification channel"
+            @update:model-value="configOf().channel = $event"
+          />
         </label>
         <label class="field action-target"
           ><span>Target</span><input v-model="configOf().target" type="email"
@@ -245,20 +265,24 @@ function parseEditableValue(value: string): unknown {
         /></label>
       </template>
       <template v-else-if="action.actionType === 'SET_DATA'">
-        <label class="field action-device"
-          ><span>Device ID</span><input v-model="configOf().deviceId" list="rule-device-options"
-        /></label>
+        <label class="field action-device">
+          <span>Device</span>
+          <BaseDeviceSelect
+            :model-value="configOf().deviceId || ''"
+            :devices="deviceOptions"
+            placeholder="Select a device"
+            aria-label="Action device"
+            @update:model-value="configOf().deviceId = $event"
+          />
+        </label>
         <label class="field action-scope">
           <span>Scope</span>
-          <select v-model="configOf().scope">
-            <option
-              v-for="scope in scopes.filter((item) => item !== 'TELEMETRY')"
-              :key="scope"
-              :value="scope"
-            >
-              {{ displayScope(scope) }}
-            </option>
-          </select>
+          <BaseSelect
+            :model-value="configOf().scope || ''"
+            :options="scopes.filter((item) => item !== 'TELEMETRY').map((scope) => ({ value: scope, label: displayScope(scope) }))"
+            aria-label="Action scope"
+            @update:model-value="configOf().scope = $event"
+          />
         </label>
         <label class="field action-metric"
           ><span>Metric name</span><input v-model="configOf().metricName"

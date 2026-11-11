@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { useDeviceDetails } from '@/composables/useDeviceDetails'
+import BaseSelect from '@/components/base/BaseSelect.vue'
 
+const scopeOptions: SelectOption[] = [{ label: 'Latest Telemetry', value: 'TELEMETRY' }]
 const props = defineProps<{ controller: ReturnType<typeof useDeviceDetails> }>()
 const visibleTelemetry = computed(() => props.controller.visibleTelemetry)
 const filteredTelemetry = computed(() => props.controller.filteredTelemetry)
@@ -19,10 +21,8 @@ function formatDate(value?: string | number): string {
     <div class="telemetry-toolbar">
       <label class="telemetry-view-field"
         ><span>Telemetry view</span
-        ><select aria-label="Telemetry view">
-          <option>Latest Telemetry</option>
-        </select></label
-      >
+        ><BaseSelect :options="scopeOptions" placeholder="Latest Telemetry"
+      /></label>
       <div class="attribute-tools telemetry-tools">
         <label class="attribute-search">
           <svg viewBox="0 0 20 20" aria-hidden="true">

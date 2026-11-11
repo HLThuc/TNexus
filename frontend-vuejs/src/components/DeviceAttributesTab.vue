@@ -1,6 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { useDeviceDetails } from '@/composables/useDeviceDetails'
+import BaseSelect from '@/components/base/BaseSelect.vue'
+
+const scopeOptions: SelectOption[] = [
+  { label: 'Client Attributes', value: 'CLIENT' },
+  { label: 'Server Attributes', value: 'SERVER' },
+  { label: 'Shared Attributes', value: 'SHARED' },
+]
 
 const props = defineProps<{ controller: ReturnType<typeof useDeviceDetails> }>()
 const visibleAttributes = computed(() => props.controller.visibleAttributes)
@@ -12,9 +19,6 @@ const attributeRangeEnd = computed(() => props.controller.attributeRangeEnd)
 function formatDate(value?: string | number): string {
   return props.controller.formatDate(value)
 }
-function changeScope(event: Event): void {
-  props.controller.changeAttributeScope((event.target as HTMLSelectElement).value)
-}
 </script>
 
 <template>
@@ -22,11 +26,12 @@ function changeScope(event: Event): void {
     <div class="attributes-toolbar">
       <label class="scope-field">
         <span>Attribute scope</span>
-        <select :value="controller.attributeScope" @change="changeScope">
-          <option value="CLIENT">Client Attributes</option>
-          <option value="SERVER">Server Attributes</option>
-          <option value="SHARED">Shared Attributes</option>
-        </select>
+        <BaseSelect
+          :model-value="controller.attributeScope"
+          :options="scopeOptions"
+          placeholder="Select scope"
+          @update:model-value="controller.changeAttributeScope"
+        />
       </label>
       <div class="attribute-tools">
         <label class="attribute-search">

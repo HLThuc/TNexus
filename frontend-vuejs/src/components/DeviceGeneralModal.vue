@@ -52,7 +52,7 @@ async function saveChanges(): Promise<void> {
           <path d="M7 7.5h.01M7 16.5h.01" />
         </svg>
       </span>
-      <div class="modal-heading">
+      <div class="device-modal-heading">
         <div class="title-line">
           <h2 id="device-details-title">{{ controller.device?.name || 'Device details' }}</h2>
           <span
@@ -194,7 +194,7 @@ async function saveChanges(): Promise<void> {
   display: flex;
   min-height: 88px;
   align-items: center;
-  gap: 18px;
+  gap: 12px;
   padding: 22px 28px;
 }
 .modal-device-icon {
@@ -216,7 +216,7 @@ async function saveChanges(): Promise<void> {
   stroke-linejoin: round;
   stroke-width: 1.6;
 }
-.modal-heading {
+.device-modal-heading {
   min-width: 0;
   flex: 1;
 }
@@ -259,7 +259,7 @@ async function saveChanges(): Promise<void> {
 .device-state.online i {
   background: #10b981;
 }
-.modal-heading p {
+.device-modal-heading p {
   margin: 5px 0 0;
   color: #727787;
   font-size: 14px;
@@ -1365,7 +1365,7 @@ async function saveChanges(): Promise<void> {
   .title-line h2 {
     font-size: 17px;
   }
-  .modal-heading p {
+  .device-modal-heading p {
     font-size: 12px;
   }
   .modal-tabs {

@@ -1271,20 +1271,6 @@ async function saveChanges(): Promise<void> {
   padding-top: 30px;
   border-top: 1px solid #edeef3;
 }
-.info-icon {
-  display: inline-grid;
-  width: 16px;
-  height: 16px;
-  flex: 0 0 auto;
-  place-items: center;
-  border: 1.5px solid #727787;
-  border-radius: 50%;
-  color: #727787;
-  font-family: Georgia, serif;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1;
-}
 .modal-loading {
   display: flex;
   min-height: 300px;

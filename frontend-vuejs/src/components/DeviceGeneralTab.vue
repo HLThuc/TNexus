@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import UserSelect from '@/components/UserSelect.vue'
 import type { useDeviceDetails } from '@/composables/useDeviceDetails'
-
+import IconInfo from '@/components/base/IconInfo.vue'
 const props = defineProps<{ controller: ReturnType<typeof useDeviceDetails> }>()
 const emit = defineEmits<{ save: [] }>()
 
@@ -125,21 +125,13 @@ async function copyValue(value: string, label: string): Promise<void> {
       </div>
 
       <div class="help-column" aria-hidden="true">
+        <p><IconInfo />Name of the device, can be edited to identify this unit in dashboards.</p>
+        <p><IconInfo />Unique device identifier used for API endpoints and MQTT gateway routing.</p>
         <p>
-          <span class="info-icon">i</span>Name of the device, can be edited to identify this unit in
-          dashboards.
-        </p>
-        <p>
-          <span class="info-icon">i</span>Unique device identifier used for API endpoints and MQTT
-          gateway routing.
-        </p>
-        <p>
-          <span class="info-icon">i</span>Authentication token used by the device to securely
-          connect and push data.
+          <IconInfo />Authentication token used by the device to securely connect and push data.
         </p>
         <p class="owner-help">
-          <span class="info-icon">i</span>Designated owner with administration privileges over this
-          device.
+          <IconInfo />Designated owner with administration privileges over this device.
         </p>
       </div>
     </div>

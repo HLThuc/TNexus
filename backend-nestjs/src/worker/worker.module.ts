@@ -1,4 +1,5 @@
 import { AppDataSource } from '@/database/data-source';
+import { HealthModule } from '@/health/health.module';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { EventEmitterModule } from '@nestjs/event-emitter';
@@ -24,6 +25,7 @@ if (process.env.ENVIRONMENT === 'development') {
 
 @Module({
   imports: [
+    HealthModule,
     EventEmitterModule.forRoot(),
     TypeOrmModule.forRoot({ ...AppDataSource.options, autoLoadEntities: true }),
     ConfigModule.forRoot({

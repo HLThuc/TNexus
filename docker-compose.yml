@@ -14,6 +14,12 @@ services:
       - postgres
       - redis
       - mosquitto
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3456/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
     volumes:
       - ./backend-nestjs:/app
       - /app/node_modules
@@ -36,6 +42,12 @@ services:
     depends_on:
       - redis
       - postgres
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
     volumes:
       - ./backend-nestjs/src:/app/src
       - ./backend-nestjs/.env:/app/.env
@@ -69,6 +81,11 @@ services:
       - POSTGRES_USER=${DB_USER:-postgres}
       - POSTGRES_PASSWORD=${DB_PASSWORD:-password}
       - POSTGRES_DB=${DB_NAME:-t_nexus_db}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
     volumes:
       - postgres_data:/var/lib/postgresql/data
     networks:
@@ -82,6 +99,11 @@ services:
     environment:
       - REDIS_PASSWORD=${REDIS_PASSWORD:-redis_password}
     command: sh -c 'redis-server /etc/redis/redis.conf --requirepass "$$REDIS_PASSWORD"'
+    healthcheck:
+      test: ["CMD-SHELL", 'redis-cli -a "$$REDIS_PASSWORD" ping | grep PONG']
+      interval: 10s
+      timeout: 5s
+      retries: 3
     volumes:
       - ./redis/redis.conf:/etc/redis/redis.conf
       - redis_data:/data
@@ -116,12 +138,26 @@ services:
       - "80:80"
       - "443:443"
       - "443:443/udp" # For HTTP/3
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s -f http://localhost:2019/config/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile
       - ./caddy/data:/data
       - caddy_config:/config
     networks:
       - tnexus-network
+
+  autoheal:
+    image: willfarrell/autoheal
+    restart: always
+    environment:
+      - AUTOHEAL_CONTAINER_LABEL=all
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
 
 volumes:
   postgres_data:

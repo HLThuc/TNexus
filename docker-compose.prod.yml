@@ -11,6 +11,12 @@ services:
       - postgres
       - redis
       - mosquitto
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3456/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
     deploy:
       resources:
         limits:
@@ -36,6 +42,12 @@ services:
     depends_on:
       - redis
       - postgres
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
     deploy:
       resources:
         limits:
@@ -84,6 +96,11 @@ services:
       - POSTGRES_DB=${DB_NAME:-t_nexus_db}
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
     deploy:
       resources:
         limits:
@@ -107,6 +124,11 @@ services:
     volumes:
       - ./redis/redis.conf:/etc/redis/redis.conf
       - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", 'redis-cli -a "$$REDIS_PASSWORD" ping | grep PONG']
+      interval: 10s
+      timeout: 5s
+      retries: 3
     deploy:
       resources:
         limits:
@@ -162,6 +184,12 @@ services:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile
       - ./caddy/data:/data
       - caddy_config:/config
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s -f http://localhost:2019/config/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     deploy:
       resources:
         limits:
@@ -174,6 +202,14 @@ services:
         max-file: "5"
     networks:
       - tnexus-network
+
+  autoheal:
+    image: willfarrell/autoheal
+    restart: always
+    environment:
+      - AUTOHEAL_CONTAINER_LABEL=all
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
 
 volumes:
   postgres_data:

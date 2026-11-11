@@ -10,6 +10,7 @@ import { AppDataSource } from './database/data-source';
 import { DeviceModule } from './devices/device.module';
 import { EmailModule } from './email/email.module';
 import { EventModule } from './events/event.module';
+import { HealthModule } from './health/health.module';
 import { MqttModule } from './mqtt/mqtt.module';
 import { QueueModule } from './queue/queue.module';
 import { RateLimitModule } from './rate-limit/rate-limit.module';
@@ -21,6 +22,7 @@ import { UserModule } from './users/user.module';
 
 @Module({
   imports: [
+    HealthModule,
     UserModule,
     TypeOrmModule.forRoot({
       ...AppDataSource.options,

@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import type { useDeviceDetails } from '@/composables/useDeviceDetails'
 import BaseSelect from '@/components/base/BaseSelect.vue'
+import type { SelectOption } from '@/components/base/BaseSelect.vue'
 
 const scopeOptions: SelectOption[] = [
   { label: 'Client Attributes', value: 'CLIENT' },

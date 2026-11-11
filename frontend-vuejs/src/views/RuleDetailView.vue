@@ -2,9 +2,11 @@
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import WorkspaceLayout from '@/components/WorkspaceLayout.vue'
+import RuleActionForm from '@/components/rules/RuleActionForm.vue'
+import RuleConditionForm from '@/components/rules/RuleConditionForm.vue'
 import { apiRequest } from '@/services/api'
 import { createRule as createRuleRequest, getRule, updateRule } from '@/services/rules'
-import type { Rule, RuleAction, RuleActionConfig, RuleCondition, RulePayload } from '@/types/rule'
+import type { Rule, RuleAction, RuleCondition, RulePayload } from '@/types/rule'
 
 const route = useRoute()
 const router = useRouter()
@@ -18,16 +20,6 @@ const isSaving = ref(false)
 const errorMessage = ref('')
 const notice = ref('')
 const deviceOptions = ref<Array<{ id: string; name: string }>>([])
-const operators = [
-  { value: '>', label: 'Greater than' },
-  { value: '>=', label: 'Greater than or equal' },
-  { value: '<', label: 'Less than' },
-  { value: '<=', label: 'Less than or equal' },
-  { value: '===', label: 'Equal to' },
-  { value: '!==', label: 'Not equal to' },
-]
-const scopes = ['TELEMETRY', 'CLIENT', 'SERVER', 'SHARED']
-const actionTypes = ['DELAY', 'NOTIFICATION', 'SET_DATA', 'NONE']
 const weekDays = [
   { value: 'MONDAY', label: 'Mon' },
   { value: 'TUESDAY', label: 'Tue' },
@@ -37,27 +29,7 @@ const weekDays = [
   { value: 'SATURDAY', label: 'Sat' },
   { value: 'SUNDAY', label: 'Sun' },
 ]
-const monthDays = Array.from({ length: 31 }, (_, index) => index + 1)
 const browserTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
-const actionTypeLabels: Record<string, string> = {
-  DELAY: 'Delay',
-  NOTIFICATION: 'Notification',
-  SET_DATA: 'Set data',
-  NONE: 'None',
-}
-const scopeLabels: Record<string, string> = {
-  TELEMETRY: 'Telemetry',
-  CLIENT: 'Client Attributes',
-  SERVER: 'Server Attributes',
-  SHARED: 'Shared Attributes',
-}
-const conditionTypes = [
-  { value: 'THRESHOLD', label: 'Threshold' },
-  { value: 'ONCE', label: 'Once' },
-  { value: 'SCHEDULE_DAILY', label: 'Daily' },
-  { value: 'SCHEDULE_WEEKLY', label: 'Weekly' },
-  { value: 'SCHEDULE_MONTHLY', label: 'Monthly' },
-]
 
 function cloneRule(rule: Rule): Rule {
   return JSON.parse(JSON.stringify(rule)) as Rule
@@ -75,17 +47,6 @@ function toApiDateTime(value?: string): string {
   if (!value) return ''
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? value : date.toISOString()
-}
-
-function formatStartTime(value?: string, timeZone?: string): string {
-  if (!value) return '—'
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return value
-  try {
-    return date.toLocaleString(undefined, timeZone ? { timeZone } : undefined)
-  } catch {
-    return date.toLocaleString()
-  }
 }
 
 function prepareRuleForEditing(rule: Rule): Rule {
@@ -169,75 +130,6 @@ function createAction(): RuleAction {
   }
 }
 
-function setActionType(action: RuleAction, type: string): void {
-  action.actionType = type
-  if (type === 'DELAY') action.actionConfig = { delayTime: 60 }
-  else if (type === 'NOTIFICATION')
-    action.actionConfig = { channel: 'EMAIL', target: '', content: '' }
-  else if (type === 'SET_DATA') {
-    action.actionConfig = { deviceId: '', scope: 'CLIENT', metricName: '', value: '' }
-  } else action.actionConfig = null
-}
-
-function setSubConditionType(action: RuleAction, type: string): void {
-  action.subCondition =
-    type === 'TIME_RANGE'
-      ? { type, from: '09:00', to: '17:00', tzOffset: -new Date().getTimezoneOffset() }
-      : {
-          type: 'THRESHOLD',
-          deviceId: '',
-          scope: 'TELEMETRY',
-          metricName: '',
-          operator: '>',
-          value: '',
-        }
-}
-
-function setConditionType(condition: RuleCondition, type: string): void {
-  condition.type = type
-  if (type === 'THRESHOLD')
-    Object.assign(condition, {
-      deviceId: '',
-      scope: 'TELEMETRY',
-      metricName: '',
-      operator: '>',
-      value: '',
-    })
-  else if (type === 'ONCE')
-    Object.assign(condition, { startTime: '', days: undefined, timeZone: undefined })
-  else
-    Object.assign(condition, {
-      startTime: '',
-      days: type === 'SCHEDULE_WEEKLY' || type === 'SCHEDULE_MONTHLY' ? [] : undefined,
-      timeZone: browserTimeZone,
-    })
-}
-
-function toggleWeekDay(condition: RuleCondition, day: string): void {
-  const selected = new Set((condition.days || []).map(String))
-  if (selected.has(day)) selected.delete(day)
-  else selected.add(day)
-  condition.days = weekDays.map((item) => item.value).filter((value) => selected.has(value))
-}
-
-function toggleMonthDay(condition: RuleCondition, day: number): void {
-  const selected = new Set((condition.days || []).map(Number))
-  if (selected.has(day)) selected.delete(day)
-  else selected.add(day)
-  condition.days = [...selected].sort((a, b) => a - b)
-}
-
-function formatSelectedDays(condition: RuleCondition): string {
-  if (!condition.days?.length) return 'No days selected'
-  if (condition.type === 'SCHEDULE_WEEKLY') {
-    return weekDays
-      .filter((day) => condition.days?.includes(day.value))
-      .map((day) => day.label)
-      .join(', ')
-  }
-  return [...condition.days].sort((a, b) => Number(a) - Number(b)).join(', ')
-}
-
 function makeConditionPayload(condition: RuleCondition): RuleCondition {
   if (condition.type === 'THRESHOLD') {
     return {
@@ -280,35 +172,6 @@ function makeConditionPayload(condition: RuleCondition): RuleCondition {
     }
   }
   return { ...condition }
-}
-
-function formatValue(value: unknown): string {
-  if (value === null || value === undefined) return '—'
-  if (typeof value === 'string') return value
-  if (typeof value === 'object') return JSON.stringify(value)
-  return String(value)
-}
-
-function formatEditableValue(value: unknown): string {
-  return typeof value === 'string' ? JSON.stringify(value) : formatValue(value)
-}
-
-function parseEditableValue(value: string): unknown {
-  const trimmedValue = value.trim()
-  if (
-    trimmedValue.length >= 2 &&
-    ((trimmedValue.startsWith("'") && trimmedValue.endsWith("'")) ||
-      (trimmedValue.startsWith('"') && trimmedValue.endsWith('"')))
-  ) {
-    if (trimmedValue.startsWith("'")) {
-      return trimmedValue.slice(1, -1).replace(/\\'/g, "'").replace(/\\\\/g, '\\')
-    }
-  }
-  try {
-    return JSON.parse(trimmedValue) as unknown
-  } catch {
-    return value
-  }
 }
 
 function getBrowserTimezoneOffset(): number {
@@ -382,23 +245,6 @@ async function saveRule(): Promise<void> {
   } finally {
     isSaving.value = false
   }
-}
-
-function displayConditionType(type: string): string {
-  return conditionTypes.find((option) => option.value === type)?.label || type.replaceAll('_', ' ')
-}
-
-function displayActionType(type: string): string {
-  return actionTypeLabels[type] || type.replaceAll('_', ' ')
-}
-
-function displayScope(scope?: string): string {
-  return scope ? scopeLabels[scope] || scope.replaceAll('_', ' ') : '—'
-}
-
-function configOf(action: RuleAction): RuleActionConfig {
-  if (!action.actionConfig) action.actionConfig = {}
-  return action.actionConfig
 }
 
 onMounted(() => {
@@ -476,398 +322,26 @@ onMounted(() => {
           </p>
         </header>
 
-        <section class="condition-card" aria-labelledby="primary-condition-heading">
-          <div class="card-title">
-            <h3 id="primary-condition-heading">Primary condition</h3>
-            <span class="type-chip">{{ displayConditionType(draft.condition.type) }}</span>
-          </div>
-          <div v-if="isEditing" class="field-grid condition-fields">
-            <label class="field field-type"
-              ><span>Condition type</span>
-              <select
-                :value="draft.condition.type"
-                @change="
-                  setConditionType(draft.condition, ($event.target as HTMLSelectElement).value)
-                "
-              >
-                <option v-for="option in conditionTypes" :key="option.value" :value="option.value">
-                  {{ option.label }}
-                </option>
-              </select>
-            </label>
-            <template v-if="draft.condition.type === 'THRESHOLD'">
-              <label class="field field-device"
-                ><span>Device ID</span
-                ><input v-model="draft.condition.deviceId" list="rule-device-options"
-              /></label>
-              <label class="field field-scope"
-                ><span>Scope</span
-                ><select v-model="draft.condition.scope">
-                  <option v-for="scope in scopes" :key="scope" :value="scope">
-                    {{ displayScope(scope) }}
-                  </option>
-                </select></label
-              >
-              <label class="field field-metric"
-                ><span>Metric name</span><input v-model="draft.condition.metricName"
-              /></label>
-              <label class="field field-operator"
-                ><span>Operator</span
-                ><select v-model="draft.condition.operator">
-                  <option
-                    v-for="operator in operators"
-                    :key="operator.value"
-                    :value="operator.value"
-                  >
-                    {{ operator.label }}
-                  </option>
-                </select></label
-              >
-              <label class="field field-value"
-                ><span>Value</span
-                ><input
-                  :value="formatEditableValue(draft.condition.value)"
-                  @change="
-                    draft.condition.value = parseEditableValue(
-                      ($event.target as HTMLInputElement).value,
-                    )
-                  "
-              /></label>
-            </template>
-            <template v-else>
-              <label class="field field-start">
-                <span>{{
-                  draft.condition.type === 'ONCE' ? 'Run at' : 'Start date and time'
-                }}</span>
-                <input v-model="draft.condition.startTime" type="datetime-local" />
-              </label>
-              <div v-if="draft.condition.type === 'SCHEDULE_WEEKLY'" class="field day-picker-field">
-                <span>Repeat on</span>
-                <div class="weekday-picker" role="group" aria-label="Choose days of the week">
-                  <button
-                    v-for="day in weekDays"
-                    :key="day.value"
-                    type="button"
-                    :class="{ 'is-selected': draft.condition.days?.includes(day.value) }"
-                    :aria-pressed="draft.condition.days?.includes(day.value) || false"
-                    @click="toggleWeekDay(draft.condition, day.value)"
-                  >
-                    {{ day.label }}
-                  </button>
-                </div>
-                <small>Select one or more days.</small>
-              </div>
-              <div
-                v-else-if="draft.condition.type === 'SCHEDULE_MONTHLY'"
-                class="field day-picker-field"
-              >
-                <span>Repeat on days</span>
-                <div class="monthday-picker" role="group" aria-label="Choose days of the month">
-                  <button
-                    v-for="day in monthDays"
-                    :key="day"
-                    type="button"
-                    :class="{ 'is-selected': draft.condition.days?.includes(day) }"
-                    :aria-pressed="draft.condition.days?.includes(day) || false"
-                    :aria-label="`Day ${day}`"
-                    @click="toggleMonthDay(draft.condition, day)"
-                  >
-                    {{ day }}
-                  </button>
-                </div>
-                <small>Select one or more dates (1–31).</small>
-              </div>
-            </template>
-            <label class="field field-interval"
-              ><span>Min interval (seconds, min 60s)</span
-              ><input v-model.number="draft.minInterval" type="number" min="60"
-            /></label>
-          </div>
-          <div v-else class="field-grid condition-fields readonly-fields">
-            <template v-if="draft.condition.type === 'THRESHOLD'">
-              <div class="field field-device">
-                <span>Device ID</span><output>{{ draft.condition.deviceId || '—' }}</output>
-              </div>
-              <div class="field field-scope">
-                <span>Scope</span><output>{{ displayScope(draft.condition.scope) }}</output>
-              </div>
-              <div class="field field-metric">
-                <span>Metric name</span><output>{{ draft.condition.metricName || '—' }}</output>
-              </div>
-              <div class="field field-operator">
-                <span>Operator</span
-                ><output>{{
-                  operators.find((item) => item.value === draft?.condition.operator)?.label ||
-                  draft.condition.operator ||
-                  '—'
-                }}</output>
-              </div>
-              <div class="field field-value">
-                <span>Value</span><output>{{ formatValue(draft.condition.value) }}</output>
-              </div>
-            </template>
-            <template v-else>
-              <div class="field field-start">
-                <span>{{
-                  draft.condition.type === 'ONCE' ? 'Run at' : 'Start date and time'
-                }}</span>
-                <output>{{
-                  formatStartTime(draft.condition.startTime, draft.condition.timeZone)
-                }}</output>
-              </div>
-              <div
-                v-if="
-                  draft.condition.type === 'SCHEDULE_WEEKLY' ||
-                  draft.condition.type === 'SCHEDULE_MONTHLY'
-                "
-                class="field field-days"
-              >
-                <span>{{
-                  draft.condition.type === 'SCHEDULE_WEEKLY' ? 'Repeats on' : 'Days of the month'
-                }}</span>
-                <output>{{ formatSelectedDays(draft.condition) }}</output>
-              </div>
-            </template>
-            <div class="field field-interval">
-              <span>Min interval (seconds)</span><output>{{ draft.minInterval }}</output>
-            </div>
-          </div>
-        </section>
+        <RuleConditionForm
+          v-model="draft.condition"
+          v-model:min-interval="draft.minInterval"
+          :editing="isEditing"
+        />
 
         <div class="actions-heading">
           <h3>Actions</h3>
           <span>Executed in the order shown</span>
         </div>
-        <section
+        <RuleActionForm
           v-for="(action, index) in draft.ruleActions"
           :key="action.id || index"
-          class="action-card"
-          :aria-label="`Action step ${index + 1}`"
-        >
-          <div class="step-badge">Step {{ index + 1 }}</div>
-          <div v-if="action.subCondition" class="subcondition-box">
-            <div class="subcondition-heading">
-              <strong>Subcondition <span>(Optional)</span></strong>
-              <button
-                v-if="isEditing"
-                class="remove-subcondition"
-                type="button"
-                @click="action.subCondition = null"
-              >
-                Remove
-              </button>
-            </div>
-            <div v-if="isEditing" class="field-grid subcondition-fields">
-              <label class="field field-type"
-                ><span>Type</span
-                ><select
-                  :value="action.subCondition.type"
-                  @change="setSubConditionType(action, ($event.target as HTMLSelectElement).value)"
-                >
-                  <option value="THRESHOLD">Threshold</option>
-                  <option value="TIME_RANGE">Time range</option>
-                </select></label
-              >
-              <template v-if="action.subCondition.type === 'TIME_RANGE'">
-                <label class="field"
-                  ><span>From</span><input v-model="action.subCondition.from" type="time"
-                /></label>
-                <label class="field"
-                  ><span>To</span><input v-model="action.subCondition.to" type="time"
-                /></label>
-              </template>
-              <template v-else>
-                <label class="field field-device"
-                  ><span>Device ID</span
-                  ><input v-model="action.subCondition.deviceId" list="rule-device-options"
-                /></label>
-                <label class="field field-scope"
-                  ><span>Scope</span
-                  ><select v-model="action.subCondition.scope">
-                    <option v-for="scope in scopes" :key="scope" :value="scope">
-                      {{ displayScope(scope) }}
-                    </option>
-                  </select></label
-                >
-                <label class="field field-metric"
-                  ><span>Metric name</span><input v-model="action.subCondition.metricName"
-                /></label>
-                <label class="field field-operator"
-                  ><span>Operator</span
-                  ><select v-model="action.subCondition.operator">
-                    <option
-                      v-for="operator in operators"
-                      :key="operator.value"
-                      :value="operator.value"
-                    >
-                      {{ operator.label }}
-                    </option>
-                  </select></label
-                >
-                <label class="field field-value"
-                  ><span>Value</span
-                  ><input
-                    :value="formatEditableValue(action.subCondition.value)"
-                    @change="
-                      action.subCondition.value = parseEditableValue(
-                        ($event.target as HTMLInputElement).value,
-                      )
-                    "
-                /></label>
-              </template>
-            </div>
-            <div v-else class="field-grid subcondition-fields readonly-fields">
-              <template v-if="action.subCondition.type === 'TIME_RANGE'">
-                <div class="field">
-                  <span>From</span><output>{{ action.subCondition.from || '—' }}</output>
-                </div>
-                <div class="field">
-                  <span>To</span><output>{{ action.subCondition.to || '—' }}</output>
-                </div>
-              </template>
-              <template v-else>
-                <div class="field field-device">
-                  <span>Device ID</span><output>{{ action.subCondition.deviceId || '—' }}</output>
-                </div>
-                <div class="field field-scope">
-                  <span>Scope</span><output>{{ displayScope(action.subCondition.scope) }}</output>
-                </div>
-                <div class="field field-metric">
-                  <span>Metric name</span
-                  ><output>{{ action.subCondition.metricName || '—' }}</output>
-                </div>
-                <div class="field field-operator">
-                  <span>Operator</span
-                  ><output>{{
-                    operators.find((item) => item.value === action.subCondition?.operator)?.label ||
-                    action.subCondition.operator ||
-                    '—'
-                  }}</output>
-                </div>
-                <div class="field field-value">
-                  <span>Value</span><output>{{ formatValue(action.subCondition.value) }}</output>
-                </div>
-              </template>
-            </div>
-          </div>
-          <button
-            v-else-if="isEditing"
-            class="add-subcondition-button"
-            type="button"
-            @click="setSubConditionType(action, 'THRESHOLD')"
-          >
-            ＋ Add condition
-          </button>
-
-          <div v-if="isEditing" class="field-grid action-fields">
-            <label class="field action-type"
-              ><span>Action type</span
-              ><select
-                :value="action.actionType"
-                @change="setActionType(action, ($event.target as HTMLSelectElement).value)"
-              >
-                <option v-for="type in actionTypes" :key="type" :value="type">
-                  {{ displayActionType(type) }}
-                </option>
-              </select></label
-            >
-            <template v-if="action.actionType === 'DELAY'">
-              <label class="field action-delay"
-                ><span>Delay time (seconds)</span
-                ><input v-model.number="configOf(action).delayTime" type="number" min="0"
-              /></label>
-            </template>
-            <template v-else-if="action.actionType === 'NOTIFICATION'">
-              <label class="field action-channel"
-                ><span>Channel</span
-                ><select v-model="configOf(action).channel">
-                  <option value="EMAIL">Email</option>
-                </select></label
-              >
-              <label class="field action-target"
-                ><span>Target</span><input v-model="configOf(action).target" type="email"
-              /></label>
-              <label class="field action-content"
-                ><span>Content</span><input v-model="configOf(action).content"
-              /></label>
-            </template>
-            <template v-else-if="action.actionType === 'SET_DATA'">
-              <label class="field action-device"
-                ><span>Device ID</span
-                ><input v-model="configOf(action).deviceId" list="rule-device-options"
-              /></label>
-              <label class="field action-scope"
-                ><span>Scope</span
-                ><select v-model="configOf(action).scope">
-                  <option
-                    v-for="scope in scopes.filter((item) => item !== 'TELEMETRY')"
-                    :key="scope"
-                    :value="scope"
-                  >
-                    {{ displayScope(scope) }}
-                  </option>
-                </select></label
-              >
-              <label class="field action-metric"
-                ><span>Metric name</span><input v-model="configOf(action).metricName"
-              /></label>
-              <label class="field action-value"
-                ><span>Value (JSON or text)</span
-                ><input
-                  :value="formatEditableValue(configOf(action).value)"
-                  @change="
-                    configOf(action).value = parseEditableValue(
-                      ($event.target as HTMLInputElement).value,
-                    )
-                  "
-              /></label>
-            </template>
-            <button
-              v-if="draft.ruleActions.length > 1"
-              class="remove-action"
-              type="button"
-              @click="draft.ruleActions.splice(index, 1)"
-            >
-              Remove step
-            </button>
-          </div>
-          <div v-else class="field-grid action-fields readonly-fields">
-            <div class="field action-type">
-              <span>Action type</span><output>{{ displayActionType(action.actionType) }}</output>
-            </div>
-            <template v-if="action.actionType === 'DELAY'">
-              <div class="field action-delay">
-                <span>Delay time (seconds)</span
-                ><output>{{ configOf(action).delayTime ?? '—' }}</output>
-              </div>
-            </template>
-            <template v-else-if="action.actionType === 'NOTIFICATION'">
-              <div class="field action-channel">
-                <span>Channel</span><output>{{ configOf(action).channel || '—' }}</output>
-              </div>
-              <div class="field action-target">
-                <span>Target</span><output>{{ configOf(action).target || '—' }}</output>
-              </div>
-              <div class="field action-content">
-                <span>Content</span><output>{{ configOf(action).content || '—' }}</output>
-              </div>
-            </template>
-            <template v-else-if="action.actionType === 'SET_DATA'">
-              <div class="field action-device">
-                <span>Device ID</span><output>{{ configOf(action).deviceId || '—' }}</output>
-              </div>
-              <div class="field action-scope">
-                <span>Scope</span><output>{{ displayScope(configOf(action).scope) }}</output>
-              </div>
-              <div class="field action-metric">
-                <span>Metric name</span><output>{{ configOf(action).metricName || '—' }}</output>
-              </div>
-              <div class="field action-value">
-                <span>Value</span><output>{{ formatValue(configOf(action).value) }}</output>
-              </div>
-            </template>
-          </div>
-        </section>
+          :model-value="action"
+          :index="index"
+          :editing="isEditing"
+          :can-remove="draft.ruleActions.length > 1"
+          @update:model-value="draft.ruleActions[index] = $event"
+          @remove="draft.ruleActions.splice(index, 1)"
+        />
         <button
           v-if="isEditing"
           class="add-step-button"
@@ -999,259 +473,19 @@ onMounted(() => {
 .status-pill input {
   accent-color: #19805b;
 }
-.condition-card,
-.action-card {
-  padding: 21px 23px;
-  border: 1px solid #d9deea;
-  border-radius: 12px;
-  background: #fff;
-}
-.card-title {
-  display: flex;
-  align-items: center;
-  gap: 13px;
-  margin-bottom: 20px;
-}
-.card-title h3,
-.actions-heading h3 {
-  margin: 0;
-  font-size: 15px;
-}
-.type-chip,
-.step-badge {
-  padding: 5px 10px;
-  border-radius: 5px;
-  background: #f0effb;
-  color: #5147d9;
-  font-size: 10px;
-  font-weight: 600;
-}
-.field-grid {
-  display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: 15px 16px;
-}
-.field {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 6px;
-  color: #7788a6;
-  font-size: 10px;
-}
-.field input,
-.field select,
-.field output {
-  width: 100%;
-  min-width: 0;
-  height: 36px;
-  box-sizing: border-box;
-  padding: 0 11px;
-  border: 1px solid #dce1ea;
-  border-radius: 8px;
-  background: #fff;
-  color: #30364a;
-  font-size: 12px;
-}
-.field select {
-  appearance: auto;
-}
-.field output {
-  display: flex;
-  align-items: center;
-  overflow: hidden;
-  background: #fcfcfe;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.field-device {
-  grid-column: span 1;
-}
-.field-scope {
-  grid-column: span 3;
-}
-.field-metric {
-  grid-column: span 3;
-}
-.field-operator {
-  grid-column: span 3;
-}
-.field-value {
-  grid-column: span 1;
-}
-.field-type {
-  grid-column: span 2;
-}
-.field-start {
-  grid-column: span 4;
-}
-.field-days {
-  grid-column: span 5;
-}
-.day-picker-field {
-  grid-column: 1 / -1;
-}
-.weekday-picker,
-.monthday-picker {
-  display: grid;
-  gap: 8px;
-}
-.weekday-picker {
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-}
-.monthday-picker {
-  grid-template-columns: repeat(7, minmax(36px, 44px));
-}
-.weekday-picker button,
-.monthday-picker button {
-  min-height: 36px;
-  border: 1px solid #dce1ea;
-  border-radius: 8px;
-  background: #fff;
-  color: #53617b;
-  cursor: pointer;
-  font-size: 12px;
-  transition:
-    background 0.15s ease,
-    border-color 0.15s ease,
-    color 0.15s ease;
-}
-.monthday-picker button {
-  min-height: 38px;
-  font-variant-numeric: tabular-nums;
-}
-.weekday-picker button:hover,
-.monthday-picker button:hover {
-  border-color: #aaa5ef;
-  color: #5147d9;
-}
-.weekday-picker button.is-selected,
-.monthday-picker button.is-selected {
-  border-color: #5147d9;
-  background: #f0effb;
-  color: #5147d9;
-  font-weight: 600;
-}
-.weekday-picker button:focus-visible,
-.monthday-picker button:focus-visible {
-  outline: 2px solid #5147d9;
-  outline-offset: 2px;
-}
-.day-picker-field small {
-  color: #8793a8;
-  font-size: 10px;
-  font-weight: 400;
-}
-.field-interval {
-  grid-column: span 3;
-}
 .actions-heading {
   display: flex;
   align-items: center;
   gap: 12px;
   margin: 28px 0 16px;
 }
+.actions-heading h3 {
+  margin: 0;
+  font-size: 15px;
+}
 .actions-heading span {
   color: #71809c;
   font-size: 12px;
-}
-.action-card {
-  position: relative;
-  margin-bottom: 15px;
-  padding: 20px;
-}
-.step-badge {
-  display: inline-block;
-  margin-bottom: 17px;
-}
-.subcondition-box {
-  padding: 15px;
-  border: 1px solid #dfe3ed;
-  border-radius: 9px;
-  background: #fafaff;
-}
-.subcondition-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 13px;
-  color: #30364a;
-  font-size: 12px;
-}
-.subcondition-heading span {
-  color: #71809c;
-  font-weight: 400;
-}
-.remove-subcondition,
-.remove-action {
-  border: 0;
-  background: transparent;
-  color: #d33b48;
-  cursor: pointer;
-  font-size: 12px;
-}
-.subcondition-fields .field {
-  grid-column: span 2;
-}
-.subcondition-fields .field-device {
-  grid-column: span 1;
-}
-.subcondition-fields .field-scope {
-  grid-column: span 3;
-}
-.subcondition-fields .field-metric,
-.subcondition-fields .field-operator {
-  grid-column: span 3;
-}
-.subcondition-fields .field-value {
-  grid-column: span 1;
-}
-.add-subcondition-button {
-  display: block;
-  margin: 0 0 18px auto;
-  padding: 8px 12px;
-  border: 1px solid #dce1ea;
-  border-radius: 8px;
-  background: #fff;
-  color: #5147d9;
-  cursor: pointer;
-  font-size: 12px;
-}
-.action-fields {
-  align-items: end;
-  margin-top: 18px;
-}
-.action-type {
-  grid-column: span 2;
-}
-.action-delay {
-  grid-column: span 2;
-}
-.action-channel {
-  grid-column: span 2;
-}
-.action-target {
-  grid-column: span 3;
-}
-.action-content {
-  grid-column: span 5;
-}
-.action-device {
-  grid-column: span 2;
-}
-.action-scope {
-  grid-column: span 2;
-}
-.action-metric {
-  grid-column: span 2;
-}
-.action-value {
-  grid-column: span 6;
-}
-.remove-action {
-  grid-column: 12;
-  justify-self: end;
-  padding: 0;
 }
 .add-step-button {
   width: 100%;
@@ -1263,8 +497,7 @@ onMounted(() => {
   cursor: pointer;
   font-size: 13px;
 }
-.add-step-button:hover,
-.add-subcondition-button:hover {
+.add-step-button:hover {
   border-color: #aaa5ef;
   background: #fbfaff;
   color: #5147d9;
@@ -1306,37 +539,6 @@ onMounted(() => {
     transform: rotate(360deg);
   }
 }
-@media (max-width: 950px) {
-  .field-device,
-  .field-value {
-    grid-column: span 2;
-  }
-  .field-scope,
-  .field-metric,
-  .field-operator {
-    grid-column: span 3;
-  }
-  .condition-fields .field-type,
-  .field-start {
-    grid-column: span 4;
-  }
-  .condition-fields .day-picker-field {
-    grid-column: 1 / -1;
-  }
-  .condition-fields .field-days {
-    grid-column: span 6;
-  }
-  .subcondition-fields .field {
-    grid-column: span 3;
-  }
-  .subcondition-fields .field-device {
-    grid-column: span 2;
-  }
-  .action-content,
-  .action-value {
-    grid-column: span 6;
-  }
-}
 @media (max-width: 620px) {
   .detail-topline {
     margin-bottom: 22px;
@@ -1351,58 +553,6 @@ onMounted(() => {
   }
   .title-line h2 {
     font-size: 22px;
-  }
-  .condition-card,
-  .action-card {
-    padding: 16px;
-  }
-  .field-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 13px;
-  }
-  .field,
-  .field-device,
-  .field-scope,
-  .field-metric,
-  .field-operator,
-  .field-value,
-  .field-type,
-  .field-start,
-  .field-days,
-  .day-picker-field,
-  .field-interval,
-  .subcondition-fields .field,
-  .subcondition-fields .field-device,
-  .subcondition-fields .field-scope,
-  .subcondition-fields .field-metric,
-  .subcondition-fields .field-operator,
-  .subcondition-fields .field-value,
-  .action-type,
-  .action-delay,
-  .action-channel,
-  .action-target,
-  .action-content,
-  .action-device,
-  .action-scope,
-  .action-metric,
-  .action-value {
-    grid-column: span 1;
-  }
-  .field-interval,
-  .field-days,
-  .action-content,
-  .action-value {
-    grid-column: 1 / -1;
-  }
-  .remove-action {
-    grid-column: 1 / -1;
-  }
-  .weekday-picker {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-  .monthday-picker {
-    grid-template-columns: repeat(7, minmax(0, 1fr));
-    gap: 6px;
   }
 }
 </style>

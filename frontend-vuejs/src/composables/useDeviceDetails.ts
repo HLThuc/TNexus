@@ -206,8 +206,12 @@ export function useDeviceDetails(deviceId: string) {
     attributeValueInput: '',
     telemetryPoints: [] as TelemetryPoint[],
     isLoadingTelemetry: false,
+    isSavingTelemetry: false,
     telemetryError: '',
     telemetryNotice: '',
+    telemetryDialogOpen: false,
+    telemetryKeyInput: '',
+    telemetryValueInput: '',
     telemetryFilter: '',
     telemetryPage: 1,
     telemetryPageSize: 4,
@@ -560,9 +564,58 @@ export function useDeviceDetails(deviceId: string) {
     window.setTimeout(() => (state.telemetryNotice = ''), 2600)
   }
 
-  function explainTelemetryIsReadOnly(): void {
-    state.telemetryNotice = 'Telemetry is reported periodically by the physical device.'
-    window.setTimeout(() => (state.telemetryNotice = ''), 2600)
+  function openTelemetryEditor(): void {
+    state.telemetryDialogOpen = true
+    state.telemetryKeyInput = ''
+    state.telemetryValueInput = ''
+    state.telemetryError = ''
+  }
+
+  function setTelemetryKeyInput(value: string): void {
+    state.telemetryKeyInput = value
+  }
+
+  function setTelemetryValueInput(value: string): void {
+    state.telemetryValueInput = value
+  }
+
+  function closeTelemetryEditor(): void {
+    if (state.isSavingTelemetry) return
+    state.telemetryDialogOpen = false
+  }
+
+  async function saveTelemetry(): Promise<void> {
+    const key = state.telemetryKeyInput.trim()
+    if (!key) {
+      state.telemetryError = 'Enter a metric name.'
+      return
+    }
+
+    let value: unknown = state.telemetryValueInput
+    if (state.telemetryValueInput.trim()) {
+      try {
+        value = JSON.parse(state.telemetryValueInput) as unknown
+      } catch {
+        // Plain text values are valid telemetry values too.
+      }
+    }
+
+    state.isSavingTelemetry = true
+    state.telemetryError = ''
+    try {
+      await apiRequest(`/telemetry/devices/${encodeURIComponent(state.device?.id || deviceId)}`, {
+        method: 'POST',
+        body: JSON.stringify({ data: { [key]: value } }),
+      })
+      state.telemetryDialogOpen = false
+      state.telemetryNotice = 'Telemetry sample added.'
+      await loadTelemetry()
+    } catch (error) {
+      state.telemetryError = error instanceof Error ? error.message : 'Unable to add telemetry.'
+    } finally {
+      state.isSavingTelemetry = false
+      window.setTimeout(() => (state.telemetryNotice = ''), 2600)
+    }
   }
 
   async function saveChanges(): Promise<Pick<DeviceDetails, 'id' | 'name' | 'status'> | null> {
@@ -646,7 +699,11 @@ export function useDeviceDetails(deviceId: string) {
       deleteAttribute,
       copyAttributeValue,
       copyTelemetryValue,
-      explainTelemetryIsReadOnly,
+      openTelemetryEditor,
+      setTelemetryKeyInput,
+      setTelemetryValueInput,
+      closeTelemetryEditor,
+      saveTelemetry,
       saveChanges,
     }),
   )

@@ -37,18 +37,17 @@ function formatDate(value?: string | number): string {
             aria-label="Filter telemetry"
           />
         </label>
-        <button
-          class="attribute-add-button"
-          type="button"
-          title="Telemetry is reported by the device"
-          @click="controller.explainTelemetryIsReadOnly"
-        >
+        <button class="attribute-add-button" type="button" @click="controller.openTelemetryEditor">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>Add
         </button>
       </div>
     </div>
 
-    <p v-if="controller.telemetryError" class="modal-error telemetry-error" role="alert">
+    <p
+      v-if="controller.telemetryError && !controller.telemetryDialogOpen"
+      class="modal-error telemetry-error"
+      role="alert"
+    >
       {{ controller.telemetryError }}
     </p>
 
@@ -173,9 +172,70 @@ function formatDate(value?: string | number): string {
     <div class="attribute-info-banner" role="note">
       <span class="attribute-info-icon" aria-hidden="true">i</span>
       <p>
-        Telemetry data is reported periodically by the physical device and represents live
-        time-series values. Click the history icon to view time-series history.
+        Telemetry is usually reported by the physical device. Add submits a telemetry sample to this
+        device; click the history icon to view time-series data.
       </p>
+    </div>
+
+    <div
+      v-if="controller.telemetryDialogOpen"
+      class="attribute-editor-backdrop"
+      @click.self="controller.closeTelemetryEditor"
+    >
+      <form
+        class="attribute-editor"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Add telemetry sample"
+        @submit.prevent="controller.saveTelemetry"
+      >
+        <div class="attribute-editor-heading">
+          <div>
+            <h3>Add telemetry</h3>
+            <p>Send a sample for {{ controller.device?.name || 'this device' }}</p>
+          </div>
+          <button
+            type="button"
+            aria-label="Close editor"
+            :disabled="controller.isSavingTelemetry"
+            @click="controller.closeTelemetryEditor"
+          >
+            ×
+          </button>
+        </div>
+        <label class="attribute-editor-field"
+          >Metric name<input
+            :value="controller.telemetryKeyInput"
+            @input="controller.setTelemetryKeyInput(($event.target as HTMLInputElement).value)"
+            maxlength="64"
+            autocomplete="off"
+        /></label>
+        <label class="attribute-editor-field"
+          >Value <span>JSON or plain text</span
+          ><textarea
+            :value="controller.telemetryValueInput"
+            @input="controller.setTelemetryValueInput(($event.target as HTMLTextAreaElement).value)"
+            rows="5"
+            placeholder='e.g. 27 or {"temperature":27}'
+          />
+        </label>
+        <p v-if="controller.telemetryError" class="modal-error" role="alert">
+          {{ controller.telemetryError }}
+        </p>
+        <div class="attribute-editor-actions">
+          <button
+            type="button"
+            class="cancel-button"
+            :disabled="controller.isSavingTelemetry"
+            @click="controller.closeTelemetryEditor"
+          >
+            Cancel
+          </button>
+          <button type="submit" class="save-button" :disabled="controller.isSavingTelemetry">
+            {{ controller.isSavingTelemetry ? 'Sending…' : 'Send telemetry' }}
+          </button>
+        </div>
+      </form>
     </div>
 
     <div

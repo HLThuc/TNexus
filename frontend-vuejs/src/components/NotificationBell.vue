@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { apiRequest, unwrapData, type ApiResponse } from '@/services/api'
+
+const props = defineProps<{ eventRevision: number }>()
 
 type NotificationEvent = {
   id: string
@@ -162,6 +164,14 @@ async function markAllAsRead(): Promise<void> {
     isMarkingAll.value = false
   }
 }
+
+watch(
+  () => props.eventRevision,
+  async () => {
+    await refreshUnreadCount()
+    if (isOpen.value) await loadNotifications()
+  },
+)
 
 onMounted(() => {
   document.addEventListener('pointerdown', handleDocumentPointerDown)

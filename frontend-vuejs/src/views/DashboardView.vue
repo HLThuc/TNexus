@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import DashboardGrid from '@/components/dashboard/DashboardGrid.vue'
 import WidgetConfigModal from '@/components/dashboard/WidgetConfigModal.vue'
 import WidgetLibrary from '@/components/dashboard/WidgetLibrary.vue'
@@ -7,7 +7,7 @@ import CustomCodeEditor from '@/components/dashboard-editor/CustomCodeEditor.vue
 import WorkspaceLayout from '@/components/WorkspaceLayout.vue'
 import { useDashboard } from '@/composables/useDashboard'
 import { useCustomDashboard } from '@/composables/useCustomDashboard'
-import { useWebSocket } from '@/composables/useWebSocket'
+import { webSocketContextKey } from '@/composables/useWebSocket'
 import { useWidgetData } from '@/composables/useWidgetData'
 import type { DashboardEditorMode } from '@/types/dashboardEditor'
 import { WIDGET_LIBRARY, widgetKey, type DashboardWidget, type WidgetType } from '@/types/dashboard'
@@ -42,12 +42,23 @@ const {
   openConfig,
   closeConfig,
 } = useDashboard()
-const presetSubscriptionsEnabled = ref(true)
-const { currentValues, socketStatus, subscribeCustom } = useWebSocket(
+const websocket = inject(webSocketContextKey)
+if (!websocket) throw new Error('Dashboard WebSocket context is unavailable.')
+const { currentValues, socketStatus, subscribeCustom } = websocket
+const presetSubscriptionsEnabled = websocket.presetEnabled
+watch(
   widgets,
-  errorMessage,
-  presetSubscriptionsEnabled,
+  (value) => {
+    websocket.widgets.value = value
+  },
+  { immediate: true, deep: true },
 )
+watch(websocket.errorMessage, (message) => {
+  if (message) errorMessage.value = message
+})
+watch(errorMessage, (message) => {
+  if (!message) websocket.errorMessage.value = ''
+})
 const { sendInputs, pendingPresses, toggleWidget, pressWidget, submitSendValue, loadWidgetValues } =
   useWidgetData(widgets, currentValues, isEditing, errorMessage, statusMessage)
 const canvas = ref<HTMLElement | null>(null)
@@ -190,6 +201,12 @@ let customHtmlSnapshot: string | null = null
 onMounted(async () => {
   await loadDashboard(loadWidgetValues)
   customHtml.value = dashboard.value?.customHtml ?? ''
+})
+
+onBeforeUnmount(() => {
+  websocket.widgets.value = []
+  presetSubscriptionsEnabled.value = true
+  clearCustomSubscriptions()
 })
 
 watch(

@@ -1,4 +1,9 @@
-import { getAccessToken, getRefreshToken, updateAuthTokens } from '@/services/auth'
+import {
+  AUTH_CHANGE_EVENT,
+  getAccessToken,
+  getRefreshToken,
+  updateAuthTokens,
+} from '@/services/auth'
 import {
   liveValueKey,
   normalizeScope,
@@ -7,7 +12,7 @@ import {
   type LiveValue,
   type LiveValueUpdate,
 } from '@/types/dashboard'
-import { computed, onBeforeUnmount, ref, watch, type Ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch, type InjectionKey, type Ref } from 'vue'
 
 export type SocketStatus = 'disconnected' | 'connecting' | 'connected'
 export type CustomLiveValue = {
@@ -24,6 +29,28 @@ type CustomSubscription = {
   metricName: string
   listeners: Set<CustomValueCallback>
 }
+
+export type NotificationWsEvent = {
+  event: string
+  [key: string]: unknown
+}
+
+export type WebSocketContext = {
+  widgets: Ref<DashboardWidget[]>
+  presetEnabled: Ref<boolean>
+  currentValues: Ref<Record<string, LiveValue>>
+  socketStatus: Ref<SocketStatus>
+  errorMessage: Ref<string>
+  subscribeCustom: (
+    deviceId: string,
+    scope: string,
+    metricName: string,
+    callback: CustomValueCallback,
+  ) => () => void
+  subscribeEvents: (callback: (event: NotificationWsEvent) => void) => () => void
+}
+
+export const webSocketContextKey: InjectionKey<WebSocketContext> = Symbol('webSocketContext')
 
 function customValueKey(deviceId: string, scope: string, metricName: string): string {
   const normalizedScope = normalizeScope(scope.replaceAll('-', '_')) ?? scope.toUpperCase()
@@ -65,6 +92,7 @@ export function useWebSocket(
   const pendingLiveValues = new Map<string, LiveValueUpdate>()
   const customSubscriptions = ref(new Map<string, CustomSubscription>())
   const pendingCustomValues = new Map<string, CustomLiveValue>()
+  const notificationListeners = new Set<(event: NotificationWsEvent) => void>()
   let socket: WebSocket | null = null
   let reconnectTimer: number | undefined
   let refreshTimer: number | undefined
@@ -73,7 +101,7 @@ export function useWebSocket(
   let isDisposed = false
 
   const activeChannels = computed(() => {
-    const channels = new Set<string>()
+    const channels = new Set<string>(['EVENT'])
     if (presetEnabled.value) {
       for (const widget of widgets.value) {
         const scope = normalizeScope(widget.target.scope)
@@ -117,6 +145,11 @@ export function useWebSocket(
       }
       customSubscriptions.value = new Map(customSubscriptions.value)
     }
+  }
+
+  function subscribeEvents(callback: (event: NotificationWsEvent) => void): () => void {
+    notificationListeners.add(callback)
+    return () => notificationListeners.delete(callback)
   }
 
   function rebuildLiveWidgetIndex(): void {
@@ -204,6 +237,19 @@ export function useWebSocket(
       return
     }
 
+    const eventName =
+      typeof message.event === 'string'
+        ? message.event
+        : typeof message.type === 'string'
+          ? message.type
+          : undefined
+    if (eventName && (/^[A-Z][A-Z0-9_]*$/.test(eventName) || eventName.startsWith('EVENT:'))) {
+      const normalizedEvent = { ...message, event: eventName } as NotificationWsEvent
+      for (const listener of notificationListeners) {
+        listener(normalizedEvent)
+      }
+    }
+
     const messageData =
       message.data && typeof message.data === 'object'
         ? (message.data as Record<string, unknown>)
@@ -283,6 +329,7 @@ export function useWebSocket(
     if (socket || !activeChannels.value.length || !getAccessToken()) {
       return
     }
+    window.clearTimeout(reconnectTimer)
     const apiUrl = import.meta.env.VITE_API_BASE_URL || 'https://api.thuchl.io.vn/api/v1'
     const defaultWsUrl = /localhost|127\.0\.0\.1/.test(apiUrl)
       ? 'ws://localhost:4000/ws/v1'
@@ -307,13 +354,26 @@ export function useWebSocket(
       socketStatus.value = 'disconnected'
       subscribedChannels.clear()
       window.clearTimeout(refreshTimer)
-      if (!isDisposed && activeChannels.value.length) {
+      if (!isDisposed && activeChannels.value.length && getAccessToken()) {
         const delay = Math.min(30_000, 1000 * 2 ** reconnectAttempt++)
         reconnectTimer = window.setTimeout(connectSocket, delay)
       }
     })
     socket.addEventListener('error', () => socket?.close())
   }
+
+  function handleAuthChange(): void {
+    if (getAccessToken()) {
+      if (!socket) connectSocket()
+      return
+    }
+    window.clearTimeout(reconnectTimer)
+    window.clearTimeout(refreshTimer)
+    socket?.close()
+  }
+
+  window.addEventListener(AUTH_CHANGE_EVENT, handleAuthChange)
+  window.addEventListener('storage', handleAuthChange)
 
   watch(
     activeChannels,
@@ -328,22 +388,25 @@ export function useWebSocket(
       if (!socket) connectSocket()
       else subscribeToActiveChannels()
     },
-    { deep: true },
+    { deep: true, immediate: true },
   )
 
   onBeforeUnmount(() => {
     isDisposed = true
+    window.removeEventListener(AUTH_CHANGE_EVENT, handleAuthChange)
+    window.removeEventListener('storage', handleAuthChange)
     window.clearTimeout(reconnectTimer)
     window.clearTimeout(refreshTimer)
     if (liveUpdateFrame !== undefined) window.cancelAnimationFrame(liveUpdateFrame)
     pendingLiveValues.clear()
     pendingCustomValues.clear()
     customSubscriptions.value.clear()
+    notificationListeners.clear()
     socket?.close()
     socket = null
     socketStatus.value = 'disconnected'
     subscribedChannels.clear()
   })
 
-  return { currentValues, socketStatus, connectSocket, subscribeCustom }
+  return { currentValues, socketStatus, connectSocket, subscribeCustom, subscribeEvents }
 }

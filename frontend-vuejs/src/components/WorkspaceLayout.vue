@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import NotificationBell from '@/components/NotificationBell.vue'
+import { webSocketContextKey } from '@/composables/useWebSocket'
 import { apiRequest, unwrapData } from '@/services/api'
 import { clearAuthTokens, getAccessToken, postAuth } from '@/services/auth'
 
@@ -15,6 +16,22 @@ const profileError = ref('')
 const profileMenu = ref<HTMLElement | null>(null)
 const isProfileMenuOpen = ref(false)
 const pageTitle = computed(() => String(route.meta.title || 'Dashboard'))
+const websocket = inject(webSocketContextKey)
+if (!websocket) throw new Error('Workspace WebSocket context is unavailable.')
+const notificationEventRevision = ref(0)
+const realtimeEventNotice = ref('')
+let realtimeNoticeTimeout: number | undefined
+const unsubscribeNotificationEvents = websocket.subscribeEvents((event) => {
+  notificationEventRevision.value += 1
+  const data = event.data && typeof event.data === 'object' ? event.data : null
+  const eventMessage =
+    (typeof event.message === 'string' && event.message) ||
+    (data && 'message' in data && typeof data.message === 'string' ? data.message : '')
+  if (!eventMessage) return
+  realtimeEventNotice.value = eventMessage
+  window.clearTimeout(realtimeNoticeTimeout)
+  realtimeNoticeTimeout = window.setTimeout(() => (realtimeEventNotice.value = ''), 4000)
+})
 
 function handleDocumentPointerDown(event: PointerEvent): void {
   if (event.target instanceof Node && !profileMenu.value?.contains(event.target)) {
@@ -47,6 +64,8 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  unsubscribeNotificationEvents()
+  window.clearTimeout(realtimeNoticeTimeout)
   document.removeEventListener('pointerdown', handleDocumentPointerDown)
   document.removeEventListener('keydown', handleDocumentKeydown)
 })
@@ -74,6 +93,12 @@ function navigateToSettings(): void {
 
 <template>
   <div class="workspace">
+    <Transition name="realtime-toast">
+      <div v-if="realtimeEventNotice" class="realtime-event-toast" role="status" aria-live="polite">
+        <span class="realtime-event-toast__indicator" aria-hidden="true"></span>
+        <span>{{ realtimeEventNotice }}</span>
+      </div>
+    </Transition>
     <aside class="sidebar">
       <RouterLink class="workspace-brand" to="/dashboard" aria-label="TNexus dashboard">
         <span class="brand-symbol">T</span>
@@ -178,7 +203,7 @@ function navigateToSettings(): void {
       <header class="workspace-header">
         <h1 class="page-title">{{ pageTitle }}</h1>
         <div class="header-actions">
-          <NotificationBell />
+          <NotificationBell :event-revision="notificationEventRevision" />
           <div ref="profileMenu" class="profile-menu">
             <button
               class="profile-trigger"
@@ -370,6 +395,42 @@ a {
   padding: 0 32px;
   border-bottom: 1px solid #e9eaf0;
   background: rgb(255 255 255 / 96%);
+}
+.realtime-event-toast {
+  position: fixed;
+  z-index: 20;
+  top: 104px;
+  right: 28px;
+  display: flex;
+  max-width: min(420px, calc(100vw - 32px));
+  align-items: center;
+  gap: 12px;
+  padding: 14px 18px;
+  border: 1px solid #e7e8f1;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 12px 32px rgb(31 35 61 / 14%);
+  color: #202233;
+  font-size: 14px;
+  font-weight: 600;
+}
+.realtime-event-toast__indicator {
+  width: 9px;
+  height: 9px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: #4f46c7;
+}
+.realtime-toast-enter-active,
+.realtime-toast-leave-active {
+  transition:
+    opacity 160ms ease,
+    transform 160ms ease;
+}
+.realtime-toast-enter-from,
+.realtime-toast-leave-to {
+  opacity: 0;
+  transform: translateY(-8px);
 }
 .page-title {
   margin: 0;

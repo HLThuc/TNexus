@@ -64,6 +64,11 @@ export async function postAuth<T extends ApiPayload = ApiPayload>(
 const ACCESS_TOKEN_KEY = 'tnexus_access_token'
 const REFRESH_TOKEN_KEY = 'tnexus_refresh_token'
 const REMEMBER_ME_KEY = 'tnexus_remember_me'
+export const AUTH_CHANGE_EVENT = 'tnexus-auth-changed'
+
+function notifyAuthChange(): void {
+  window.dispatchEvent(new Event(AUTH_CHANGE_EVENT))
+}
 
 export function getAccessToken(): string | null {
   return localStorage.getItem(ACCESS_TOKEN_KEY) || sessionStorage.getItem(ACCESS_TOKEN_KEY)
@@ -84,6 +89,7 @@ export function clearAuthTokens(): void {
   localStorage.removeItem(REFRESH_TOKEN_KEY)
   sessionStorage.removeItem(ACCESS_TOKEN_KEY)
   sessionStorage.removeItem(REFRESH_TOKEN_KEY)
+  notifyAuthChange()
 }
 
 export function saveAuthTokens(payload: ApiPayload, rememberMe = false): void {
@@ -97,6 +103,7 @@ export function saveAuthTokens(payload: ApiPayload, rememberMe = false): void {
   if (typeof result.refreshToken === 'string') {
     storage.setItem(REFRESH_TOKEN_KEY, result.refreshToken)
   }
+  notifyAuthChange()
 }
 
 export function getApiBaseUrl(): string {

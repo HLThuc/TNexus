@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import WorkspaceLayout from '@/components/WorkspaceLayout.vue'
 import DeviceGeneralModal from '@/components/DeviceGeneralModal.vue'
 import AddDeviceModal from '@/components/CreateDeviceModal.vue'
 import BaseModal from '@/components/base/BaseModal.vue'
+import { webSocketContextKey, type NotificationWsEvent } from '@/composables/useWebSocket'
 import { apiRequest } from '@/services/api'
 
 type Device = { id: string; name: string; status: string }
@@ -41,6 +42,8 @@ const listFooterElement = ref<HTMLElement | null>(null)
 const errorMessageElement = ref<HTMLElement | null>(null)
 let noticeTimeout: number | undefined
 let loadRequestId = 0
+const websocket = inject(webSocketContextKey)
+if (!websocket) throw new Error('Device list WebSocket context is unavailable.')
 
 const pageNumbers = computed(() => {
   const total = pageInfo.value.totalPage
@@ -65,6 +68,34 @@ function showNotice(message: string): void {
   if (noticeTimeout) window.clearTimeout(noticeTimeout)
   noticeTimeout = window.setTimeout(() => (notice.value = ''), 3000)
 }
+
+function handleDeviceEvent(event: NotificationWsEvent): void {
+  const eventType = event.event.split(':').at(-1)
+  if (eventType !== 'DEVICE_ONLINE' && eventType !== 'DEVICE_OFFLINE') return
+
+  const data = event.data && typeof event.data === 'object' ? event.data : null
+  const detail =
+    event.detail && typeof event.detail === 'object'
+      ? event.detail
+      : data && 'detail' in data && typeof data.detail === 'object'
+        ? data.detail
+        : null
+  const deviceId =
+    (detail && 'deviceId' in detail ? String(detail.deviceId) : '') ||
+    (data && 'deviceId' in data ? String(data.deviceId) : '') ||
+    (typeof event.deviceId === 'string' ? event.deviceId : '')
+  if (!deviceId) return
+
+  const status = eventType === 'DEVICE_ONLINE' ? 'online' : 'offline'
+  const listedDevice = devices.value.find((device) => device.id === deviceId)
+  if (listedDevice) listedDevice.status = status
+  const message =
+    (typeof event.message === 'string' && event.message) ||
+    (data && 'message' in data && typeof data.message === 'string' ? data.message : '')
+  if (message) showNotice(message)
+}
+
+const unsubscribeDeviceEvents = websocket.subscribeEvents(handleDeviceEvent)
 
 function openDevice(device: Device): void {
   selectedDeviceId.value = device.id
@@ -172,7 +203,9 @@ onMounted(() => {
   window.addEventListener('resize', recalculatePageLimit)
 })
 onBeforeUnmount(() => {
+  unsubscribeDeviceEvents()
   window.removeEventListener('resize', recalculatePageLimit)
+  window.clearTimeout(noticeTimeout)
 })
 </script>
 

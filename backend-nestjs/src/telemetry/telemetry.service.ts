@@ -256,18 +256,6 @@ export class TelemetryService {
       },
       take: queryData.limit || 50,
     });
-    // data in redis queue batch, has not yet flush to DB
-    const dbResults: TelemetryHistoryData = {};
-    dbData.forEach((data) => {
-      const hasDeletedAt = dataDeletedAt[data.metricName];
-      if (!hasDeletedAt || hasDeletedAt < data.timestamp) {
-        if (!dbResults[data.metricName]) dbResults[data.metricName] = [];
-        dbResults[data.metricName].push({
-          timestamp: data.timestamp.getTime(),
-          value: processTelemetryRawData(data),
-        });
-      }
-    });
     const historyData = await this.telemetryBatchService.getDataInQueue(
       deviceId,
       metricNames,
@@ -275,7 +263,17 @@ export class TelemetryService {
       queryData.endTs,
       dataDeletedAt,
     );
-    const results = { ...dbResults, ...historyData };
+    const results = historyData;
+    // data in redis queue batch, has not yet flush to DB
+    dbData.forEach((data) => {
+      const hasDeletedAt = dataDeletedAt[data.metricName];
+      if (hasDeletedAt && hasDeletedAt >= data.timestamp) return;
+      if (!results[data.metricName]) results[data.metricName] = [];
+      results[data.metricName].push({
+        timestamp: data.timestamp.getTime(),
+        value: processTelemetryRawData(data),
+      });
+    });
     for (const [key, value] of Object.entries(results)) {
       const filterRes: Record<number, TelemetryHistorySingleData> = {};
       value.forEach((item) => {

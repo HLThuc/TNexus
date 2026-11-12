@@ -7,11 +7,12 @@ import { UserEventPointer } from './entities/user-event-pointer.entity';
 import { UserEvent } from './entities/user-event.entity';
 import { EventController } from './event.controller';
 import { EventService } from './event.service';
+import { EventListener } from './listeners/event.listener';
 
 @Module({
   imports: [TypeOrmModule.forFeature([Event, UserEvent, UserEventPointer]), UserModule, RedisModule],
   controllers: [EventController],
-  providers: [EventService],
+  providers: [EventService, EventListener],
   exports: [EventService],
 })
 export class EventModule {}

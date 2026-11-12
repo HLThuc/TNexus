@@ -1,4 +1,3 @@
-import { RuleType } from '@/rules/constants/rule.data';
 import { RuleDeletedEvent } from '@/rules/events/rule-deleted.event';
 import { Injectable } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
@@ -11,6 +10,6 @@ export class RuleDeleteListener {
   @OnEvent(RuleDeletedEvent.EVENT)
   async RuleDeletedEvent(event: RuleDeletedEvent): Promise<void> {
     const rule = event.rule;
-    await this.ruleQueueService.removeRule(rule.id, rule as RuleType);
+    await this.ruleQueueService.removeRule(rule.id, rule);
   }
 }

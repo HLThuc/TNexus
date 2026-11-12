@@ -1,5 +1,8 @@
 import { JwtPayload } from '@/auth/constants/auth.data';
+import { RedisService } from '@/redis/redis.service';
+import { publishWebsocketMessage } from '@/shared/utils/websocket.ultil';
 import { UserService } from '@/users/user.service';
+import { RedisWebsocketData } from '@/worker/websockets/constants/websocket.data';
 import { Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -8,7 +11,6 @@ import { EventData, EventFilterEnum, GetEvent, GetEventResponse, GetEventRespons
 import { Event } from './entities/event.entity';
 import { UserEventPointer } from './entities/user-event-pointer.entity';
 import { UserEvent } from './entities/user-event.entity';
-import { EventEvent } from './events/event.event';
 
 @Injectable()
 export class EventService {
@@ -21,6 +23,7 @@ export class EventService {
     private readonly userEventPointerRepo: Repository<UserEventPointer>,
     private readonly userService: UserService,
     private readonly eventEmitter: EventEmitter2,
+    private readonly redisService: RedisService,
   ) {}
 
   private async getAllEventOfUsers(userId: string, lastId: string, limit: number): Promise<GetEventResponse> {
@@ -182,7 +185,7 @@ export class EventService {
 
   async pushEvent(event: EventData, userId: string): Promise<void> {
     const savedEvent = await this.eventRepository.save(event);
-    const userIds = await this.userService.getIdAndManagerIds(userId);
+    const userIds = await this.userService.getIdAndManagerIds(userId, true);
     const now = new Date();
     const userEvents: Partial<UserEvent>[] = userIds.map((userId) =>
       this.userEventRepository.create({
@@ -192,13 +195,11 @@ export class EventService {
       }),
     );
     await this.userEventRepository.save(userEvents);
-    this.eventEmitter.emit(
-      EventEvent.EVENT,
-      new EventEvent({
-        event: savedEvent,
-        userIds,
-      }),
-    );
+    const wsMessage: RedisWebsocketData = {
+      topics: userIds,
+      payload: JSON.stringify(savedEvent),
+    };
+    await publishWebsocketMessage(this.redisService, 'EVENT', wsMessage);
   }
 
   async markAllAsRead(currentUser: JwtPayload, uptoId: string): Promise<void> {

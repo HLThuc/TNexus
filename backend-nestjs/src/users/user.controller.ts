@@ -337,7 +337,7 @@ export class UserController {
     @Param() param: bigIntIdDto,
     @CurrentUser() currentUser: CurrentUserDto,
   ): Promise<{ success: boolean }> {
-    const res = await this.userService.deleteUser(param.id, currentUser.role);
+    const res = await this.userService.deleteUser(param.id, currentUser);
     return {
       success: res,
     };

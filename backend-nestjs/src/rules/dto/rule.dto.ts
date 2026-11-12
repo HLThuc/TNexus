@@ -211,3 +211,16 @@ export class GetRulesByUserIdQuery {
   @Matches(/^\d+$/)
   userId?: string;
 }
+
+export class RuleMetaDto {
+  @IsString()
+  @IsNotEmpty()
+  userId!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  ruleId!: string;
+
+  @IsString()
+  name!: string;
+}

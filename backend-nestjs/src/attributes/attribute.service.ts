@@ -11,7 +11,7 @@ import { compareTelemetryData } from '@/shared/utils/compare.util';
 import { singleFlightLock } from '@/shared/utils/distributed-lock.util';
 import { MqttPublish } from '@/shared/utils/mqtt.util';
 import { publishWebsocketMessage } from '@/shared/utils/websocket.ultil';
-import { RedisWebsocketDto } from '@/worker/websockets/constants/websocket.dto';
+import { RedisWebsocketData } from '@/worker/websockets/constants/websocket.data';
 import { BadGatewayException, BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
@@ -201,7 +201,7 @@ export class AttributeService {
       timestamp: new Date().getTime(),
     };
     const owners = await this.deviceService.getDeviceOwners(deviceId);
-    const wsMessage: RedisWebsocketDto = {
+    const wsMessage: RedisWebsocketData = {
       topics: owners,
       payload: JSON.stringify(wsData),
     };
@@ -276,7 +276,7 @@ export class AttributeService {
         timestamp: new Date().getTime(),
       };
       const owners = await this.deviceService.getDeviceOwners(deviceId);
-      const wsMessage: RedisWebsocketDto = {
+      const wsMessage: RedisWebsocketData = {
         topics: owners,
         payload: JSON.stringify(wsData),
       };

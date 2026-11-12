@@ -1,4 +1,3 @@
-import { RuleType } from '@/rules/constants/rule.data';
 import { RuleCreatedEvent } from '@/rules/events/rule-created.event';
 import { Injectable } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
@@ -12,7 +11,7 @@ export class RuleCreateListener {
   async ruleCreatedEvent(event: RuleCreatedEvent): Promise<void> {
     const rule = event.rule;
     if (rule.isActive) {
-      await this.ruleQueueService.addRule(rule.id, rule as RuleType);
+      await this.ruleQueueService.addRule(rule.id, rule);
     }
   }
 }

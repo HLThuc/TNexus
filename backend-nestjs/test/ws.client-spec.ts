@@ -17,15 +17,15 @@ async function test() {
     event: 'subscribe',
     data: {
       channel: 'EVENT',
-      jwt: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJlbWFpbCI6ImFkbWluQGV4YW1wbGUuY29tIiwiaWQiOiIxIiwicm9sZSI6IlNVUEVSX0FETUlOIiwic3RhdHVzIjoiQUNUSVZFIiwiaWF0IjoxNzkzNjA2NDYxLCJleHAiOjE3OTQyMTEyNjF9.rkHNpqIwH4LjidvkPzEselQ1vQPK2WNkY6lX-Tef950',
+      jwt: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJlbWFpbCI6ImFkbWluQGV4YW1wbGUuY29tIiwiaWQiOiIxIiwicm9sZSI6IlNVUEVSX0FETUlOIiwic3RhdHVzIjoiQUNUSVZFIiwiaWF0IjoxNzk0Mzc0ODg4LCJleHAiOjE3OTQ5Nzk2ODh9.qwh3IXdmEbA1qTWk3sYzXGEcrtGyEAjTAGhdY28ljTM',
     },
   };
 
   const subscribePayload2 = {
     event: 'subscribe',
     data: {
-      channel: 'CLIENT-ATTRIBUTE',
-      jwt: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJlbWFpbCI6ImFkbWluQGV4YW1wbGUuY29tIiwiaWQiOiIxIiwicm9sZSI6IlNVUEVSX0FETUlOIiwic3RhdHVzIjoiQUNUSVZFIiwiaWF0IjoxNzkzNjA2NDYxLCJleHAiOjE3OTQyMTEyNjF9.rkHNpqIwH4LjidvkPzEselQ1vQPK2WNkY6lX-Tef950',
+      channel: 'TELEMETRY',
+      jwt: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJlbWFpbCI6ImFkbWluQGV4YW1wbGUuY29tIiwiaWQiOiIxIiwicm9sZSI6IlNVUEVSX0FETUlOIiwic3RhdHVzIjoiQUNUSVZFIiwiaWF0IjoxNzk0Mzc0ODg4LCJleHAiOjE3OTQ5Nzk2ODh9.qwh3IXdmEbA1qTWk3sYzXGEcrtGyEAjTAGhdY28ljTM',
     },
   };
 

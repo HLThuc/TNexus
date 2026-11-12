@@ -354,4 +354,20 @@ export class RuleService implements OnApplicationBootstrap {
     await this.userService.validateUserManager(currentUser, rule.userId);
     return rule;
   }
+
+  async getRuleRecord(): Promise<Record<string, boolean>> {
+    const totalRules = await this.ruleRepository.count();
+    const result: Record<string, boolean> = {};
+    for (let i = 0; i < totalRules; i += 200) {
+      const rules = await this.ruleRepository.find({
+        take: 200,
+        ...(i && { skip: i }),
+        order: { id: 'ASC' },
+      });
+      for (const rule of rules) {
+        result[rule.id] = true;
+      }
+    }
+    return result;
+  }
 }

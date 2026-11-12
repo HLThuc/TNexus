@@ -38,6 +38,10 @@ export class RuleQueueWorker implements OnModuleInit, OnModuleDestroy {
       QueueNameEnum.RULE,
       async (job: Job<QueuedRule>) => {
         this.logger.log(`Triggering Rule Job: ${job.name}`);
+        if (job.id === this.ruleQueueService.cleanJobName) {
+          await this.cleanRules();
+          return;
+        }
         await this.handeRuleExecution(job);
       },
       {
@@ -63,6 +67,43 @@ export class RuleQueueWorker implements OnModuleInit, OnModuleDestroy {
     this.ruleActionWorker.on('failed', (job, err) => {
       this.logger.error(`Rule action Job ${job?.id} failed:`, err.message);
     });
+  }
+
+  private scanAllKeys(pattern: string): Promise<string[]> {
+    return new Promise((resolve, reject) => {
+      const stream = this.redisService.redisClient.scanStream({ match: pattern, count: 100 });
+      const allKeys: string[] = [];
+
+      stream.on('data', (keys: string[]) => {
+        allKeys.push(...keys);
+      });
+
+      stream.on('end', () => {
+        resolve(allKeys);
+      });
+
+      stream.on('error', (err) => {
+        reject(err);
+      });
+    });
+  }
+
+  private async cleanRules(): Promise<void> {
+    const allKeys = await this.scanAllKeys('rule:meta:*');
+    const ruleIds: string[] = [];
+    const removedIds: string[] = [];
+    allKeys.forEach((key) => {
+      ruleIds.push(key.split(':')[2]);
+    });
+    const record = await this.ruleService.getRuleRecord();
+    for (const ruleId of ruleIds) {
+      if (!record[ruleId]) {
+        await this.ruleQueueService.removeRule(ruleId);
+        this.logger.log(`clean redis cronjob: removed ruleId ${ruleId}`);
+        removedIds.push(ruleId);
+      }
+    }
+    this.logger.log(`clean redis cronjob done, all removed id: ${JSON.stringify(removedIds)}`);
   }
 
   async handeRuleExecution(job: Job<QueuedRule>): Promise<void> {
@@ -93,7 +134,6 @@ export class RuleQueueWorker implements OnModuleInit, OnModuleDestroy {
           atData,
         );
       }
-      // TODO: notify to devices if needed
     } else if (action.actionType === RuleActionTypeEnum.NOTIFICATION) {
       if (action.actionConfig.channel === ChannelNofityEnum.EMAIL) {
         const rule = await this.ruleService.getRuleById(ruleId);

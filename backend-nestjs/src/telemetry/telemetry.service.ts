@@ -9,7 +9,7 @@ import { compareTelemetryData } from '@/shared/utils/compare.util';
 import { singleFlightLock } from '@/shared/utils/distributed-lock.util';
 import { processTelemetryRawData } from '@/shared/utils/process-telemetry-data.util';
 import { publishWebsocketMessage } from '@/shared/utils/websocket.ultil';
-import { RedisWebsocketDto } from '@/worker/websockets/constants/websocket.dto';
+import { RedisWebsocketData } from '@/worker/websockets/constants/websocket.data';
 import { BadRequestException, ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
@@ -156,7 +156,7 @@ export class TelemetryService {
       timestamp: now.getTime(),
     };
     const owners = await this.deviceService.getDeviceOwners(deviceId);
-    const wsMessage: RedisWebsocketDto = {
+    const wsMessage: RedisWebsocketData = {
       topics: owners,
       payload: JSON.stringify(wsData),
     };
@@ -369,7 +369,7 @@ export class TelemetryService {
       timestamp: now.getTime(),
     };
     const owners = await this.deviceService.getDeviceOwners(deviceId);
-    const wsMessage: RedisWebsocketDto = {
+    const wsMessage: RedisWebsocketData = {
       topics: owners,
       payload: JSON.stringify(wsData),
     };

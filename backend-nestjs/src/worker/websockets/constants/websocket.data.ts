@@ -1,5 +1,6 @@
 import { JwtPayload } from '@/auth/constants/auth.data';
 import WebSocket from 'ws';
+import { RedisWebsocketDto } from './websocket.dto';
 
 export interface WebsocketClient extends WebSocket {
   isAlive?: boolean;
@@ -27,3 +28,5 @@ export interface BaseWsBoardcastBody {
 }
 
 export type WsChannels = 'CLIENT-ATTRIBUTE' | 'EVENT' | 'SERVER-ATTRIBUTE' | 'SHARED-ATTRIBUTE' | 'TELEMETRY';
+
+export type RedisWebsocketData = InstanceType<typeof RedisWebsocketDto>;

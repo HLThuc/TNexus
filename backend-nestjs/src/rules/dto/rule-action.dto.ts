@@ -5,6 +5,7 @@ import { Type } from 'class-transformer';
 import {
   Equals,
   IsEnum,
+  IsInt,
   IsNotEmpty,
   IsNumber,
   IsOptional,
@@ -92,7 +93,9 @@ export class RuleActionBaseDto {
   })
   subCondition!: SubConditionTimeRangeDto | SubConditionThresholdDto | null;
 
-  @IsNumber()
+  @Min(0)
+  @Max(8)
+  @IsInt()
   executionOrder!: number;
 }
 

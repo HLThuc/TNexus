@@ -1,11 +1,14 @@
 import { JwtPayload } from '@/auth/constants/auth.data';
 import { registerUserDto, SafeUser } from '@/auth/dto/auth.dto';
+import { EventStatusEnum, EventTypeEnum } from '@/events/constants/event.data';
 import { RedisService } from '@/redis/redis.service';
 import { ExceptionMessages } from '@/shared/data/common.constant';
 import { CursorBasedPagiResponse, PaginationResponse } from '@/shared/dto/pagination.dto';
+import { EventUtil } from '@/shared/utils/event.util';
 import { deleteWeboskcetTopic } from '@/shared/utils/websocket.ultil';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
 import { randomBytes } from 'crypto';
@@ -24,6 +27,7 @@ export class UserService implements OnModuleInit {
     private readonly userRepository: Repository<User>,
     private readonly redisService: RedisService,
     private readonly configService: ConfigService,
+    private readonly eventEmitter: EventEmitter2,
   ) {}
 
   onModuleInit() {
@@ -75,6 +79,18 @@ export class UserService implements OnModuleInit {
       role: role,
     });
     const newUser = await this.userRepository.save(newAdmin);
+    if (currentUser) {
+      EventUtil.pushEvent(
+        this.eventEmitter,
+        {
+          type: EventTypeEnum.USER_CREATED,
+          detail: { email: newUser.email, name: newUser.name, createdBy: currentUser.id },
+          message: 'new user has beed created',
+          status: EventStatusEnum.ACTIVE,
+        },
+        newUser.id,
+      );
+    }
     return {
       id: newUser.id,
       email: newUser.email,
@@ -245,12 +261,12 @@ export class UserService implements OnModuleInit {
     return await this.getUserCursorBased(currentUser, lastId || '0', limit, keyword, role);
   }
 
-  async deleteUser(id: string, currentRole: UserRoleEnum): Promise<boolean> {
+  async deleteUser(id: string, currentUser: JwtPayload): Promise<boolean> {
     const deletingUser = await this.findById(id);
     if (!deletingUser) {
       throw new NotFoundException(ExceptionMessages.USER_ID_NOT_AVAILABLE);
     }
-    if (UserRoleMap[currentRole] > UserRoleMap[deletingUser.role]) {
+    if (UserRoleMap[currentUser.role] > UserRoleMap[deletingUser.role]) {
       throw new ForbiddenException(ExceptionMessages.NO_PERMISSION);
     }
     const res = await this.userRepository.softDelete(id);
@@ -259,6 +275,16 @@ export class UserService implements OnModuleInit {
     }
     await this.redisService.redisClient.hdel('user-deleted', id);
     await deleteWeboskcetTopic(this.redisService, id);
+    EventUtil.pushEvent(
+      this.eventEmitter,
+      {
+        type: EventTypeEnum.USER_DELETED,
+        detail: { email: deletingUser.email, name: deletingUser.name, deletedBy: currentUser.id },
+        message: 'new user has beed deleted',
+        status: EventStatusEnum.ACTIVE,
+      },
+      deletingUser.id,
+    );
     return true;
   }
 
@@ -299,8 +325,13 @@ export class UserService implements OnModuleInit {
     return `${this.frontEndUrl}/reset-password?token=${token}&email=${user.email}`;
   }
 
-  async validateAndGetUser(id: string): Promise<SafeUser> {
-    const user = await this.findById(id);
+  async validateAndGetUser(id: string, includeDeleted: boolean = false): Promise<SafeUser> {
+    const query = this.userRepository
+      .createQueryBuilder('u')
+      .select(['u.id', 'u.email', 'u.name', 'u.role', 'u.status', 'u.parentId', 'u.createdAt'])
+      .where('id = :id', { id });
+    if (includeDeleted) query.withDeleted();
+    const user = await query.getOne();
     if (!user) {
       throw new NotFoundException(ExceptionMessages.USER_ID_NOT_EXIST);
     }
@@ -325,8 +356,8 @@ export class UserService implements OnModuleInit {
     if (validatingUser.parentId !== currentUser.id) thr();
   }
 
-  async getIdAndManagerIds(id: string): Promise<string[]> {
-    const user = await this.validateAndGetUser(id);
+  async getIdAndManagerIds(id: string, includeDeleted: boolean = false): Promise<string[]> {
+    const user = await this.validateAndGetUser(id, includeDeleted);
     const superAdminId = await this.getSuperAdminId();
     if (user.role === UserRoleEnum.SUPER_ADMIN) {
       return [superAdminId];

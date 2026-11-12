@@ -1,4 +1,5 @@
 import { AttributeService } from '@/attributes/attribute.service';
+import { EventStatusEnum, EventTypeEnum } from '@/events/constants/event.data';
 import { RedisService } from '@/redis/redis.service';
 import { RuleActionType } from '@/rules/constants/rule-action.data';
 import {
@@ -7,17 +8,21 @@ import {
   QueuedRuleThreshold,
   RuleActionTypeEnum,
   RuleConditionTypeEnum,
-  RuleType,
+  RuleMetaData,
   SubConditionTypeEnum,
 } from '@/rules/constants/rule.data';
+import { RuleMetaDto } from '@/rules/dto/rule.dto';
+import { Rule } from '@/rules/entities/rule.entity';
 import { RuleService } from '@/rules/rule.service';
 import { bullMqRedisClient } from '@/shared/configs/redis.config';
 import { ExceptionMessages, WEEKDAY_MAP } from '@/shared/data/common.constant';
 import { TelemetryScopeEnum } from '@/shared/data/common.enum';
-import { getLocalTime } from '@/shared/utils/common.util';
+import { getLocalTime, validateInstance } from '@/shared/utils/common.util';
+import { EventUtil } from '@/shared/utils/event.util';
 import { telemetryToAttributeScope } from '@/shared/utils/scope.mapper';
 import { TelemetryService } from '@/telemetry/telemetry.service';
 import { Injectable, InternalServerErrorException, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { JobsOptions, Queue } from 'bullmq';
 import { QueueNameEnum } from '../constants/rule-queue.data';
 
@@ -26,21 +31,34 @@ export class RuleQueueService implements OnModuleInit, OnModuleDestroy {
   private logger = new Logger(RuleQueueService.name);
   private ruleQueue!: Queue;
   private ruleActionQueue!: Queue;
-
+  readonly cleanJobName = 'clean';
   constructor(
     private redisService: RedisService,
     private ruleService: RuleService,
     private telemetryService: TelemetryService,
     private attributeService: AttributeService,
+    private eventEmitter: EventEmitter2,
   ) {}
 
-  onModuleInit() {
+  async onModuleInit() {
     this.ruleQueue = new Queue(QueueNameEnum.RULE, {
       connection: bullMqRedisClient,
     });
     this.ruleActionQueue = new Queue(QueueNameEnum.RULE_ACTION, {
       connection: bullMqRedisClient,
     });
+    await this.ruleQueue.upsertJobScheduler(
+      this.cleanJobName,
+      {
+        pattern: '0 2 * * *',
+        tz: 'UTC',
+      },
+      {
+        name: this.cleanJobName,
+        data: null,
+        opts: { removeOnComplete: true, removeOnFail: true },
+      },
+    );
   }
 
   getRuleJobId(ruleId: string): string {
@@ -51,13 +69,24 @@ export class RuleQueueService implements OnModuleInit, OnModuleDestroy {
     return `rule-schedule-${ruleId}`;
   }
 
+  getMetaDataKey(ruleId: string): string {
+    return `rule:meta:${ruleId}`;
+  }
+
   genRuleActionJobId(ruleId: string): string {
     return `rule-action-${ruleId}-${crypto.randomUUID().substring(0, 8)}`;
   }
 
-  async addRule(ruleId: string, data: RuleType): Promise<void> {
+  async addRule(ruleId: string, data: Rule): Promise<void> {
     const condition = data.condition;
     const ruleJobId = this.getRuleJobId(ruleId);
+    const metaData: RuleMetaData = {
+      ruleId,
+      name: data.name,
+      userId: data.userId,
+    };
+    const redisMetaDataKey = this.getMetaDataKey(ruleId);
+    await this.redisService.set(redisMetaDataKey, metaData);
     // 1. THRESHOLD RULE: Save directly to Redis Key/Hash
     if (condition.type === RuleConditionTypeEnum.THRESHOLD) {
       const key = `threshold-${condition.deviceId}-${condition.scope}-${condition.metricName}`;
@@ -156,6 +185,29 @@ export class RuleQueueService implements OnModuleInit, OnModuleDestroy {
   ): Promise<void> {
     const action =
       firstAction || ((await this.ruleService.getActionByRuleIdAndOrder(ruleId, executionOrder)) as RuleActionType);
+    if (executionOrder === 0) {
+      const metaDataKey = this.getMetaDataKey(ruleId);
+      const res = await this.redisService.get(metaDataKey);
+      if (res) {
+        try {
+          const metaData = validateInstance(RuleMetaDto, JSON.parse(res));
+          EventUtil.pushEvent(
+            this.eventEmitter,
+            {
+              type: EventTypeEnum.RULE_TRIGGERED,
+              detail: { ...metaData },
+              message: 'rule triggered',
+              status: EventStatusEnum.ACTIVE,
+            },
+            metaData.userId,
+          );
+        } catch (err) {
+          this.logger.error(`send event failed: ${err}`);
+        }
+      } else {
+        this.logger.error(`rule metadata is null, ruleId: ${ruleId}`);
+      }
+    }
     const subCondition = action.subCondition;
     // check sub condition, bypass remain action if not satisfy
     if (subCondition) {
@@ -211,7 +263,9 @@ export class RuleQueueService implements OnModuleInit, OnModuleDestroy {
     await this.ruleActionQueue.add(QueueNameEnum.RULE_ACTION, payload, jobOptions);
   }
 
-  async removeRule(ruleId: string, data: RuleType): Promise<void> {
+  async removeRule(ruleId: string, data?: Rule): Promise<void> {
+    const metaDataKey = this.getMetaDataKey(ruleId);
+    await this.redisService.del(metaDataKey);
     const jobId = this.getRuleJobId(ruleId);
     const actionJobIds = await this.redisService.redisClient.hgetall(jobId);
     for (const actionJobId of Object.keys(actionJobIds)) {
@@ -220,7 +274,7 @@ export class RuleQueueService implements OnModuleInit, OnModuleDestroy {
     await this.ruleQueue.remove(jobId);
     await this.ruleQueue.removeJobScheduler(this.getScheduleJobId(ruleId));
     await this.redisService.del(jobId);
-    if (data.condition.type === RuleConditionTypeEnum.THRESHOLD) {
+    if (data && data.condition.type === RuleConditionTypeEnum.THRESHOLD) {
       const condition = data.condition;
       const key = `threshold-${condition.deviceId}-${condition.scope}-${condition.metricName}`;
       await this.redisService.del(key);

@@ -1,8 +1,10 @@
 // src/auth/auth.service.ts
 import { EmailForgotPassword, EmailOtp, EmailTemplateTypeEnum } from '@/email/constants/email.data';
+import { EventStatusEnum, EventTypeEnum } from '@/events/constants/event.data';
 import { RedisService } from '@/redis/redis.service';
 import { ExceptionMessages } from '@/shared/data/common.constant';
 import { sendEmail } from '@/shared/utils/email.util';
+import { EventUtil } from '@/shared/utils/event.util';
 import { UserStatusEnum } from '@/users/constants/user.data';
 import { UserService } from '@/users/user.service';
 import {
@@ -212,6 +214,16 @@ export class AuthService implements OnModuleInit {
     }
     const newUser = await this.usersService.createUser(data, null);
     await this.redisService.del(redisKey);
+    EventUtil.pushEvent(
+      this.eventEmitter,
+      {
+        type: EventTypeEnum.USER_CREATED,
+        detail: { name: newUser.name, email: newUser.email },
+        message: 'a newly registered user',
+        status: EventStatusEnum.ACTIVE,
+      },
+      newUser.id,
+    );
     return {
       id: newUser.id,
       email: newUser.email,

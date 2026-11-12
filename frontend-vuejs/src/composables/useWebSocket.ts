@@ -32,7 +32,7 @@ function customValueKey(deviceId: string, scope: string, metricName: string): st
 
 function channelForScope(scope: string): string | null {
   const normalized = normalizeScope(scope.replaceAll('-', '_'))
-  if (normalized === 'TELEMETRY') return 'EVENT'
+  if (normalized === 'TELEMETRY') return 'TELEMETRY'
   if (normalized === 'CLIENT_ATTRIBUTE') return 'CLIENT-ATTRIBUTE'
   if (normalized === 'SERVER_ATTRIBUTE') return 'SERVER-ATTRIBUTE'
   if (normalized === 'SHARED_ATTRIBUTE') return 'SHARED-ATTRIBUTE'
@@ -77,7 +77,7 @@ export function useWebSocket(
     if (presetEnabled.value) {
       for (const widget of widgets.value) {
         const scope = normalizeScope(widget.target.scope)
-        if (scope === 'TELEMETRY') channels.add('EVENT')
+        if (scope === 'TELEMETRY') channels.add('TELEMETRY')
         if (scope === 'CLIENT_ATTRIBUTE') channels.add('CLIENT-ATTRIBUTE')
         if (scope === 'SERVER_ATTRIBUTE') channels.add('SERVER-ATTRIBUTE')
         if (scope === 'SHARED_ATTRIBUTE') channels.add('SHARED-ATTRIBUTE')

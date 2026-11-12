@@ -1,4 +1,4 @@
-import { CreateDashboardDto } from './dashboard.dto';
+import { CreateDashboardDto } from '../dto/dashboard.dto';
 
 export type CreateDashboardData = InstanceType<typeof CreateDashboardDto>;
 
@@ -13,7 +13,7 @@ export enum DashboardButtonEnum {
 }
 
 export enum DashboardTargetScope {
-  TELEMETRY = 'TELEMTRY',
+  TELEMETRY = 'TELEMETRY',
   CLIENT_ATTRIBUTE = 'CLIENT_ATTRIBUTE',
   SERVER_ATTRIBUTE = 'SERVER_ATTRIBUTE',
   SHARED_ATTRIBUTE = 'SHARED_ATTRIBUTE',
@@ -21,7 +21,7 @@ export enum DashboardTargetScope {
 }
 
 export enum DashboardTargetWithoutRpcScope {
-  TELEMETRY = 'TELEMTRY',
+  TELEMETRY = 'TELEMETRY',
   CLIENT_ATTRIBUTE = 'CLIENT_ATTRIBUTE',
   SERVER_ATTRIBUTE = 'SERVER_ATTRIBUTE',
   SHARED_ATTRIBUTE = 'SHARED_ATTRIBUTE',

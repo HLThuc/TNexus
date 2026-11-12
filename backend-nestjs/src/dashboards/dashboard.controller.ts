@@ -6,13 +6,13 @@ import { CurrentUserDto } from '@/users/dto/user.dto';
 import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { ApiBearerAuth, ApiBody, ApiExcludeController, ApiOperation, ApiResponse } from '@nestjs/swagger';
-import { CreateDashboardDto } from './constants/dashboard.dto';
 import {
   dashboardCustomExample,
   dashboardPresetExample1,
   dashboardPresetExample2,
 } from './constants/dashboard.example';
 import { DashboardService } from './dashboard.service';
+import { CreateDashboardDto } from './dto/dashboard.dto';
 import { Dashboard } from './entities/dashboard.entity';
 
 @ApiExcludeController()

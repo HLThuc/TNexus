@@ -9,7 +9,7 @@ import {
   PrimaryColumn,
   UpdateDateColumn,
 } from 'typeorm';
-import { WidgetUnion } from '../constants/dashboard.dto';
+import { WidgetUnion } from '../dto/dashboard.dto';
 
 @Entity('dashboards')
 export class Dashboard {

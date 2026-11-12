@@ -14,7 +14,7 @@ import {
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
-import { DashboardButtonEnum, DashboardTargetScope, DashboardTargetWithoutRpcScope } from './dashboard.data';
+import { DashboardButtonEnum, DashboardTargetScope, DashboardTargetWithoutRpcScope } from '../constants/dashboard.data';
 
 class LayoutDto {
   @IsNumber()

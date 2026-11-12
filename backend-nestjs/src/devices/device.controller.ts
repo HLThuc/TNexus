@@ -2,12 +2,12 @@ import { CurrentUser } from '@/auth/decorators/current-user.decorator';
 import { UserRateLimit } from '@/rate-limit/constants/rate-limit.data';
 import { UserRateLimitGuard } from '@/rate-limit/guards/user-rate-limit.guard';
 import { ApiV1Prefix } from '@/shared/configs/api-prefix.config';
+import { bigIntIdDto } from '@/shared/dto/common.dto';
 import { PaginationResponse } from '@/shared/dto/pagination.dto';
-import { NotEmptyPipe } from '@/shared/pipes/not-empty.pipe';
 import { CurrentUserDto } from '@/users/dto/user.dto';
 import { Body, Controller, Delete, Get, Logger, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
-import { ApiBearerAuth, ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { DeviceData } from './constants/device.data';
 import { DeviceService } from './device.service';
 import { CreateDeviceDto, GetDevicePagiDto, UpdateDeviceDto } from './dto/device.dto';
@@ -141,6 +141,12 @@ export class DeviceController {
   }
 
   @Get(':id')
+  @ApiParam({
+    name: 'id',
+    required: true,
+    type: String,
+    description: 'Device Id (e.g. 1, 2...).',
+  })
   @ApiOperation({
     summary: 'Retrieve a specific device',
     description: 'Retrieve device data based on the device ID.',
@@ -170,9 +176,9 @@ export class DeviceController {
   })
   async getDeviceById(
     @CurrentUser() currentUser: CurrentUserDto,
-    @Param('id', NotEmptyPipe) id: string,
+    @Param() param: bigIntIdDto,
   ): Promise<{ success: boolean; data: DeviceData }> {
-    const device = await this.deviceService.getDeviceById(id, currentUser);
+    const device = await this.deviceService.getDeviceById(param.id, currentUser);
     return {
       success: true,
       data: device,
@@ -180,6 +186,12 @@ export class DeviceController {
   }
 
   @Patch(':id')
+  @ApiParam({
+    name: 'id',
+    required: true,
+    type: String,
+    description: 'Device Id (e.g. 1, 2...).',
+  })
   @UserRateLimit(5, 60)
   @ApiOperation({
     summary: 'Update a device',
@@ -212,9 +224,9 @@ export class DeviceController {
   async updateDevice(
     @CurrentUser() currentUser: CurrentUserDto,
     @Body() body: UpdateDeviceDto,
-    @Param('id', NotEmptyPipe) id: string,
+    @Param() param: bigIntIdDto,
   ): Promise<{ success: boolean; data: DeviceData }> {
-    const updatedDevice = await this.deviceService.updateDevice(id, body, currentUser);
+    const updatedDevice = await this.deviceService.updateDevice(param.id, body, currentUser);
     return {
       success: true,
       data: updatedDevice,
@@ -222,6 +234,12 @@ export class DeviceController {
   }
 
   @Delete(':id')
+  @ApiParam({
+    name: 'id',
+    required: true,
+    type: String,
+    description: 'Device Id (e.g. 1, 2...).',
+  })
   @UserRateLimit(8, 60)
   @ApiOperation({
     summary: 'Delete a device',
@@ -244,9 +262,9 @@ export class DeviceController {
   })
   async deleteDevice(
     @CurrentUser() currentUser: CurrentUserDto,
-    @Param('id', NotEmptyPipe) id: string,
+    @Param() param: bigIntIdDto,
   ): Promise<{ success: boolean }> {
-    await this.deviceService.deleteDevice(currentUser, id);
+    await this.deviceService.deleteDevice(currentUser, param.id);
     return { success: true };
   }
 }

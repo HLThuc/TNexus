@@ -5,7 +5,7 @@ import { ApiV1Prefix } from '@/shared/configs/api-prefix.config';
 import { CurrentUserDto } from '@/users/dto/user.dto';
 import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
-import { ApiBearerAuth, ApiBody, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiBody, ApiExcludeController, ApiOperation, ApiResponse } from '@nestjs/swagger';
 import { CreateDashboardDto } from './constants/dashboard.dto';
 import {
   dashboardCustomExample,
@@ -15,7 +15,7 @@ import {
 import { DashboardService } from './dashboard.service';
 import { Dashboard } from './entities/dashboard.entity';
 
-@ApiTags('9. dashboards')
+@ApiExcludeController()
 @Controller(`${ApiV1Prefix}/dashboards`)
 @ApiBearerAuth('JWT-auth')
 @UseGuards(AuthGuard('jwt'), UserRateLimitGuard)

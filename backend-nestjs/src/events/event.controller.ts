@@ -2,11 +2,11 @@ import { CurrentUser } from '@/auth/decorators/current-user.decorator';
 import { UserRateLimit } from '@/rate-limit/constants/rate-limit.data';
 import { UserRateLimitGuard } from '@/rate-limit/guards/user-rate-limit.guard';
 import { ApiV1Prefix } from '@/shared/configs/api-prefix.config';
-import { NotEmptyPipe } from '@/shared/pipes/not-empty.pipe';
+import { bigIntIdDto } from '@/shared/dto/common.dto';
 import { CurrentUserDto } from '@/users/dto/user.dto';
 import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
-import { ApiBearerAuth, ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { EventFilterEnum, GetEventResponse } from './constants/event.data';
 import { EventFilterDto, GetEventDto, UptoIdDto } from './dto/event.dto';
 import { EventService } from './event.service';
@@ -139,6 +139,12 @@ export class EventController {
   }
 
   @Patch(':id')
+  @ApiParam({
+    name: 'id',
+    required: true,
+    type: String,
+    description: 'Event Id (e.g. 1, 2...).',
+  })
   @UserRateLimit(15, 10)
   @ApiOperation({
     summary: 'Mark device event as read',
@@ -161,9 +167,9 @@ export class EventController {
   })
   async setRead(
     @CurrentUser() currentUser: CurrentUserDto,
-    @Param('id', NotEmptyPipe) id: string,
+    @Param() param: bigIntIdDto,
   ): Promise<{ success: boolean }> {
-    const success = await this.eventService.setEventToRead(currentUser.id, id);
+    const success = await this.eventService.setEventToRead(currentUser.id, param.id);
     return { success };
   }
 

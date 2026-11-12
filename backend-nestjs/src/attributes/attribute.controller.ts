@@ -3,14 +3,13 @@ import { DeviceRateLimit, UserRateLimit } from '@/rate-limit/constants/rate-limi
 import { DeviceRateLimitGuard } from '@/rate-limit/guards/device-rate-limit.guard';
 import { UserRateLimitGuard } from '@/rate-limit/guards/user-rate-limit.guard';
 import { ApiV1Prefix } from '@/shared/configs/api-prefix.config';
-import { NotEmptyPipe } from '@/shared/pipes/not-empty.pipe';
 import { CurrentUserDto } from '@/users/dto/user.dto';
-import { Body, Controller, Delete, Get, Param, ParseEnumPipe, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { AttributeService } from './attribute.service';
 import { AttributeData, AttributeScopeEnum } from './constants/attribute.data';
-import { DeleteAttributeDto, GetAttributeDto, SaveAttributeDto } from './dto/attribute.dto';
+import { DeleteAttributeDto, GetAttributeDto, GetSetAttDto, SaveAttributeDto } from './dto/attribute.dto';
 
 @ApiTags('5. attributes')
 @Controller(`${ApiV1Prefix}/attributes`)
@@ -59,9 +58,9 @@ export class AttributeController {
   async pushAttribute(
     @CurrentUser() currentUser: CurrentUserDto,
     @Body() body: SaveAttributeDto,
-    @Param('deviceId', NotEmptyPipe) deviceId: string,
-    @Param('scope', new ParseEnumPipe(AttributeScopeEnum)) scope: AttributeScopeEnum,
+    @Param() param: GetSetAttDto,
   ): Promise<{ success: boolean }> {
+    const { deviceId, scope } = param;
     await this.attributeService.saveAttribute(deviceId, scope, body, currentUser);
     return { success: true };
   }
@@ -122,9 +121,9 @@ export class AttributeController {
   async getAttribute(
     @CurrentUser() currentUser: CurrentUserDto,
     @Query() query: GetAttributeDto,
-    @Param('deviceId', NotEmptyPipe) deviceId: string,
-    @Param('scope', new ParseEnumPipe(AttributeScopeEnum)) scope: AttributeScopeEnum,
+    @Param() param: GetSetAttDto,
   ): Promise<{ success: boolean; data: AttributeData }> {
+    const { deviceId, scope } = param;
     const data = await this.attributeService.getAttribute(deviceId, query.metricName || [], scope, currentUser);
     return {
       success: true,
@@ -181,9 +180,9 @@ export class AttributeController {
   async deleteAttribute(
     @CurrentUser() currentUser: CurrentUserDto,
     @Query() query: DeleteAttributeDto,
-    @Param('deviceId', NotEmptyPipe) deviceId: string,
-    @Param('scope', new ParseEnumPipe(AttributeScopeEnum)) scope: AttributeScopeEnum,
+    @Param() param: GetSetAttDto,
   ): Promise<{ success: boolean }> {
+    const { deviceId, scope } = param;
     const res = await this.attributeService.deleteAttribute(query, currentUser, deviceId, scope);
     return { success: res };
   }

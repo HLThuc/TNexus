@@ -3,12 +3,13 @@ import { DeviceRateLimit, UserRateLimit } from '@/rate-limit/constants/rate-limi
 import { DeviceRateLimitGuard } from '@/rate-limit/guards/device-rate-limit.guard';
 import { UserRateLimitGuard } from '@/rate-limit/guards/user-rate-limit.guard';
 import { ApiV1Prefix } from '@/shared/configs/api-prefix.config';
+import { DeviceIdDto } from '@/shared/dto/common.dto';
 import { PaginationQueryDto, PaginationResponse } from '@/shared/dto/pagination.dto';
 import { NotEmptyPipe } from '@/shared/pipes/not-empty.pipe';
 import { CurrentUserDto } from '@/users/dto/user.dto';
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
-import { ApiBearerAuth, ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { rpcRequestDto } from './dto/rpc.dto';
 import { RpcPersistent } from './entities/rpc-persistent.entity';
 import { RpcService } from './rpc.service';
@@ -21,6 +22,12 @@ export class RpcController {
   constructor(private readonly rpcService: RpcService) {}
 
   @Post('oneway/devices/:deviceId')
+  @ApiParam({
+    name: 'deviceId',
+    required: true,
+    type: String,
+    description: 'Device Id (e.g. 1, 2...).',
+  })
   @UserRateLimit(20, 10)
   @DeviceRateLimit(10, 10)
   @ApiOperation({
@@ -55,10 +62,10 @@ export class RpcController {
   })
   async sendRpcRequest(
     @Body() body: rpcRequestDto,
-    @Param('deviceId', NotEmptyPipe) deviceId: string,
+    @Param() param: DeviceIdDto,
     @CurrentUser() currentUser: CurrentUserDto,
   ): Promise<{ success: boolean; data: unknown; message?: string }> {
-    const result = await this.rpcService.sendRpcOnewayRequest(deviceId, body, currentUser);
+    const result = await this.rpcService.sendRpcOnewayRequest(param.deviceId, body, currentUser);
     if (result) {
       return { success: true, data: { rpcPersistentId: result }, message: 'rpc persisten request has been queued' };
     }
@@ -66,6 +73,12 @@ export class RpcController {
   }
 
   @Post('twoway/devices/:deviceId')
+  @ApiParam({
+    name: 'deviceId',
+    required: true,
+    type: String,
+    description: 'Device Id (e.g. 1, 2...).',
+  })
   @UserRateLimit(20, 10)
   @DeviceRateLimit(10, 10)
   @ApiOperation({
@@ -101,10 +114,10 @@ export class RpcController {
   })
   async sendTwowayRpcRequest(
     @Body() body: rpcRequestDto,
-    @Param('deviceId', NotEmptyPipe) deviceId: string,
+    @Param() param: DeviceIdDto,
     @CurrentUser() currentUser: CurrentUserDto,
   ): Promise<{ success: boolean; data?: unknown; message?: string }> {
-    const result = await this.rpcService.sendRpcTwowayRequest(deviceId, body, currentUser);
+    const result = await this.rpcService.sendRpcTwowayRequest(param.deviceId, body, currentUser);
     if (result.id) {
       return { success: true, data: { rpcPersistentId: result.id }, message: 'rpc persisten request has been queued' };
     } else if (result.data) {
@@ -114,6 +127,12 @@ export class RpcController {
   }
 
   @Get('persistent/devices/:deviceId')
+  @ApiParam({
+    name: 'deviceId',
+    required: true,
+    type: String,
+    description: 'Device Id (e.g. 1, 2...).',
+  })
   @UserRateLimit(20, 10)
   @DeviceRateLimit(10, 10)
   @ApiQuery({
@@ -181,11 +200,15 @@ export class RpcController {
     },
   })
   async getRpcPersistentByDeviceId(
-    @Param('deviceId', NotEmptyPipe) deviceId: string,
+    @Param() param: DeviceIdDto,
     @Query() pagi: PaginationQueryDto,
   ): Promise<{ success: boolean; data: RpcPersistent[]; pagination: PaginationResponse }> {
     const { page, limit } = pagi;
-    const { data, pagination } = await this.rpcService.getRpcPersistentByDeviceId(deviceId, page || 1, limit || 20);
+    const { data, pagination } = await this.rpcService.getRpcPersistentByDeviceId(
+      param.deviceId,
+      page || 1,
+      limit || 20,
+    );
     return { success: true, data, pagination };
   }
 

@@ -5,11 +5,11 @@ import { RolesGuard } from '@/auth/guards/roles.guard';
 import { UserRateLimit } from '@/rate-limit/constants/rate-limit.data';
 import { UserRateLimitGuard } from '@/rate-limit/guards/user-rate-limit.guard';
 import { ApiV1Prefix } from '@/shared/configs/api-prefix.config';
+import { bigIntIdDto } from '@/shared/dto/common.dto';
 import { CursorBasedPagiResponse, PaginationResponse } from '@/shared/dto/pagination.dto';
-import { NotEmptyPipe } from '@/shared/pipes/not-empty.pipe';
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
-import { ApiBearerAuth, ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { UserRoleEnum } from './constants/user.data';
 import { ChangePasswordDto, CreateUserDto, CurrentUserDto, GetUserDto, RenameDto } from './dto/user.dto';
 import { UserService } from './user.service';
@@ -182,6 +182,12 @@ export class UserController {
 
   @Get(':id')
   @UserRateLimit(5, 30)
+  @ApiParam({
+    name: 'id',
+    required: true,
+    type: String,
+    description: 'User Id (e.g. 1, 2...).',
+  })
   @ApiOperation({
     summary: 'Get user info by ID',
     description: 'Retrieves the information of a specific user identified by the provided ID.',
@@ -208,10 +214,10 @@ export class UserController {
     },
   })
   async getUserInfo(
-    @Param('id', NotEmptyPipe) id: string,
+    @Param() param: bigIntIdDto,
     @CurrentUser() currentUser: CurrentUserDto,
   ): Promise<{ success: boolean; data: SafeUser }> {
-    const userInfo = await this.userService.getUserInfo(id, currentUser);
+    const userInfo = await this.userService.getUserInfo(param.id, currentUser);
     return {
       success: true,
       data: userInfo,
@@ -219,6 +225,12 @@ export class UserController {
   }
 
   @Get(':id/set-password-url')
+  @ApiParam({
+    name: 'id',
+    required: true,
+    type: String,
+    description: 'User Id (e.g. 1, 2...).',
+  })
   @Roles(UserRoleEnum.SUPER_ADMIN)
   @ApiOperation({
     summary: 'Generate reset password URL',
@@ -242,8 +254,8 @@ export class UserController {
       },
     },
   })
-  async getResetPasswordUrl(@Param('id', NotEmptyPipe) id: string): Promise<{ success: true; data: { url: string } }> {
-    const url = await this.userService.generateResetPasswordUrl(id);
+  async getResetPasswordUrl(@Param() param: bigIntIdDto): Promise<{ success: true; data: { url: string } }> {
+    const url = await this.userService.generateResetPasswordUrl(param.id);
     return {
       success: true,
       data: { url },
@@ -251,6 +263,12 @@ export class UserController {
   }
 
   @Patch(':id/rename')
+  @ApiParam({
+    name: 'id',
+    required: true,
+    type: String,
+    description: 'User Id (e.g. 1, 2...).',
+  })
   @UserRateLimit(1, 30)
   @ApiOperation({
     summary: 'Rename a user',
@@ -277,11 +295,11 @@ export class UserController {
     },
   })
   async renameUser(
-    @Param('id', NotEmptyPipe) id: string,
+    @Param() param: bigIntIdDto,
     @Body() newName: RenameDto,
     @CurrentUser() currentUser: CurrentUserDto,
   ): Promise<{ success: boolean; data: SafeUser }> {
-    const updatedUser = await this.userService.rename(id, newName.name, currentUser.role);
+    const updatedUser = await this.userService.rename(param.id, newName.name, currentUser.role);
     return {
       success: true,
       data: updatedUser,
@@ -289,6 +307,12 @@ export class UserController {
   }
 
   @Delete(':id')
+  @ApiParam({
+    name: 'id',
+    required: true,
+    type: String,
+    description: 'User Id (e.g. 1, 2...).',
+  })
   @UserRateLimit(2, 30)
   @ApiOperation({
     summary: 'Delete a user',
@@ -310,10 +334,10 @@ export class UserController {
     },
   })
   async deleteUser(
-    @Param('id', NotEmptyPipe) id: string,
+    @Param() param: bigIntIdDto,
     @CurrentUser() currentUser: CurrentUserDto,
   ): Promise<{ success: boolean }> {
-    const res = await this.userService.deleteUser(id, currentUser.role);
+    const res = await this.userService.deleteUser(param.id, currentUser.role);
     return {
       success: res,
     };

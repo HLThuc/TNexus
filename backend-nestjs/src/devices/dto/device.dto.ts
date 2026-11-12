@@ -1,7 +1,7 @@
 import { UserRoleEnum } from '@/users/constants/user.data';
 import { ApiProperty, PartialType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsEnum, IsInt, IsNotEmpty, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { IsEnum, IsInt, IsNotEmpty, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 import { DeviceStatusEnum } from '../constants/device.data';
 
 export class CreateDeviceDto {
@@ -17,6 +17,7 @@ export class CreateDeviceDto {
   @IsOptional()
   @IsNotEmpty()
   @MaxLength(19)
+  @Matches(/^\d+$/)
   @ApiProperty({
     example: '1',
   })
@@ -31,6 +32,7 @@ export class GetDevicePagiDto {
   @IsNotEmpty()
   @MaxLength(19)
   @Type(() => String)
+  @Matches(/^\d+$/)
   userId?: string;
 
   @IsOptional()
@@ -75,10 +77,4 @@ export class DeviceDataDto {
   @IsOptional()
   @IsEnum(UserRoleEnum)
   userRole?: UserRoleEnum;
-}
-
-export class DeviceIdDto {
-  @IsNotEmpty()
-  @IsString()
-  deviceId!: string;
 }

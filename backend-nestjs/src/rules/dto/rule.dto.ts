@@ -16,6 +16,7 @@ import {
   IsOptional,
   IsString,
   IsTimeZone,
+  Matches,
   Max,
   MaxLength,
   Min,
@@ -40,6 +41,7 @@ export class ThresholdConditionDto {
   @IsString()
   @IsNotEmpty()
   @MaxLength(19)
+  @Matches(/^\d+$/)
   deviceId!: string;
 
   @IsString()
@@ -136,6 +138,7 @@ export class CreateRuleDto {
   @IsOptional()
   @IsString()
   @MaxLength(19)
+  @Matches(/^\d+$/)
   userId?: string;
 
   @IsString()
@@ -205,5 +208,6 @@ export class GetRulesByUserIdQuery {
   @Type(() => String)
   @IsString()
   @MaxLength(19)
+  @Matches(/^\d+$/)
   userId?: string;
 }

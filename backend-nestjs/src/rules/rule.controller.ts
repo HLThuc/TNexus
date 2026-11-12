@@ -2,11 +2,11 @@ import { CurrentUser } from '@/auth/decorators/current-user.decorator';
 import { UserRateLimit } from '@/rate-limit/constants/rate-limit.data';
 import { UserRateLimitGuard } from '@/rate-limit/guards/user-rate-limit.guard';
 import { ApiV1Prefix } from '@/shared/configs/api-prefix.config';
-import { NotEmptyPipe } from '@/shared/pipes/not-empty.pipe';
+import { bigIntIdDto } from '@/shared/dto/common.dto';
 import { CurrentUserDto } from '@/users/dto/user.dto';
 import { Body, Controller, Delete, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
-import { ApiBearerAuth, ApiBody, ApiOperation, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiBody, ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { CreateRuleExamples, UpdateRuleExamples } from './constants/rule.example';
 import { CreateRuleDto, GetRulesByUserIdQuery, UpdateRuleDto } from './dto/rule.dto';
 import { Rule } from './entities/rule.entity';
@@ -171,6 +171,12 @@ export class RuleController {
   }
 
   @Get(':id')
+  @ApiParam({
+    name: 'id',
+    required: true,
+    type: String,
+    description: 'Rule Id (e.g. 1, 2...).',
+  })
   @UserRateLimit(20, 60)
   @ApiOperation({
     summary: 'Get a rule by ID',
@@ -229,9 +235,9 @@ export class RuleController {
   })
   async getRuleByDeviceId(
     @CurrentUser() currentUserdto: CurrentUserDto,
-    @Param('id', NotEmptyPipe) id: string,
+    @Param() param: bigIntIdDto,
   ): Promise<{ success: boolean; data: Rule }> {
-    const rules = await this.ruleService.getRuleById(id, currentUserdto);
+    const rules = await this.ruleService.getRuleById(param.id, currentUserdto);
     return {
       success: true,
       data: rules,
@@ -239,6 +245,12 @@ export class RuleController {
   }
 
   @Put(':id')
+  @ApiParam({
+    name: 'id',
+    required: true,
+    type: String,
+    description: 'Rule Id (e.g. 1, 2...).',
+  })
   @UserRateLimit(15, 60)
   @ApiBody({
     description: 'Update a existing rule with conditions and actions',
@@ -303,9 +315,9 @@ export class RuleController {
   async updateRule(
     @CurrentUser() currentUserdto: CurrentUserDto,
     @Body() body: UpdateRuleDto,
-    @Param('id', NotEmptyPipe) id: string,
+    @Param() param: bigIntIdDto,
   ): Promise<{ success: boolean; data: Rule }> {
-    const updatedRule = await this.ruleService.updateRule(id, body, currentUserdto);
+    const updatedRule = await this.ruleService.updateRule(param.id, body, currentUserdto);
     return {
       success: true,
       data: updatedRule,
@@ -313,6 +325,12 @@ export class RuleController {
   }
 
   @Delete(':id')
+  @ApiParam({
+    name: 'id',
+    required: true,
+    type: String,
+    description: 'Rule Id (e.g. 1, 2...).',
+  })
   @UserRateLimit(5, 60)
   @ApiOperation({
     summary: 'Delete a rule',
@@ -335,9 +353,9 @@ export class RuleController {
   })
   async deleteRule(
     @CurrentUser() currentUserdto: CurrentUserDto,
-    @Param('id', NotEmptyPipe) id: string,
+    @Param() param: bigIntIdDto,
   ): Promise<{ success: boolean }> {
-    await this.ruleService.deleteRule(id, currentUserdto);
+    await this.ruleService.deleteRule(param.id, currentUserdto);
     return { success: true };
   }
 }

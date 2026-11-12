@@ -1,6 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsEnum, IsNotEmpty, IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { IsEnum, IsNotEmpty, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 import { EventFilterEnum } from '../constants/event.data';
 
 export class EventFilterDto {
@@ -25,6 +25,7 @@ export class GetEventDto extends EventFilterDto {
   @Type(() => String)
   @IsString()
   @MaxLength(19)
+  @Matches(/^\d+$/)
   lastId?: string;
 }
 
@@ -36,6 +37,7 @@ export class UptoIdDto {
   @Type(() => String)
   @IsString()
   @MaxLength(19)
+  @Matches(/^\d+$/)
   @ApiProperty({
     example: '1',
   })

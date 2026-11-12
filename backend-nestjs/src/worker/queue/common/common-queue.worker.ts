@@ -1,9 +1,10 @@
 import { DeviceStatusEnum } from '@/devices/constants/device.data';
-import { DeviceDataDto, DeviceIdDto } from '@/devices/dto/device.dto';
+import { DeviceDataDto } from '@/devices/dto/device.dto';
 import { EventData, EventStatusEnum, EventTypeEnum } from '@/events/constants/event.data';
 import { EventService } from '@/events/event.service';
 import { QueueNameEnum } from '@/queue/constants/rule-queue.data';
 import { bullMqRedisClient } from '@/shared/configs/redis.config';
+import { DeviceIdDto } from '@/shared/dto/common.dto';
 import { validateInstance } from '@/shared/utils/common.util';
 import { RpcWorkerService } from '@/worker/rpc/rpc.worker.service';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';

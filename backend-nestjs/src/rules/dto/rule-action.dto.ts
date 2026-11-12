@@ -49,6 +49,7 @@ export class SubConditionThresholdDto {
   @IsString()
   @IsNotEmpty()
   @MaxLength(19)
+  @Matches(/^\d+$/)
   deviceId!: string;
 
   @IsString()
@@ -109,6 +110,7 @@ export class SetDataConfigDto {
   @IsString()
   @IsNotEmpty()
   @MaxLength(19)
+  @Matches(/^\d+$/)
   deviceId!: string;
 
   @IsEnum(TelemetryScopeEnum)

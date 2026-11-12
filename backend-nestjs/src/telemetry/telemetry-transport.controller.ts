@@ -11,7 +11,7 @@ import { Body, Controller, Get, Logger, NotFoundException, Param, Post, Query, R
 import { ApiExcludeController } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { TelemetryLatestData } from './constants/telemetry.data';
-import { GetTelemetryDto, saveTelemetryDto } from './dto/telemetry.dto';
+import { GetTelemetryDto, SaveTelemetryDto } from './dto/telemetry.dto';
 import { TelemetryService } from './telemetry.service';
 
 @Controller(`${ApiV1Prefix}/transport`)
@@ -50,7 +50,7 @@ export class TelemetryTransportController {
   async setTelemetry(
     @Param('deviceToken', NotEmptyPipe) deviceToken: string,
     @Req() req: Request,
-    @Body() body: saveTelemetryDto,
+    @Body() body: SaveTelemetryDto,
   ): Promise<{ success: boolean }> {
     const device = await this.rateLimitAndGetDevice(deviceToken, req);
     await this.telemetryService.saveData(device.id, body);

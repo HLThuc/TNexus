@@ -81,10 +81,9 @@ export enum ExceptionMessages {
   // Shared utils
   SCOPE_MISSING_TELEMETRY = 'attribute scope not including "telemetry"',
   INVALID_OPERATOR_TYPE = 'invalid operator type: {operator}',
-  INVALID_DATA_TYPE_INPUT = 'invalid data type input',
   INVALID_DATA_TYPE = 'invalid data type: {data}',
   PLAIN_MUST_BE_OBJECT = 'plain must be object type',
-  INVALID_INSTANCE_DATA = 'invalid instance data',
+  INVALID_INSTANCE_DATA = 'invalid instance data: {data}',
   GET_LOCAL_TIME_ERROR = 'get local time error',
   FIELD_CANNOT_BE_EMPTY = '{field} cannot be empty',
 

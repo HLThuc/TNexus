@@ -9,7 +9,7 @@ import { bullMqRedisClient } from '@/shared/configs/redis.config';
 import { TelemetryScopeEnum } from '@/shared/data/common.enum';
 import { sendEmail } from '@/shared/utils/email.util';
 import { telemetryToAttributeScope } from '@/shared/utils/scope.mapper';
-import { saveTelemetryType } from '@/telemetry/constants/telemetry.data';
+import { SaveTelemetryType } from '@/telemetry/constants/telemetry.data';
 import { TelemetryService } from '@/telemetry/telemetry.service';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -78,7 +78,7 @@ export class RuleQueueWorker implements OnModuleInit, OnModuleDestroy {
     if (action.actionType === RuleActionTypeEnum.SET_DATA) {
       if (action.actionConfig.scope === TelemetryScopeEnum.TELEMETRY) {
         const actionConfig = action.actionConfig;
-        const tlData: saveTelemetryType = {
+        const tlData: SaveTelemetryType = {
           data: { [actionConfig.metricName]: actionConfig.value },
         };
         await this.telemetryService.saveData(actionConfig.deviceId, tlData);

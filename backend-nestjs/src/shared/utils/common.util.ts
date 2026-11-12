@@ -45,7 +45,8 @@ export function getDataType(data: unknown): DataTypeEnum {
     return DataTypeEnum.DOUBLE;
   }
   if (Array.isArray(data) || isPlainObject(data)) return DataTypeEnum.JSON;
-  throw new InternalServerErrorException(ExceptionMessages.INVALID_DATA_TYPE.replace('{data}', String(data)));
+  if (data === null) return DataTypeEnum.NULL;
+  throw new InternalServerErrorException(ExceptionMessages.INVALID_DATA_TYPE.replace('{data}', JSON.stringify(data)));
 }
 
 export function parseDataType(data: unknown, dataType: DataTypeEnum): MetricDataType {
@@ -71,7 +72,7 @@ export function validateInstance<T extends object>(cls: ClassConstructor<T>, pla
   });
 
   if (errors.length > 0) {
-    throw new BadRequestException(ExceptionMessages.INVALID_INSTANCE_DATA);
+    throw new BadRequestException(ExceptionMessages.INVALID_INSTANCE_DATA.replace('{data}', JSON.stringify(plain)));
   }
 
   return data;

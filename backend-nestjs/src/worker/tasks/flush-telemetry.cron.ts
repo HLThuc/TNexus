@@ -131,7 +131,7 @@ export class FlushTelemetryCron implements OnModuleInit, OnModuleDestroy {
           else if (dataType === DataTypeEnum.BOOLEAN && typeof parsedVal === 'boolean') record.valBoolean = parsedVal;
           else if (dataType === DataTypeEnum.STRING && typeof parsedVal === 'string') record.valString = parsedVal;
           else if (dataType === DataTypeEnum.JSON && typeof parsedVal === 'object') record.valJson = parsedVal;
-          else {
+          else if (dataType !== DataTypeEnum.NULL) {
             this.logger.error(`invalid data: ${value}, data type: ${typeof parsedVal}`);
             continue;
           }

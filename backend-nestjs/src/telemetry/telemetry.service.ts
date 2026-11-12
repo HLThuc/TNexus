@@ -15,7 +15,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { Between, DataSource, In, LessThan, Repository } from 'typeorm';
 import {
-  saveTelemetryType,
+  SaveTelemetryType,
   TelemetryHistoryData,
   TelemetryHistorySingleData,
   TelemetryLatestData,
@@ -78,7 +78,7 @@ export class TelemetryService {
     private readonly dataSource: DataSource,
   ) {}
 
-  async checkFieldLimitNumber(deviceId: string, payload: saveTelemetryType, retry: number = 0): Promise<boolean> {
+  async checkFieldLimitNumber(deviceId: string, payload: SaveTelemetryType, retry: number = 0): Promise<boolean> {
     if (retry > 3) throw new BadRequestException(ExceptionMessages.CHECK_FIELD_LIMIT_FAILED);
     const { data } = payload;
     const hashKey = `tllm:${deviceId}`;
@@ -130,7 +130,7 @@ export class TelemetryService {
     await this.redisService.del(hashKey);
   }
 
-  async saveData(deviceId: string, payload: saveTelemetryType, currentUser?: JwtPayload): Promise<void> {
+  async saveData(deviceId: string, payload: SaveTelemetryType, currentUser?: JwtPayload): Promise<void> {
     if (currentUser) await this.deviceService.validateDeviceOwnership(deviceId, currentUser);
     const { data } = payload;
     if (typeof payload.data !== 'object') {

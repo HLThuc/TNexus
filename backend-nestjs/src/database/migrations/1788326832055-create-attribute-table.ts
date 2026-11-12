@@ -6,7 +6,7 @@ export class CreateAttributeTable1788326832055 implements MigrationInterface {
   public async up(queryRunner: QueryRunner): Promise<void> {
     await queryRunner.query(`CREATE TYPE "public"."attribute_scope_enum" AS ENUM('CLIENT', 'SERVER', 'SHARED')`);
     await queryRunner.query(
-      `CREATE TYPE "public"."attribute_value_type_enum" AS ENUM('INT', 'DOUBLE', 'STRING', 'BOOLEAN', 'JSON')`,
+      `CREATE TYPE "public"."attribute_value_type_enum" AS ENUM('INT', 'DOUBLE', 'STRING', 'BOOLEAN', 'JSON', 'NULL')`,
     );
     await queryRunner.query(`
             CREATE TABLE "attributes" (
@@ -14,7 +14,7 @@ export class CreateAttributeTable1788326832055 implements MigrationInterface {
                 "scope" "public"."attribute_scope_enum" NOT NULL,
                 "key" varchar(64) NOT NULL,
                 "value_type" "public"."attribute_value_type_enum" NOT NULL,
-                "value" jsonb NOT NULL,
+                "value" jsonb,
                 "created_at" TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
                 "updated_at" TIMESTAMP WITH TIME ZONE DEFAULT NULL,
                 "deleted_at" TIMESTAMP WITH TIME ZONE DEFAULT NULL,

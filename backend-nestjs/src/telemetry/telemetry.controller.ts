@@ -10,7 +10,7 @@ import { Body, Controller, Delete, Get, Param, Post, Query, UseGuards } from '@n
 import { AuthGuard } from '@nestjs/passport';
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import type { TelemetryHistorySingleData, TelemetryLatestData } from './constants/telemetry.data';
-import { DeleteTelemetryDto, GetTelemetryDto, GetTelemetryHistoryDto, saveTelemetryDto } from './dto/telemetry.dto';
+import { DeleteTelemetryDto, GetTelemetryDto, GetTelemetryHistoryDto, SaveTelemetryDto } from './dto/telemetry.dto';
 import { TelemetryService } from './telemetry.service';
 
 @ApiTags('4. telemetry')
@@ -50,7 +50,7 @@ export class TelemetryController {
   })
   async saveData(
     @CurrentUser() currentUser: CurrentUserDto,
-    @Body() body: saveTelemetryDto,
+    @Body() body: SaveTelemetryDto,
     @Param('deviceId', NotEmptyPipe) deviceId: string,
   ): Promise<{ success: boolean }> {
     await this.telemetryService.saveData(deviceId, body, currentUser);

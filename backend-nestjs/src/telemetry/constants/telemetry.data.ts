@@ -1,5 +1,5 @@
 import { MetricDataType } from '@/shared/data/common.data';
-import { saveTelemetryDto } from '../dto/telemetry.dto';
+import { SaveTelemetryDto } from '../dto/telemetry.dto';
 
 export type TelemetryQueueData = {
   timestamp: Date;
@@ -20,7 +20,7 @@ export type TelemetryDateType = Record<string, Date>;
  */
 export type TelemetryMetricObjType = Record<string, TelemetryDateType>;
 
-export type saveTelemetryType = InstanceType<typeof saveTelemetryDto>;
+export type SaveTelemetryType = InstanceType<typeof SaveTelemetryDto>;
 
 export type TelemetryEntity = {
   deviceId: string;

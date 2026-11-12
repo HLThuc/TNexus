@@ -25,4 +25,5 @@ export enum DataTypeEnum {
   STRING = 'STRING',
   BOOLEAN = 'BOOLEAN',
   JSON = 'JSON',
+  NULL = 'NULL',
 }

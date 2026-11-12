@@ -1,5 +1,6 @@
 import type { MetricDataType } from '@/shared/data/common.data';
 import { OrderByEnum } from '@/shared/data/common.enum';
+import { IsNotUndefinedConstraint } from '@/shared/decorators/common.decorator';
 import { IsSafeObject } from '@/shared/decorators/is-safe-object.decorator';
 import { ApiProperty } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
@@ -15,10 +16,11 @@ import {
   Max,
   MaxLength,
   Min,
+  Validate,
 } from 'class-validator';
 import type { TelemetryBodyData } from '../constants/telemetry.data';
 
-export class saveTelemetryDto {
+export class SaveTelemetryDto {
   @IsObject({ message: 'Body must be a JSON object' })
   @IsNotEmptyObject(
     {},
@@ -122,7 +124,7 @@ export class TelemetryHistorySingleDto {
   @Min(1)
   timestamp!: number;
 
-  @IsNotEmpty()
+  @Validate(IsNotUndefinedConstraint)
   value!: MetricDataType;
 }
 

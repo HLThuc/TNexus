@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import BaseModal from '@/components/base/BaseModal.vue'
+import BaseSelect from '@/components/base/BaseSelect.vue'
 import WorkspaceLayout from '@/components/WorkspaceLayout.vue'
 import {
   createUser as createUserRequest,
@@ -11,6 +12,7 @@ import {
   renameUser as renameUserRequest,
 } from '@/services/users'
 import type { UserListPagination, UserProfile, UserRole } from '@/types/user'
+import type { SelectOption } from '@/components/base/BaseSelect.vue'
 
 const PAGE_SIZE = 10
 const users = ref<UserProfile[]>([])
@@ -35,6 +37,16 @@ const createEmail = ref('')
 const createName = ref('')
 const createPassword = ref('')
 const createRole = ref<UserRole>('USER')
+const roleFilterOptions: SelectOption[] = [
+  { value: 'ALL', label: 'All Roles' },
+  { value: 'SUPER_ADMIN', label: 'Super Admin' },
+  { value: 'ADMIN', label: 'Admin' },
+  { value: 'USER', label: 'User' },
+]
+const createRoleOptions: SelectOption[] = [
+  { value: 'USER', label: 'User' },
+  { value: 'ADMIN', label: 'Admin' },
+]
 const createError = ref('')
 const selectedUser = ref<UserProfile | null>(null)
 const isLoadingDetail = ref(false)
@@ -90,6 +102,10 @@ function handleSearch(): void {
 function handleRoleChange(): void {
   page.value = 1
   void loadUsers()
+}
+
+function setCreateRole(role: string): void {
+  if (role === 'USER' || role === 'ADMIN') createRole.value = role
 }
 
 function goToPage(nextPage: number): void {
@@ -327,16 +343,14 @@ onBeforeUnmount(() => {
             @input="handleSearch"
           />
         </label>
-        <label class="role-filter">
-          <span class="sr-only">Filter by role</span>
-          <select v-model="roleFilter" @change="handleRoleChange">
-            <option value="ALL">All Roles</option>
-            <option value="SUPER_ADMIN">Super Admin</option>
-            <option value="ADMIN">Admin</option>
-            <option value="USER">User</option>
-          </select>
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 7.5 5 5 5-5" /></svg>
-        </label>
+        <div class="role-filter">
+          <BaseSelect
+            v-model="roleFilter"
+            :options="roleFilterOptions"
+            aria-label="Filter by role"
+            @update:model-value="handleRoleChange"
+          />
+        </div>
         <button
           class="refresh-button"
           type="button"
@@ -648,10 +662,11 @@ onBeforeUnmount(() => {
           <label class="form-field"
             ><span>Role <b>*</b></span
             ><span class="form-select-wrap"
-              ><select v-model="createRole">
-                <option value="USER">User</option>
-                <option value="ADMIN">Admin</option></select
-              ><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 7.5 5 5 5-5" /></svg></span
+              ><BaseSelect
+                :model-value="createRole"
+                :options="createRoleOptions"
+                aria-label="Role"
+                @update:model-value="setCreateRole" /></span
           ></label>
           <p v-if="createError" class="form-error" role="alert">{{ createError }}</p>
         </div>
@@ -923,33 +938,13 @@ onBeforeUnmount(() => {
   position: relative;
   display: block;
   width: 148px;
-  height: 37px;
+  height: 38px;
 }
-.role-filter select,
-.form-select-wrap select {
-  width: 100%;
-  height: 100%;
-  appearance: none;
-  padding: 0 34px 0 13px;
-  border: 1px solid #dfe4ed;
+.role-filter .custom-select-trigger {
+  border-color: #dfe4ed;
   border-radius: 8px;
-  background: #fff;
   color: #25283a;
   font-size: 13px;
-  cursor: pointer;
-}
-.role-filter > svg,
-.form-select-wrap > svg {
-  position: absolute;
-  top: 50%;
-  right: 11px;
-  width: 15px;
-  height: 15px;
-  transform: translateY(-50%);
-  fill: none;
-  stroke: #71809a;
-  stroke-width: 1.6;
-  pointer-events: none;
 }
 .refresh-button {
   width: 36px;
@@ -1547,8 +1542,11 @@ onBeforeUnmount(() => {
   display: block;
   height: 43px;
 }
-.form-select-wrap select {
+.form-select-wrap .custom-select-trigger {
+  height: 43px;
   border-color: #dce2ed;
+  border-radius: 8px;
+  font-size: 13px;
 }
 .form-error {
   margin: -4px 0 0;

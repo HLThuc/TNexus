@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import BaseSelect from '@/components/base/BaseSelect.vue'
 import { useRouter } from 'vue-router'
 import WorkspaceLayout from '@/components/WorkspaceLayout.vue'
 import { getRules } from '@/services/rules'
+import type { SelectOption } from '@/components/base/BaseSelect.vue'
 import type { Rule } from '@/types/rule'
 
 const PAGE_SIZE = 8
@@ -40,9 +42,19 @@ const rangeStart = computed(() =>
 )
 const rangeEnd = computed(() => Math.min(page.value * PAGE_SIZE, filteredRules.value.length))
 const conditionOptions = computed(() => {
-  const types = new Set(rules.value.map((rule) => rule.condition?.type).filter(Boolean))
-  return ['ALL', ...types]
+  const types = new Set(
+    rules.value.map((rule) => rule.condition?.type).filter((type): type is string => Boolean(type)),
+  )
+  return [
+    { value: 'ALL', label: 'All condition types' },
+    ...[...types].map((type) => ({ value: type, label: conditionLabel(type) })),
+  ] satisfies SelectOption[]
 })
+const statusOptions: SelectOption[] = [
+  { value: 'ALL', label: 'All statuses' },
+  { value: 'ENABLED', label: 'Enabled' },
+  { value: 'DISABLED', label: 'Disabled' },
+]
 
 async function loadRules(): Promise<void> {
   isLoading.value = true
@@ -117,23 +129,22 @@ onMounted(() => void loadRules())
           />
         </label>
         <div class="filter-controls">
-          <label class="select-wrap">
-            <span class="sr-only">Filter by status</span>
-            <select v-model="statusFilter" @change="changeFilter">
-              <option value="ALL">All statuses</option>
-              <option value="ENABLED">Enabled</option>
-              <option value="DISABLED">Disabled</option>
-            </select>
-          </label>
-          <label class="select-wrap condition-select">
-            <span class="sr-only">Filter by condition type</span>
-            <select v-model="conditionFilter" @change="changeFilter">
-              <option value="ALL">All condition types</option>
-              <option v-for="type in conditionOptions.slice(1)" :key="type" :value="type">
-                {{ conditionLabel(type) }}
-              </option>
-            </select>
-          </label>
+          <div class="select-wrap">
+            <BaseSelect
+              v-model="statusFilter"
+              :options="statusOptions"
+              aria-label="Filter by status"
+              @update:model-value="changeFilter"
+            />
+          </div>
+          <div class="select-wrap condition-select">
+            <BaseSelect
+              v-model="conditionFilter"
+              :options="conditionOptions"
+              aria-label="Filter by condition type"
+              @update:model-value="changeFilter"
+            />
+          </div>
           <button
             class="refresh-button"
             type="button"
@@ -366,32 +377,18 @@ h2 {
 }
 .select-wrap {
   position: relative;
-}
-.select-wrap::after {
-  position: absolute;
-  top: 16px;
-  right: 13px;
-  width: 7px;
-  height: 7px;
-  border-right: 1.5px solid #71809c;
-  border-bottom: 1.5px solid #71809c;
-  content: '';
-  pointer-events: none;
-  transform: rotate(45deg);
-}
-select {
+  display: block;
   width: 134px;
   height: 40px;
-  appearance: none;
-  padding: 0 32px 0 13px;
+}
+.select-wrap :deep(.custom-select-trigger) {
+  height: 40px;
   border: 1px solid #dce1ea;
   border-radius: 8px;
-  background: #fff;
   color: #30364a;
   font-size: 12px;
-  cursor: pointer;
 }
-.condition-select select {
+.condition-select {
   width: 176px;
 }
 .refresh-button {
@@ -657,8 +654,8 @@ th:nth-child(3) {
   .select-wrap {
     flex: 1;
   }
-  select,
-  .condition-select select {
+  .select-wrap,
+  .condition-select {
     width: 100%;
   }
   .table-footer {

@@ -373,7 +373,6 @@ export class DeviceService implements OnModuleInit {
 
   async getDeviceOwners(id: string): Promise<string[]> {
     const device = await this.getDeviceCacheById(id);
-    let userParentId: string | null = '';
     if (!device.userRole) {
       const user = await this.userService.validateAndGetUser(device.userId);
       device.userParentId = user.parentId;
@@ -382,7 +381,6 @@ export class DeviceService implements OnModuleInit {
         userParentId: user.parentId,
         userRole: user.role,
       };
-      userParentId = user.parentId;
       await this.redisService.redisClient.hset(`dvid:${id}`, newData);
     }
     const superAdminId = await this.userService.getSuperAdminId();
@@ -393,8 +391,8 @@ export class DeviceService implements OnModuleInit {
         return [device.userId, superAdminId];
       }
     } else {
-      if (device.userRole === UserRoleEnum.USER && userParentId) {
-        return [device.userId, userParentId, superAdminId];
+      if (device.userRole === UserRoleEnum.USER && device.userParentId) {
+        return [device.userId, device.userParentId, superAdminId];
       } else if (device.userRole === UserRoleEnum.ADMIN) {
         return [device.userId, superAdminId];
       }

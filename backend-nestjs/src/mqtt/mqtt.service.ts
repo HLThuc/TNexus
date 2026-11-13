@@ -7,7 +7,7 @@ import { TelemetryService } from '@/telemetry/telemetry.service';
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { connect, MqttClient } from 'mqtt';
-import { mqttScopeEnum } from './constants/mqtt.data';
+import { MqttScopeEnum } from './constants/mqtt.data';
 
 @Injectable()
 export class MqttService implements OnModuleInit {
@@ -34,8 +34,8 @@ export class MqttService implements OnModuleInit {
     this.client.on('connect', () => {
       this.logger.log('Connected to CloudMQTT');
       const topics: string[] = [
-        `$share/telemetry-group/${MqttPrefixUrl}/+/${mqttScopeEnum.telemetry}`,
-        `${MqttPrefixUrl}/+/${mqttScopeEnum.rpc}/+/response/+`,
+        `$share/telemetry-group/${MqttPrefixUrl}/+/${MqttScopeEnum.telemetry}`,
+        `${MqttPrefixUrl}/+/${MqttScopeEnum.rpc}/twoway/response/+`,
         `${MqttPrefixUrl}/status/response/+`,
       ];
       topics.forEach((topic) => {
@@ -82,11 +82,11 @@ export class MqttService implements OnModuleInit {
       }
       const scope = splitedTopic[3];
       const message: unknown = JSON.parse(messageStr);
-      if (!isEnumGuard(scope, mqttScopeEnum)) {
+      if (!isEnumGuard(scope, MqttScopeEnum)) {
         this.logger.error(`invalid scope: ${scope}`);
         return;
       }
-      if (scope === mqttScopeEnum.telemetry) {
+      if (scope === MqttScopeEnum.telemetry) {
         // share group
         if (!isPlainObject(message)) return;
         const isAllowed = await this.rateLimitService.isAllowed(`mqtt:tl:${device.id}`, 20, 2);
@@ -94,7 +94,7 @@ export class MqttService implements OnModuleInit {
         await this.telemetryService.saveData(device.id, {
           data: message,
         });
-      } else if (scope === mqttScopeEnum.rpc && splitedTopic.length > 6) {
+      } else if (scope === MqttScopeEnum.rpc && splitedTopic.length > 6) {
         if (splitedTopic[4] === 'oneway') return;
         const rpcId = splitedTopic[6];
         if (splitedTopic.length === 7) {

@@ -18,7 +18,7 @@ import { ApiExcludeController } from '@nestjs/swagger';
 import type { MqttClientOfflineData } from '../../mqtt/constants/mqtt.data';
 import {
   MqttDeviceAction,
-  mqttScopeEnum,
+  MqttScopeEnum,
   type MqttAclPayload,
   type MqttAuthPayload,
 } from '../../mqtt/constants/mqtt.data';
@@ -95,28 +95,42 @@ export class MqttWorkerController implements OnModuleInit {
       throw new UnauthorizedException(ExceptionMessages.FORBIDDEN_TOPIC);
     }
     if (
-      topic.startsWith(`${MqttPrefixUrl}/${deviceToken}/${mqttScopeEnum.telemetry}`) &&
+      topic.startsWith(`${MqttPrefixUrl}/${deviceToken}/${MqttScopeEnum.telemetry}`) &&
       acc === MqttDeviceAction.WRITE
     ) {
       return { result: 'ok' };
     }
     if (
-      topic.startsWith(`${MqttPrefixUrl}/${deviceToken}/${mqttScopeEnum.attributes}`) &&
+      topic === `${MqttPrefixUrl}/${deviceToken}/${MqttScopeEnum.attributes}/downstream` &&
       (acc === MqttDeviceAction.READ || acc === MqttDeviceAction.SUBSCRIBE)
     ) {
       return { result: 'ok' };
     }
     if (
-      (topic.startsWith(`${MqttPrefixUrl}/${deviceToken}/${mqttScopeEnum.rpc}/oneway/request`) ||
-        topic.startsWith(`${MqttPrefixUrl}/${deviceToken}/${mqttScopeEnum.rpc}/twoway/request`)) &&
+      (topic.startsWith(`${MqttPrefixUrl}/${deviceToken}/${MqttScopeEnum.rpc}/oneway/request`) ||
+        topic.startsWith(`${MqttPrefixUrl}/${deviceToken}/${MqttScopeEnum.rpc}/twoway/request`)) &&
       (acc === MqttDeviceAction.READ || acc === MqttDeviceAction.SUBSCRIBE)
     ) {
       return { result: 'ok' };
     }
     if (
-      (topic.startsWith(`${MqttPrefixUrl}/${deviceToken}/${mqttScopeEnum.rpc}/oneway/response`) ||
-        topic.startsWith(`${MqttPrefixUrl}/${deviceToken}/${mqttScopeEnum.rpc}/twoway/response`)) &&
+      (topic.startsWith(`${MqttPrefixUrl}/${deviceToken}/${MqttScopeEnum.rpc}/oneway/response`) ||
+        topic.startsWith(`${MqttPrefixUrl}/${deviceToken}/${MqttScopeEnum.rpc}/twoway/response`)) &&
       acc === MqttDeviceAction.WRITE
+    ) {
+      return { result: 'ok' };
+    }
+    if (
+      (topic.startsWith(`${MqttPrefixUrl}/${deviceToken}/${MqttScopeEnum.attributes}/client/request`) ||
+        topic.startsWith(`${MqttPrefixUrl}/${deviceToken}/${MqttScopeEnum.attributes}/shared/request`)) &&
+      acc === MqttDeviceAction.WRITE
+    ) {
+      return { result: 'ok' };
+    }
+    if (
+      (topic.startsWith(`${MqttPrefixUrl}/${deviceToken}/${MqttScopeEnum.attributes}/client/response`) ||
+        topic.startsWith(`${MqttPrefixUrl}/${deviceToken}/${MqttScopeEnum.attributes}/shared/response`)) &&
+      (acc === MqttDeviceAction.READ || acc === MqttDeviceAction.SUBSCRIBE)
     ) {
       return { result: 'ok' };
     }

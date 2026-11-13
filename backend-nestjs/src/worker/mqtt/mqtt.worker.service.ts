@@ -1,12 +1,19 @@
+import { AttributeScopeEnum } from '@/attributes/constants/attribute.data';
 import { DeviceService } from '@/devices/device.service';
-import { mqttScopeEnum } from '@/mqtt/constants/mqtt.data';
+import { MqttScopeEnum } from '@/mqtt/constants/mqtt.data';
 import { RateLimitService } from '@/rate-limit/rate-limit.service';
+import { RedisService } from '@/redis/redis.service';
 import { MqttPrefixUrl } from '@/shared/configs/api-prefix.config';
-import { isEnumGuard } from '@/shared/utils/common.util';
+import { isEnumGuard, validateInstance } from '@/shared/utils/common.util';
+import { MqttPublish } from '@/shared/utils/mqtt.util';
+import { RpcPersistentUtil } from '@/shared/utils/rpc.util';
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { connect, MqttClient } from 'mqtt';
+import { AttributeWorkerService } from '../attributes/attribute.worker.service';
 import { RpcWorkerService } from '../rpc/rpc.worker.service';
+import { MqttGetAttributeDto } from './dto/mqtt.dto';
 
 @Injectable()
 export class MqttWorkerService implements OnModuleInit {
@@ -17,6 +24,9 @@ export class MqttWorkerService implements OnModuleInit {
     private readonly deviceService: DeviceService,
     private readonly rpcWorkerService: RpcWorkerService,
     private readonly rateLimitService: RateLimitService,
+    private readonly attributeWorkerService: AttributeWorkerService,
+    private readonly eventEmitter: EventEmitter2,
+    private readonly redisService: RedisService,
   ) {}
 
   onModuleInit() {
@@ -33,7 +43,8 @@ export class MqttWorkerService implements OnModuleInit {
       this.logger.log('Connected to CloudMQTT');
       const topics: string[] = [
         `${MqttPrefixUrl}/status/response/+`,
-        `${MqttPrefixUrl}/+/${mqttScopeEnum.rpc}/+/response/+/persistent`,
+        `${MqttPrefixUrl}/+/${MqttScopeEnum.rpc}/twoway/response/+`,
+        `${MqttPrefixUrl}/+/${MqttScopeEnum.attributes}/+/request/+`,
       ];
       topics.forEach((topic) => {
         this.client?.subscribe(topic, { qos: 1 }, (err) => {
@@ -74,7 +85,7 @@ export class MqttWorkerService implements OnModuleInit {
         return;
       }
       const scope = splitedTopic[3];
-      if (!isEnumGuard(scope, mqttScopeEnum)) {
+      if (!isEnumGuard(scope, MqttScopeEnum)) {
         this.logger.error(`invalid scope: ${scope}`);
         return;
       }
@@ -82,15 +93,31 @@ export class MqttWorkerService implements OnModuleInit {
       if (!device) {
         return;
       }
-      const message: unknown = JSON.parse(messageStr);
-      if (scope === mqttScopeEnum.rpc && splitedTopic.length > 6) {
-        if (splitedTopic[4] === 'oneway') return;
+      if (scope === MqttScopeEnum.rpc && splitedTopic.length > 6) {
         const rpcId = splitedTopic[6];
-        if (splitedTopic.length > 7 && splitedTopic[7] === 'persistent') {
-          // share group
-          const isAllowed = await this.rateLimitService.isAllowed(`mqtt:rpcp:${device.id}`, 6, 2);
-          if (!isAllowed) return;
-          return await this.rpcWorkerService.handlePersistentResponse(device, rpcId, message);
+        const isPersistent = await RpcPersistentUtil.isRpcPersistent(this.redisService, rpcId);
+        if (!isPersistent) return;
+        const isAllowed = await this.rateLimitService.isAllowed(`mqtt:rpcp:${device.id}`, 10, 3);
+        if (!isAllowed) return;
+        return await this.rpcWorkerService.handlePersistentResponse(device, rpcId, messageStr);
+      } else if (scope === MqttScopeEnum.attributes && splitedTopic.length > 6) {
+        const attScope = splitedTopic[4];
+        const attRqId = splitedTopic[6];
+        const payload = validateInstance(MqttGetAttributeDto, JSON.parse(messageStr));
+        if (attScope === 'client') {
+          const data = await this.attributeWorkerService.getAttributeDataWithFilter(
+            device.id,
+            AttributeScopeEnum.CLIENT,
+            payload.keys,
+          );
+          MqttPublish.replyClientAttributes(this.eventEmitter, device.token, attRqId, data);
+        } else if (attScope === 'shared') {
+          const data = await this.attributeWorkerService.getAttributeDataWithFilter(
+            device.id,
+            AttributeScopeEnum.SHARED,
+            payload.keys,
+          );
+          MqttPublish.replySharedAttributes(this.eventEmitter, device.token, attRqId, data);
         }
       }
     } catch (error) {

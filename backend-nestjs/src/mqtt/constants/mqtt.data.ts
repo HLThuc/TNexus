@@ -32,7 +32,7 @@ export type MqttAclPayload = {
   username: string;
 };
 
-export enum mqttScopeEnum {
+export enum MqttScopeEnum {
   telemetry = 'telemetry',
   attributes = 'attributes',
   rpc = 'rpc',

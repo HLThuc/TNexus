@@ -19,7 +19,13 @@ export class RpcWorkerService {
     private readonly eventEmitter: EventEmitter2,
   ) {}
 
-  async handlePersistentResponse(device: DeviceData, rpcId: string, data: unknown): Promise<void> {
+  async handlePersistentResponse(device: DeviceData, rpcId: string, dataStr: string): Promise<void> {
+    let data: unknown = '';
+    try {
+      data = JSON.parse(dataStr);
+    } catch {
+      return;
+    }
     if (!isNullableJsonb(data)) return;
     const rpcPers = await this.rpcPersistentRepository.findOne({
       where: {
@@ -74,6 +80,6 @@ export class RpcWorkerService {
     const rpcPers = queuedRpc[0];
     const rpc = rpcPers[0];
     const device = await this.deviceService.validateAndGetDevice(deviceId);
-    MqttPublish.rpc(this.eventEmitter, device.token, rpc.is_two_way, rpc.id, true, rpc.request);
+    MqttPublish.rpc(this.eventEmitter, device.token, rpc.is_two_way, rpc.id, rpc.request);
   }
 }

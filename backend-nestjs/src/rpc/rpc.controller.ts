@@ -10,7 +10,7 @@ import { CurrentUserDto } from '@/users/dto/user.dto';
 import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
-import { rpcRequestDto } from './dto/rpc.dto';
+import { RpcRequestDto } from './dto/rpc.dto';
 import { RpcPersistent } from './entities/rpc-persistent.entity';
 import { RpcService } from './rpc.service';
 
@@ -61,7 +61,7 @@ export class RpcController {
     },
   })
   async sendRpcRequest(
-    @Body() body: rpcRequestDto,
+    @Body() body: RpcRequestDto,
     @Param() param: DeviceIdDto,
     @CurrentUser() currentUser: CurrentUserDto,
   ): Promise<{ success: boolean; data: unknown; message?: string }> {
@@ -113,7 +113,7 @@ export class RpcController {
     },
   })
   async sendTwowayRpcRequest(
-    @Body() body: rpcRequestDto,
+    @Body() body: RpcRequestDto,
     @Param() param: DeviceIdDto,
     @CurrentUser() currentUser: CurrentUserDto,
   ): Promise<{ success: boolean; data?: unknown; message?: string }> {

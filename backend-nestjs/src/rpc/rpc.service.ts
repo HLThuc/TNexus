@@ -1,9 +1,11 @@
 import { JwtPayload } from '@/auth/constants/auth.data';
 import { DeviceStatusEnum } from '@/devices/constants/device.data';
 import { DeviceService } from '@/devices/device.service';
+import { RedisService } from '@/redis/redis.service';
 import { ExceptionMessages } from '@/shared/data/common.constant';
 import { PaginationResponse } from '@/shared/dto/pagination.dto';
 import { MqttPublish } from '@/shared/utils/mqtt.util';
+import { RpcPersistentUtil } from '@/shared/utils/rpc.util';
 import {
   BadRequestException,
   Injectable,
@@ -28,6 +30,7 @@ export class RpcService implements OnModuleInit {
     private readonly configService: ConfigService,
     private readonly eventEmitter: EventEmitter2,
     private readonly deviceService: DeviceService,
+    private readonly redisService: RedisService,
     @InjectRepository(RpcPersistent)
     private readonly rpcPersistentRepository: Repository<RpcPersistent>,
     @InjectDataSource()
@@ -86,10 +89,9 @@ export class RpcService implements OnModuleInit {
     const currentRpcId = randomUUID();
     if (persistent) {
       const savedRpcPersistent = await this.saveRpcPersistent(deviceId, rpcRequest, false);
-      MqttPublish.rpc(this.eventEmitter, device.token, false, savedRpcPersistent.id, true, data);
       return savedRpcPersistent.id;
     }
-    MqttPublish.rpc(this.eventEmitter, device.token, false, currentRpcId, false, data);
+    MqttPublish.rpc(this.eventEmitter, device.token, false, currentRpcId, data);
   }
 
   async sendRpcTwowayRequest(
@@ -101,7 +103,8 @@ export class RpcService implements OnModuleInit {
     const device = await this.deviceService.validateDeviceOwnership(deviceId, currentUser);
     if (persistent) {
       const savedRpcPersistent = await this.saveRpcPersistent(deviceId, rpcRequest, true);
-      MqttPublish.rpc(this.eventEmitter, device.token, true, savedRpcPersistent.id, true, data);
+      await RpcPersistentUtil.saveRpcPersistentId(this.redisService, savedRpcPersistent.id, savedRpcPersistent.timeout);
+      MqttPublish.rpc(this.eventEmitter, device.token, true, savedRpcPersistent.id, data);
       return { id: savedRpcPersistent.id };
     }
     const currentRpcId = randomUUID();
@@ -114,7 +117,7 @@ export class RpcService implements OnModuleInit {
         Math.min(this.maxTimeout, timeout * 1000),
       );
       this.pendingRequests.set(currentRpcId, { resolve, reject, timer });
-      MqttPublish.rpc(this.eventEmitter, device.token, true, currentRpcId, false, data);
+      MqttPublish.rpc(this.eventEmitter, device.token, true, currentRpcId, data);
     });
     return { data: result };
   }

@@ -40,6 +40,16 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     end
     return data
   `;
+  private readonly luaHgetDel = `
+    local hashKey = KEYS[1]
+    local fieldKey = KEYS[2]
+    local data = redis.call('HGET', hashKey, fieldKey)
+    if not data then
+      return nil
+    end
+    redis.call('HDEL', hashKey, fieldKey)
+    return data
+  `;
   private logger = new Logger(RedisService.name);
   private client!: Redis;
   private pubSubClient!: Redis;
@@ -146,6 +156,12 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   async hgetex(hkey: string, fieldKey: string, seconds: number): Promise<string | number | null> {
     const result = await this.client.eval(this.luaHgetExp, 2, hkey, fieldKey, seconds);
     if (typeof result === 'string' || typeof result === 'number') return result;
+    return null;
+  }
+
+  async hgetdel(hkey: string, fieldKey: string): Promise<string | number | null> {
+    const result = await this.client.eval(this.luaHgetDel, 2, hkey, fieldKey);
+    if (typeof result === 'string' || typeof result === 'number' || result === null) return result;
     return null;
   }
 

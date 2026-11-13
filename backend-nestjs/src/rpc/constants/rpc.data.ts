@@ -1,5 +1,5 @@
 import { TelemetryBodyData } from '@/telemetry/constants/telemetry.data';
-import { rpcRequestDto } from '../dto/rpc.dto';
+import { RpcRequestDto } from '../dto/rpc.dto';
 
 export type RpcPendingRequest = {
   resolve: (data: any) => void;
@@ -7,7 +7,7 @@ export type RpcPendingRequest = {
   timer: NodeJS.Timeout;
 };
 
-export type RpcRequest = InstanceType<typeof rpcRequestDto>;
+export type RpcRequest = InstanceType<typeof RpcRequestDto>;
 
 export enum RpcPersistentStatusEnum {
   SUCCESSFUL = 'SUCCESSFUL',

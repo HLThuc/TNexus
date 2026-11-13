@@ -30,6 +30,9 @@ export class RpcPersistent {
   @Column({ name: 'expires_at', type: 'timestamptz' })
   expiresAt!: Date;
 
+  /**
+   * unit: second
+   */
   @Column({ type: 'int' })
   timeout!: number;
 

@@ -95,7 +95,8 @@ export class MqttWorkerController implements OnModuleInit {
       throw new UnauthorizedException(ExceptionMessages.FORBIDDEN_TOPIC);
     }
     if (
-      topic.startsWith(`${MqttPrefixUrl}/${deviceToken}/${MqttScopeEnum.telemetry}`) &&
+      (topic === `${MqttPrefixUrl}/${deviceToken}/${MqttScopeEnum.telemetry}` ||
+        topic === `${MqttPrefixUrl}/${deviceToken}/${MqttScopeEnum.attributes}`) &&
       acc === MqttDeviceAction.WRITE
     ) {
       return { result: 'ok' };

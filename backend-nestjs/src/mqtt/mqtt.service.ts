@@ -1,3 +1,5 @@
+import { AttributeService } from '@/attributes/attribute.service';
+import { AttributeScopeEnum } from '@/attributes/constants/attribute.data';
 import { DeviceService } from '@/devices/device.service';
 import { RateLimitService } from '@/rate-limit/rate-limit.service';
 import { RpcService } from '@/rpc/rpc.service';
@@ -19,6 +21,7 @@ export class MqttService implements OnModuleInit {
     private readonly telemetryService: TelemetryService,
     private readonly rpcService: RpcService,
     private readonly rateLimitService: RateLimitService,
+    private readonly attributeService: AttributeService,
   ) {}
 
   onModuleInit() {
@@ -35,6 +38,7 @@ export class MqttService implements OnModuleInit {
       this.logger.log('Connected to CloudMQTT');
       const topics: string[] = [
         `$share/telemetry-group/${MqttPrefixUrl}/+/${MqttScopeEnum.telemetry}`,
+        `$share/attribute-group/${MqttPrefixUrl}/+/${MqttScopeEnum.attributes}`,
         `${MqttPrefixUrl}/+/${MqttScopeEnum.rpc}/twoway/response/+`,
         `${MqttPrefixUrl}/status/response/+`,
       ];
@@ -94,6 +98,11 @@ export class MqttService implements OnModuleInit {
         await this.telemetryService.saveData(device.id, {
           data: message,
         });
+      } else if (scope === MqttScopeEnum.attributes) {
+        if (!isPlainObject(message)) return;
+        const isAllowed = await this.rateLimitService.isAllowed(`mqtt:tl:${device.id}`, 2, 2);
+        if (!isAllowed) return;
+        await this.attributeService.saveAttribute(device.id, AttributeScopeEnum.CLIENT, { data: message });
       } else if (scope === MqttScopeEnum.rpc && splitedTopic.length > 6) {
         if (splitedTopic[4] === 'oneway') return;
         const rpcId = splitedTopic[6];

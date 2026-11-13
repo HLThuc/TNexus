@@ -8,7 +8,7 @@ import { PublishMqttListener } from './listeners/publish.listener';
 import { MqttService } from './mqtt.service';
 
 @Module({
-  imports: [DeviceModule, AttributesModule, TelemetryModule, RpcModule, RateLimitModule],
+  imports: [DeviceModule, AttributesModule, TelemetryModule, RpcModule, RateLimitModule, AttributesModule],
   controllers: [],
   providers: [MqttService, PublishMqttListener],
 })

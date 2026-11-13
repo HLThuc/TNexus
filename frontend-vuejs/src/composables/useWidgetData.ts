@@ -86,7 +86,7 @@ export function useWidgetData(
       if (scope === 'RPC') {
         await apiRequest(`/rpc/oneway/devices/${encodeURIComponent(deviceId)}`, {
           method: 'POST',
-          body: JSON.stringify({ timeout: 5, persistent: false, data }),
+          body: JSON.stringify({ timeout: 5, persistent: false, data: actionPressValue }),
         })
       } else if (scope === 'TELEMETRY') {
         await apiRequest(`/telemetry/devices/${encodeURIComponent(deviceId)}`, {

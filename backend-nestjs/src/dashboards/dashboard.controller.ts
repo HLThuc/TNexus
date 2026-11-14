@@ -57,9 +57,9 @@ export class DashboardController {
   async createDashboard(
     @Body() body: CreateDashboardDto,
     @CurrentUser() currentUser: CurrentUserDto,
-  ): Promise<{ success: boolean }> {
-    await this.dashboardService.createDashboard(body, currentUser);
-    return { success: true };
+  ): Promise<{ success: boolean; data: Dashboard }> {
+    const data = await this.dashboardService.createDashboard(body, currentUser);
+    return { success: true, data };
   }
 
   @Get()

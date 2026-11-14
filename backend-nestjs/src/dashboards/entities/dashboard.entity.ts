@@ -4,16 +4,23 @@ import {
   CreateDateColumn,
   DeleteDateColumn,
   Entity,
+  Index,
   JoinColumn,
+  ManyToOne,
   OneToOne,
-  PrimaryColumn,
+  PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
-import { WidgetUnion } from '../dto/dashboard.dto';
+import { CustomDashboard } from './custom-dashboard.entity';
+import { PresetDashboard } from './preset-dashboard.entity';
 
 @Entity('dashboards')
 export class Dashboard {
-  @PrimaryColumn({ name: 'user_id', type: 'bigint' })
+  @PrimaryGeneratedColumn({ type: 'bigint' })
+  id!: string;
+
+  @Column({ name: 'user_id', type: 'bigint' })
+  @Index()
   userId!: string;
 
   @Column()
@@ -22,11 +29,8 @@ export class Dashboard {
   @Column({ name: 'is_custom', type: 'bool' })
   isCustom!: boolean;
 
-  @Column({ name: 'preset_config', type: 'jsonb' })
-  presetConfig!: WidgetUnion[] | null;
-
-  @Column({ name: 'custom_html', type: 'text' })
-  customHtml!: string | null;
+  @Column({ name: 'is_default', type: 'bool' })
+  isDefault!: boolean;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;
@@ -37,7 +41,13 @@ export class Dashboard {
   @DeleteDateColumn({ name: 'deleted_at', type: 'timestamptz' })
   deletedAt!: Date | null;
 
-  @OneToOne(() => User, (user) => user.dashboard, { onDelete: 'CASCADE' })
+  @ManyToOne(() => User, (user) => user.dashboard, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'user_id' })
   user?: User;
+
+  @OneToOne(() => PresetDashboard, (presetDashboard) => presetDashboard.dashboard)
+  presetDashboard?: PresetDashboard;
+
+  @OneToOne(() => CustomDashboard, (customDashboard) => customDashboard.dashboard)
+  customDashboard?: CustomDashboard;
 }

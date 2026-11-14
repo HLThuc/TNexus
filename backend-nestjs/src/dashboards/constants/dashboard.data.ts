@@ -1,6 +1,11 @@
-import { CreateDashboardDto } from '../dto/dashboard.dto';
+import { CreateDashboardDto, ListDashboardDto, UpdateDashboardDto } from '../dto/dashboard.dto';
 
 export type CreateDashboardData = InstanceType<typeof CreateDashboardDto>;
+export type UpdateDashboardData = InstanceType<typeof UpdateDashboardDto>;
+
+export type GetDashboardData = InstanceType<typeof CreateDashboardDto> & {
+  id: string;
+};
 
 export enum DashboardButtonEnum {
   TOGGLE_BUTTON = 'TOGGLE_BUTTON',
@@ -26,3 +31,5 @@ export enum DashboardTargetWithoutRpcScope {
   SERVER_ATTRIBUTE = 'SERVER_ATTRIBUTE',
   SHARED_ATTRIBUTE = 'SHARED_ATTRIBUTE',
 }
+
+export type ListDashboardData = InstanceType<typeof ListDashboardDto>;

@@ -90,14 +90,18 @@ export const sendValueExample = {
 
 export const dashboardPresetExample1 = {
   name: 'my first dashboard',
+  userId: '1',
   isCustom: false,
+  isDefault: false,
   presetConfig: [toggleButtonExample],
   customHtml: null,
 };
 
 export const dashboardPresetExample2 = {
   name: 'full smart home dashboard',
+  userId: '1',
   isCustom: false,
+  isDefault: false,
   presetConfig: [
     toggleButtonExample,
     singlePressButtonExample,
@@ -112,7 +116,16 @@ export const dashboardPresetExample2 = {
 
 export const dashboardCustomExample = {
   name: 'my custom dashboard',
+  userId: '1',
   isCustom: true,
+  isDefault: false,
   presetConfig: null,
   customHtml: '<div><h1>Hello</h1><script>console.log("custom")</script></div>',
+};
+
+export const emptyDashboard = {
+  name: 'my first dashboard',
+  userId: '1',
+  isCustom: false,
+  isDefault: false,
 };

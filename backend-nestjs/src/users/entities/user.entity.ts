@@ -80,6 +80,6 @@ export class User {
   @OneToOne(() => UserEventPointer, (userEventPointer) => userEventPointer.user)
   userEventPointer?: UserEventPointer;
 
-  @OneToOne(() => Dashboard, (dashboard) => dashboard.user)
+  @OneToMany(() => Dashboard, (dashboard) => dashboard.user)
   dashboard?: Dashboard;
 }

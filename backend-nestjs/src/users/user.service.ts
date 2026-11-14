@@ -368,6 +368,15 @@ export class UserService implements OnModuleInit {
     return [superAdminId, user.parentId, user.id];
   }
 
+  async getDirectChildIds(id: string): Promise<string[]> {
+    const users = await this.userRepository
+      .createQueryBuilder('u')
+      .select('u.id')
+      .where('u.parentId = :id', { id })
+      .getMany();
+    return users.map((u) => u.id);
+  }
+
   async isDeleted(id: string): Promise<boolean> {
     const hkey = 'user-deleted';
     const ttl = 3 * 60 * 60;

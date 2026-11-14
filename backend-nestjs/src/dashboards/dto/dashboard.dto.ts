@@ -8,7 +8,10 @@ import {
   IsEnum,
   IsNotEmpty,
   IsNumber,
+  IsOptional,
   IsString,
+  Matches,
+  Max,
   MaxLength,
   Min,
   ValidateIf,
@@ -182,6 +185,12 @@ export type WidgetUnion =
   | SendValueDto;
 
 export class CreateDashboardDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(19)
+  @Matches(/^\d+$/)
+  userId?: string;
+
   @IsNotEmpty()
   @IsString()
   @MaxLength(150)
@@ -190,8 +199,11 @@ export class CreateDashboardDto {
   @IsBoolean()
   isCustom!: boolean;
 
+  @IsBoolean()
+  isDefault!: boolean;
+
+  @IsOptional()
   @ValidateIf((o: CreateDashboardDto) => o.isCustom === false)
-  @IsNotEmpty()
   @IsArray()
   @ArrayMaxSize(20)
   @ValidateNested({ each: true })
@@ -210,11 +222,79 @@ export class CreateDashboardDto {
       ],
     },
   })
-  presetConfig?: WidgetUnion[];
+  presetConfig?: WidgetUnion[] | null;
 
+  @IsOptional()
   @ValidateIf((o: CreateDashboardDto) => o.isCustom === true)
-  @IsNotEmpty()
   @IsString()
   @MaxLength(1024 * 1024, { message: 'customHtml cannot exceed 1MB' })
-  customHtml!: string | null;
+  customHtml?: string | null;
+}
+
+export class UpdateDashboardDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(19)
+  @Matches(/^\d+$/)
+  userId?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(150)
+  name?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  isCustom?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  isDefault?: boolean;
+
+  @IsOptional()
+  @ValidateIf((o: CreateDashboardDto) => o.isCustom === false)
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => WidgetBaseDto, {
+    keepDiscriminatorProperty: true,
+    discriminator: {
+      property: 'type',
+      subTypes: [
+        { value: ToggleButtonDto, name: DashboardButtonEnum.TOGGLE_BUTTON },
+        { value: SinglePressButtonDto, name: DashboardButtonEnum.SINGLE_PRESS_BUTTON },
+        { value: SwitchButtonDto, name: DashboardButtonEnum.SWITCH_BUTTON },
+        { value: SignalLedDto, name: DashboardButtonEnum.SIGNAL_LED },
+        { value: TextSwitchDto, name: DashboardButtonEnum.TEXT_SWITCH },
+        { value: ValueTableDto, name: DashboardButtonEnum.VALUE_TABLE },
+        { value: SendValueDto, name: DashboardButtonEnum.SEND_VALUE },
+      ],
+    },
+  })
+  presetConfig?: WidgetUnion[] | null;
+
+  @IsOptional()
+  @ValidateIf((o: CreateDashboardDto) => o.isCustom === true)
+  @IsString()
+  @MaxLength(1024 * 1024, { message: 'customHtml cannot exceed 1MB' })
+  customHtml?: string | null;
+}
+
+export class ListDashboardDto {
+  @IsOptional()
+  @Type(() => String)
+  @IsString()
+  lastId?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(1)
+  @Max(100)
+  limit?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(150)
+  keyword?: string;
 }

@@ -2,20 +2,24 @@ import { CurrentUser } from '@/auth/decorators/current-user.decorator';
 import { UserRateLimit } from '@/rate-limit/constants/rate-limit.data';
 import { UserRateLimitGuard } from '@/rate-limit/guards/user-rate-limit.guard';
 import { ApiV1Prefix } from '@/shared/configs/api-prefix.config';
+import { bigIntIdDto } from '@/shared/dto/common.dto';
+import { CursorBasedPagiResponse } from '@/shared/dto/pagination.dto';
 import { CurrentUserDto } from '@/users/dto/user.dto';
-import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
-import { ApiBearerAuth, ApiBody, ApiExcludeController, ApiOperation, ApiResponse } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiBody, ApiOperation, ApiParam, ApiQuery, ApiResponse } from '@nestjs/swagger';
+import { GetDashboardData } from './constants/dashboard.data';
 import {
   dashboardCustomExample,
   dashboardPresetExample1,
   dashboardPresetExample2,
+  emptyDashboard,
 } from './constants/dashboard.example';
 import { DashboardService } from './dashboard.service';
-import { CreateDashboardDto } from './dto/dashboard.dto';
+import { CreateDashboardDto, ListDashboardDto } from './dto/dashboard.dto';
 import { Dashboard } from './entities/dashboard.entity';
 
-@ApiExcludeController()
+// @ApiExcludeController()
 @Controller(`${ApiV1Prefix}/dashboards`)
 @ApiBearerAuth('JWT-auth')
 @UseGuards(AuthGuard('jwt'), UserRateLimitGuard)
@@ -25,12 +29,13 @@ export class DashboardController {
   @Post()
   @UserRateLimit(4, 5)
   @ApiOperation({
-    summary: 'Create or update user dashboard',
-    description: 'Upsert dashboard configuration for the current user. Each user can only have one dashboard.',
+    summary: 'Create a dashboard',
+    description: '',
   })
   @ApiBody({
     description: 'Update dash board',
     examples: {
+      Dashboard: { value: emptyDashboard },
       'Full Preset': { value: dashboardPresetExample2 },
       'Single Toggle': { value: dashboardPresetExample1 },
       'Custom HTML': { value: dashboardCustomExample },
@@ -38,7 +43,7 @@ export class DashboardController {
   })
   @ApiResponse({
     status: 201,
-    description: 'The rule has been successfully created.',
+    description: '',
     content: {
       'application/json': {
         examples: {
@@ -49,24 +54,60 @@ export class DashboardController {
       },
     },
   })
-  async updateDashboard(
+  async createDashboard(
     @Body() body: CreateDashboardDto,
     @CurrentUser() currentUser: CurrentUserDto,
   ): Promise<{ success: boolean }> {
-    await this.dashboardService.updateDashboard(body, currentUser.id);
+    await this.dashboardService.createDashboard(body, currentUser);
     return { success: true };
   }
 
   @Get()
-  @UserRateLimit(4, 5)
   @ApiOperation({
-    summary: 'Get current user dashboard',
-    description:
-      'Retrieve the dashboard configuration of the current user based on the `userId` from the JWT payload. Returns `null` if the user has not created a dashboard yet.',
+    summary: 'List dashboard',
+    description: 'Retrieve the list of the dashboard',
+  })
+  @ApiQuery({
+    name: 'lastId',
+    required: false,
+    type: String,
+    description: 'last item id (e.g. 1, 2...). Default: use page',
+  })
+  @ApiQuery({
+    name: 'limit',
+    required: false,
+    type: Number,
+    description: 'Number of items per page (e.g. 10, 20...). Default: 10',
+  })
+  @ApiQuery({
+    name: 'keyword',
+    required: false,
+    type: String,
+    description: 'search keywords, search by name, case-insensitive',
+  })
+  async listDashboard(
+    @Query() query: ListDashboardDto,
+    @CurrentUser() currentUser: CurrentUserDto,
+  ): Promise<{ success: boolean; data: Dashboard[]; pagination: CursorBasedPagiResponse }> {
+    const result = await this.dashboardService.listDashboard(query, currentUser);
+    return { success: true, ...result };
+  }
+
+  @Get(':id')
+  @UserRateLimit(4, 5)
+  @ApiParam({
+    name: 'id',
+    required: true,
+    type: String,
+    description: 'dashboard id (e.g. 1, 2...)',
+  })
+  @ApiOperation({
+    summary: 'Get dashboard detail',
+    description: 'Retrieve the dashboard detail configuration',
   })
   @ApiResponse({
     status: 201,
-    description: 'The rule has been successfully created.',
+    description: '',
     content: {
       'application/json': {
         examples: {
@@ -174,11 +215,67 @@ export class DashboardController {
   })
   async getDashboard(
     @CurrentUser() currentUser: CurrentUserDto,
-  ): Promise<{ success: boolean; data: Partial<Dashboard> | null }> {
-    const data = await this.dashboardService.getDashboard(currentUser.id);
+    @Param() param: bigIntIdDto,
+  ): Promise<{ success: boolean; data: GetDashboardData }> {
+    const data = await this.dashboardService.getDashboard(param.id, currentUser);
     return {
       success: true,
       data,
     };
+  }
+
+  @Put(':id')
+  @UserRateLimit(4, 5)
+  @ApiParam({
+    name: 'id',
+    required: true,
+    type: String,
+    description: 'dashboard id (e.g. 1, 2...)',
+  })
+  @ApiOperation({
+    summary: 'Update dashboard',
+    description: '',
+  })
+  @ApiBody({
+    description: 'Update dashboard',
+    examples: {
+      'Full Preset': { value: dashboardPresetExample2 },
+      'Single Toggle': { value: dashboardPresetExample1 },
+      'Custom HTML': { value: dashboardCustomExample },
+    },
+  })
+  @ApiResponse({
+    status: 201,
+    description: '',
+    content: {
+      'application/json': {
+        examples: {
+          createOrUpdateDashBoard: {
+            value: { success: true },
+          },
+        },
+      },
+    },
+  })
+  async updateDashboard(
+    @Body() body: CreateDashboardDto,
+    @CurrentUser() currentUser: CurrentUserDto,
+    @Param() param: bigIntIdDto,
+  ): Promise<{ success: boolean }> {
+    await this.dashboardService.updateDashboard(param.id, body, currentUser);
+    return { success: true };
+  }
+
+  @Delete(':id')
+  @UserRateLimit(4, 5)
+  @ApiParam({
+    name: 'id',
+    required: true,
+    type: String,
+    description: 'dashboard id (e.g. 1, 2...)',
+  })
+  async deleteDashboard(@CurrentUser() currentUser: CurrentUserDto, @Param() param: bigIntIdDto) {
+    const sucess = await this.dashboardService.deleteDashboard(param.id, currentUser);
+    return { sucess };
   }
 }

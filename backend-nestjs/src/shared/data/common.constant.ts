@@ -117,4 +117,8 @@ export enum ExceptionMessages {
   OTP_INCORRECT = 'Incorrect OTP!',
   TOKEN_EXPIRED = 'The token has expired or does not exist!',
   TOKEN_INCORRECT = 'Incorrect token!',
+
+  // Dashboard
+  DASHBOARD_NOT_FOUND = 'dashboard not found',
+  MAX_DASHBOARDS_REACHED = 'You have reached the maximum allowed dashboards for your account.',
 }

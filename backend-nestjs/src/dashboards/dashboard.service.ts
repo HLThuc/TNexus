@@ -102,7 +102,7 @@ export class DashboardService implements OnModuleInit {
       query.where('db.userId IN (:...userIds)', { userIds: childUsers });
     }
     if (keyword) {
-      query.andWhere('db.name ILIKE :keyword', { keyword });
+      query.andWhere('db.name ILIKE :keyword', { keyword: `%${keyword}%` });
     }
     if (lastId !== undefined) {
       query.andWhere('db.id > :lastId', { lastId });

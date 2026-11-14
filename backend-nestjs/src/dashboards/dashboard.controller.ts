@@ -7,7 +7,15 @@ import { CursorBasedPagiResponse } from '@/shared/dto/pagination.dto';
 import { CurrentUserDto } from '@/users/dto/user.dto';
 import { Body, Controller, Delete, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
-import { ApiBearerAuth, ApiBody, ApiOperation, ApiParam, ApiQuery, ApiResponse } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiBody,
+  ApiExcludeController,
+  ApiOperation,
+  ApiParam,
+  ApiQuery,
+  ApiResponse,
+} from '@nestjs/swagger';
 import { GetDashboardData } from './constants/dashboard.data';
 import {
   dashboardCustomExample,
@@ -19,7 +27,7 @@ import { DashboardService } from './dashboard.service';
 import { CreateDashboardDto, ListDashboardDto } from './dto/dashboard.dto';
 import { Dashboard } from './entities/dashboard.entity';
 
-// @ApiExcludeController()
+@ApiExcludeController()
 @Controller(`${ApiV1Prefix}/dashboards`)
 @ApiBearerAuth('JWT-auth')
 @UseGuards(AuthGuard('jwt'), UserRateLimitGuard)
@@ -63,6 +71,7 @@ export class DashboardController {
   }
 
   @Get()
+  @UserRateLimit(20, 20)
   @ApiOperation({
     summary: 'List dashboard',
     description: 'Retrieve the list of the dashboard',
@@ -94,7 +103,7 @@ export class DashboardController {
   }
 
   @Get(':id')
-  @UserRateLimit(4, 5)
+  @UserRateLimit(20, 20)
   @ApiParam({
     name: 'id',
     required: true,

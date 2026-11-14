@@ -2,12 +2,26 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import type { UserProfile } from '@/types/user'
 
-const props = defineProps<{
-  users: UserProfile[]
-  modelValue: string
-  isLoading: boolean
-  error: string
-}>()
+const props = withDefaults(
+  defineProps<{
+    users: UserProfile[]
+    modelValue: string
+    isLoading: boolean
+    error: string
+    label?: string
+    hint?: string
+    showLabel?: boolean
+    showAdminBadge?: boolean
+    idPrefix?: string
+  }>(),
+  {
+    label: 'Owner',
+    hint: 'Only admins can assign this device to another user.',
+    showLabel: true,
+    showAdminBadge: true,
+    idPrefix: 'create-device-owner',
+  },
+)
 
 const emit = defineEmits<{
   'update:modelValue': [value: string]
@@ -17,6 +31,7 @@ const emit = defineEmits<{
 const ownerSearch = ref('')
 const isOpen = ref(false)
 const controlElement = ref<HTMLElement | null>(null)
+const optionsId = `${props.idPrefix}-options`
 
 const selectedOwner = computed(
   () => props.users.find((user) => user.id === props.modelValue) || null,
@@ -61,9 +76,9 @@ onUnmounted(() => document.removeEventListener('pointerdown', closeOnOutsideClic
 
 <template>
   <div class="create-owner-field">
-    <div class="create-owner-label-line">
-      <span class="create-owner-label">Owner</span>
-      <span class="create-admin-badge">
+    <div v-if="showLabel || showAdminBadge" class="create-owner-label-line">
+      <span v-if="showLabel" class="create-owner-label">{{ label }}</span>
+      <span v-if="showAdminBadge" class="create-admin-badge">
         <svg viewBox="0 0 16 16" aria-hidden="true">
           <path d="M8 1.8 13 3.7v3.2c0 3.2-2.1 5.4-5 7.1-2.9-1.7-5-3.9-5-7.1V3.7L8 1.8Z" />
           <path d="m5.7 7.8 1.5 1.5 3.1-3.1" />
@@ -86,7 +101,7 @@ onUnmounted(() => document.removeEventListener('pointerdown', closeOnOutsideClic
           />
         </div>
         <div
-          id="create-device-owner-options"
+          :id="optionsId"
           class="create-owner-options"
           role="listbox"
           aria-label="Available owners"
@@ -128,13 +143,13 @@ onUnmounted(() => document.removeEventListener('pointerdown', closeOnOutsideClic
         </div>
       </div>
       <button
-        id="create-device-owner"
+        :id="idPrefix"
         class="create-owner-trigger"
         type="button"
         :aria-label="`Owner: ${selectedOwner?.name || 'Select an owner'}`"
         :aria-expanded="isOpen"
         aria-haspopup="listbox"
-        aria-controls="create-device-owner-options"
+        :aria-controls="optionsId"
         @click="toggleDropdown"
       >
         <span class="create-owner-avatar" aria-hidden="true">
@@ -153,7 +168,7 @@ onUnmounted(() => document.removeEventListener('pointerdown', closeOnOutsideClic
         </svg>
       </button>
     </div>
-    <small class="create-owner-hint">Only admins can assign this device to another user.</small>
+    <small v-if="hint" class="create-owner-hint">{{ hint }}</small>
   </div>
 </template>
 

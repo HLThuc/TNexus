@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import CreateDeviceOwnerSelect from '@/components/CreateDeviceOwnerSelect.vue'
 import DashboardGrid from '@/components/dashboard/DashboardGrid.vue'
+import CreateDashboardModal from '@/components/dashboard/CreateDashboardModal.vue'
+import DashboardSelector from '@/components/dashboard/DashboardSelector.vue'
 import WidgetConfigModal from '@/components/dashboard/WidgetConfigModal.vue'
 import WidgetLibrary from '@/components/dashboard/WidgetLibrary.vue'
 import CustomCodeEditor from '@/components/dashboard-editor/CustomCodeEditor.vue'
@@ -9,17 +12,34 @@ import { useDashboard } from '@/composables/useDashboard'
 import { useCustomDashboard } from '@/composables/useCustomDashboard'
 import { webSocketContextKey } from '@/composables/useWebSocket'
 import { useWidgetData } from '@/composables/useWidgetData'
+import {
+  createDashboard as createDashboardRequest,
+  deleteDashboard as deleteDashboardRequest,
+} from '@/services/dashboards'
+import { getAllUsers, getCurrentUser, getUserById } from '@/services/users'
 import type { DashboardEditorMode } from '@/types/dashboardEditor'
-import { WIDGET_LIBRARY, widgetKey, type DashboardWidget, type WidgetType } from '@/types/dashboard'
+import {
+  WIDGET_LIBRARY,
+  widgetKey,
+  type DashboardSummary,
+  type DashboardWidget,
+  type WidgetType,
+} from '@/types/dashboard'
+import type { UserProfile } from '@/types/user'
 
 const {
   dashboard,
+  dashboards,
+  dashboardKeyword,
   widgets,
   devices,
   gridLayout,
   gridInstance,
   isLoading,
   isSaving,
+  isLoadingDashboardList,
+  isLoadingMoreDashboards,
+  hasMoreDashboards,
   isEditing,
   isPreviewing,
   isConfigOpen,
@@ -37,6 +57,8 @@ const {
   showPreview,
   backToEdit,
   loadDashboard,
+  loadDashboardList,
+  selectDashboard,
   saveDashboard,
   saveCustomDashboard,
   openConfig,
@@ -64,6 +86,141 @@ const { sendInputs, pendingPresses, toggleWidget, pressWidget, submitSendValue, 
 const canvas = ref<HTMLElement | null>(null)
 const { customHtml, customFrame, customPreviewSrcdoc, clearCustomSubscriptions } =
   useCustomDashboard(subscribeCustom)
+const users = ref<UserProfile[]>([])
+const currentUser = ref<UserProfile | null>(null)
+const ownerProfile = ref<UserProfile | null>(null)
+const selectedOwnerId = ref('')
+const isDefaultDashboard = computed({
+  get: () => dashboard.value?.isDefault ?? false,
+  set: (isDefault: boolean) => {
+    if (dashboard.value) dashboard.value.isDefault = isDefault
+  },
+})
+const isLoadingOwners = ref(false)
+const ownerError = ref('')
+const usersLoaded = ref(false)
+const isCreateModalOpen = ref(false)
+const isCreatingDashboard = ref(false)
+const isDeletingDashboard = ref(false)
+const createError = ref('')
+let ownerRequestId = 0
+
+async function loadOwnerUsers(): Promise<void> {
+  if (usersLoaded.value || isLoadingOwners.value) return
+  isLoadingOwners.value = true
+  ownerError.value = ''
+  try {
+    const allUsers = await getAllUsers()
+    if (currentUser.value && !allUsers.some((user) => user.id === currentUser.value?.id)) {
+      allUsers.unshift(currentUser.value)
+    }
+    users.value = allUsers
+    usersLoaded.value = true
+  } catch (error) {
+    ownerError.value = error instanceof Error ? error.message : 'Unable to load owners.'
+  } finally {
+    isLoadingOwners.value = false
+  }
+}
+
+async function changeDashboard(item: DashboardSummary): Promise<void> {
+  await selectDashboard(item.id, loadWidgetValues)
+}
+
+function openCreateDashboard(): void {
+  if (
+    editingMode.value &&
+    !window.confirm('Discard your unsaved changes and create a dashboard?')
+  ) {
+    return
+  }
+  if (editingMode.value) cancelCurrentEdit()
+  createError.value = ''
+  isCreateModalOpen.value = true
+}
+
+function searchDashboards(keyword: string): void {
+  void loadDashboardList(keyword, false)
+}
+
+function loadMoreDashboards(): void {
+  void loadDashboardList(dashboardKeyword.value, true)
+}
+
+async function createNewDashboard(payload: {
+  name: string
+  userId: string
+  isCustom: boolean
+}): Promise<void> {
+  if (isCreatingDashboard.value) return
+  isCreatingDashboard.value = true
+  createError.value = ''
+  try {
+    const created = await createDashboardRequest({
+      name: payload.name,
+      userId: payload.userId,
+      isCustom: payload.isCustom,
+      isDefault: false,
+    })
+    if (!created?.id) throw new Error('The server did not return the new dashboard ID.')
+    isCreateModalOpen.value = false
+    await loadDashboardList('', false)
+    await selectDashboard(created.id, loadWidgetValues)
+    customHtml.value = dashboard.value?.customHtml ?? ''
+  } catch (error) {
+    createError.value = error instanceof Error ? error.message : 'Unable to create the dashboard.'
+  } finally {
+    isCreatingDashboard.value = false
+  }
+}
+
+async function removeDashboard(item: DashboardSummary): Promise<void> {
+  if (isDeletingDashboard.value) return
+  if (!window.confirm(`Delete “${item.name}”? This cannot be undone.`)) return
+  isDeletingDashboard.value = true
+  try {
+    await deleteDashboardRequest(item.id)
+    const wasActive = dashboard.value?.id === item.id
+    if (wasActive) {
+      cancelCurrentEdit()
+      editingMode.value = null
+      customHtmlSnapshot = null
+    }
+    await loadDashboardList(wasActive ? '' : dashboardKeyword.value, false)
+    if (wasActive) {
+      const next = dashboards.value.find((candidate) => candidate.isDefault) ?? dashboards.value[0]
+      if (next) await selectDashboard(next.id, loadWidgetValues)
+      else {
+        dashboard.value = null
+        widgets.value = []
+        gridLayout.value = []
+        isPreviewing.value = false
+      }
+    }
+  } catch (error) {
+    errorMessage.value = error instanceof Error ? error.message : 'Unable to delete the dashboard.'
+  } finally {
+    isDeletingDashboard.value = false
+  }
+}
+
+watch(
+  dashboard,
+  async (value) => {
+    customHtml.value = value?.customHtml ?? ''
+    selectedOwnerId.value = value?.userId ?? ''
+    ownerProfile.value = null
+    const requestId = ++ownerRequestId
+    if (!value?.userId) return
+    try {
+      const profile = await getUserById(value.userId)
+      if (requestId === ownerRequestId) ownerProfile.value = profile
+    } catch {
+      if (requestId === ownerRequestId) ownerProfile.value = null
+    }
+  },
+  { immediate: true },
+)
 const editingMode = ref<DashboardEditorMode | null>(null)
 const previewMode = ref<DashboardEditorMode>('preset')
 const currentMode = computed<DashboardEditorMode>(
@@ -79,9 +236,11 @@ watch(
   { immediate: true },
 )
 let suppressWidgetClick = false
+let ownerIdSnapshot = ''
 
 function startEditing(): void {
   isPreviewing.value = false
+  ownerIdSnapshot = selectedOwnerId.value
   if (currentMode.value === 'custom') {
     editingMode.value = 'custom'
     customHtmlSnapshot = customHtml.value
@@ -125,6 +284,7 @@ function returnToEdit(): void {
 }
 
 async function saveCurrentDashboard(): Promise<void> {
+  if (dashboard.value) dashboard.value.userId = selectedOwnerId.value || dashboard.value.userId
   if (editingMode.value === 'custom') {
     await saveCustomDashboard(customHtml.value)
   } else {
@@ -133,6 +293,7 @@ async function saveCurrentDashboard(): Promise<void> {
   if (!errorMessage.value) {
     editingMode.value = null
     customHtmlSnapshot = null
+    ownerIdSnapshot = selectedOwnerId.value
   }
 }
 
@@ -140,6 +301,8 @@ function cancelCurrentEdit(): void {
   if (editingMode.value === 'preset') cancelEdit()
   else if (isEditing.value) cancelEdit()
   if (customHtmlSnapshot !== null) customHtml.value = customHtmlSnapshot
+  if (dashboard.value) dashboard.value.userId = ownerIdSnapshot
+  selectedOwnerId.value = ownerIdSnapshot
   editingMode.value = null
   customHtmlSnapshot = null
 }
@@ -199,8 +362,16 @@ function finishGridResize(): void {
 let customHtmlSnapshot: string | null = null
 
 onMounted(async () => {
+  void getCurrentUser()
+    .then((profile) => {
+      currentUser.value = profile
+      if (profile && !users.value.some((user) => user.id === profile.id))
+        users.value.unshift(profile)
+    })
+    .catch(() => {
+      // The dashboard remains usable if profile details are unavailable.
+    })
   await loadDashboard(loadWidgetValues)
-  customHtml.value = dashboard.value?.customHtml ?? ''
 })
 
 onBeforeUnmount(() => {
@@ -219,6 +390,21 @@ watch(
 
 <template>
   <WorkspaceLayout>
+    <template #header-title>
+      <DashboardSelector
+        :dashboards="dashboards"
+        :model-value="dashboard?.id ?? ''"
+        :active-name="dashboard?.name ?? ''"
+        :disabled="Boolean(editingMode)"
+        :is-loading="isLoadingDashboardList"
+        :is-loading-more="isLoadingMoreDashboards"
+        :has-more="hasMoreDashboards"
+        @select="changeDashboard"
+        @search="searchDashboards"
+        @load-more="loadMoreDashboards"
+      />
+    </template>
+
     <WidgetLibrary
       v-if="editingMode"
       :widgets="WIDGET_LIBRARY"
@@ -227,12 +413,36 @@ watch(
       @drag-start="startLibraryDrag"
     />
 
-    <section class="dashboard-page" aria-labelledby="dashboard-overview-title">
+    <section class="dashboard-page" aria-label="Dashboard workspace">
       <header class="dashboard-overview">
-        <div class="overview-copy">
-          <h2 id="dashboard-overview-title">System Overview</h2>
-          <p>Monitor live device metrics, telemetry, and system actions.</p>
+        <div class="dashboard-owner-area">
+          <span class="dashboard-owner-label">Owner:</span>
+          <CreateDeviceOwnerSelect
+            v-if="editingMode && dashboard"
+            v-model="selectedOwnerId"
+            :users="users"
+            :is-loading="isLoadingOwners"
+            :error="ownerError"
+            :show-label="false"
+            :show-admin-badge="false"
+            hint=""
+            id-prefix="dashboard-edit-owner"
+            @request-users="loadOwnerUsers"
+          />
+          <div v-else-if="ownerProfile" class="dashboard-owner-profile">
+            <span class="dashboard-owner-avatar" aria-hidden="true">
+              {{ (ownerProfile.name || ownerProfile.email || 'U').slice(0, 1).toUpperCase() }}
+            </span>
+            <span class="dashboard-owner-copy">
+              <strong>{{ ownerProfile.name || `User ${ownerProfile.id}` }}</strong>
+              <small>{{ ownerProfile.email || '—' }}</small>
+            </span>
+          </div>
+          <span v-else-if="dashboard" class="dashboard-owner-loading" role="status">
+            Loading owner…
+          </span>
         </div>
+
         <div class="dashboard-actions">
           <span v-if="statusMessage" class="save-notice" role="status">{{ statusMessage }}</span>
           <template v-if="editingMode">
@@ -248,6 +458,47 @@ watch(
               </svg>
               {{ isSaving ? 'Saving…' : 'Save' }}
             </button>
+            <label
+              v-if="dashboard"
+              class="dashboard-default-toggle"
+              :class="{ 'is-disabled': isSaving || isDeletingDashboard }"
+            >
+              <input
+                v-model="isDefaultDashboard"
+                type="checkbox"
+                :disabled="isSaving || isDeletingDashboard"
+                aria-label="Set this dashboard as default"
+              />
+              <span>Default</span>
+            </label>
+            <button
+              v-if="dashboard"
+              class="button button--delete"
+              type="button"
+              :disabled="isSaving || isDeletingDashboard"
+              title="Delete this dashboard"
+              @click="
+                removeDashboard({
+                  id: dashboard.id ?? '',
+                  userId: dashboard.userId ?? '',
+                  name: dashboard.name ?? 'this dashboard',
+                  isDefault: dashboard.isDefault ?? false,
+                })
+              "
+            >
+              <svg viewBox="0 0 20 20" aria-hidden="true">
+                <path d="M4 6h12M8 6V4h4v2m2 0-.6 10H6.6L6 6m2.5 3v4m3-4v4" />
+              </svg>
+              Delete
+            </button>
+            <button
+              class="button button--cancel"
+              type="button"
+              :disabled="isSaving || isDeletingDashboard"
+              @click="cancelCurrentEdit"
+            >
+              Cancel
+            </button>
             <button class="button" type="button" @click="switchEditingMode">
               {{ editingMode === 'custom' ? 'Preset' : 'Custom' }}
             </button>
@@ -258,12 +509,9 @@ watch(
               </svg>
               Preview
             </button>
-            <button class="button button--cancel" type="button" @click="cancelCurrentEdit">
-              Cancel
-            </button>
           </template>
           <button
-            v-else
+            v-else-if="dashboard"
             class="button"
             type="button"
             :disabled="isLoading"
@@ -277,8 +525,18 @@ watch(
             </svg>
             {{ isPreviewing ? 'Back to Edit' : 'Edit' }}
           </button>
+          <button
+            v-if="!editingMode"
+            class="button button--primary"
+            type="button"
+            :disabled="isLoading"
+            @click="openCreateDashboard"
+          >
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>
+            Create New
+          </button>
           <span
-            v-if="currentMode !== 'custom'"
+            v-if="dashboard && currentMode !== 'custom'"
             class="connection-status"
             :class="`connection-status--${socketStatus}`"
             aria-label="WebSocket status"
@@ -310,6 +568,22 @@ watch(
         @drop.prevent="dropOnCanvas"
       >
         <div v-if="isLoading" class="loading-state" role="status">Loading dashboard…</div>
+        <div v-else-if="!dashboard" class="empty-state dashboard-empty-state">
+          <span class="empty-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <rect x="4" y="4" width="6" height="6" rx="1.5" />
+              <rect x="14" y="4" width="6" height="6" rx="1.5" />
+              <rect x="4" y="14" width="6" height="6" rx="1.5" />
+              <rect x="14" y="14" width="6" height="6" rx="1.5" />
+            </svg>
+          </span>
+          <h3>No dashboards yet</h3>
+          <p>Create a dashboard to start monitoring your devices and telemetry.</p>
+          <button class="button button--primary" type="button" @click="openCreateDashboard">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>
+            Create New
+          </button>
+        </div>
         <CustomCodeEditor v-else-if="editingMode === 'custom'" v-model="customHtml" />
         <div
           v-else-if="currentMode === 'custom' && !customHtml.trim()"
@@ -391,6 +665,19 @@ watch(
         @close="closeConfig"
         @save="closeConfig"
       />
+
+      <CreateDashboardModal
+        v-if="isCreateModalOpen"
+        :owners="users"
+        :current-user-id="currentUser?.id ?? ''"
+        :is-loading-owners="isLoadingOwners"
+        :owner-error="ownerError"
+        :is-saving="isCreatingDashboard"
+        :error="createError"
+        @close="isCreateModalOpen = false"
+        @request-owners="loadOwnerUsers"
+        @create="createNewDashboard"
+      />
     </section>
   </WorkspaceLayout>
 </template>
@@ -403,24 +690,68 @@ watch(
 }
 .dashboard-overview {
   display: flex;
+  height: 100px;
   min-height: 100px;
   align-items: center;
   justify-content: space-between;
   gap: 20px;
-  padding: 18px 20px 18px 22px;
+  padding: 18px 20px 18px 32px;
+  box-sizing: border-box;
   background: #f7f8ff;
 }
-.dashboard-overview h2 {
-  margin: 0 0 3px;
-  color: #171d31;
-  font-size: 24px;
-  font-weight: 700;
-  letter-spacing: -0.5px;
+.dashboard-overview :deep(.create-owner-field) {
+  margin-top: 0;
 }
-.dashboard-overview p {
-  margin: 0;
-  color: #71809c;
+.dashboard-owner-area {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+}
+.dashboard-owner-label {
+  color: #20283a;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.dashboard-owner-profile {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+}
+.dashboard-owner-avatar {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 50%;
+  background: #eeedff;
+  color: #5147d9;
   font-size: 12px;
+  font-weight: 700;
+}
+.dashboard-owner-copy {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+.dashboard-owner-copy strong,
+.dashboard-owner-copy small {
+  overflow: hidden;
+  max-width: 240px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dashboard-owner-copy strong {
+  color: #20283a;
+  font-size: 12px;
+  font-weight: 600;
+}
+.dashboard-owner-copy small,
+.dashboard-owner-loading {
+  color: #788197;
+  font-size: 10px;
 }
 .dashboard-actions {
   display: flex;
@@ -467,6 +798,10 @@ watch(
   background: #4f46e5;
   color: #fff;
 }
+.dashboard-page :deep(.dashboard-actions .button--primary) {
+  border-color: #6558ed;
+  background: #6558ed;
+}
 .dashboard-page :deep(.button--primary:hover:not(:disabled)) {
   border-color: #4338ca;
   background: #4338ca;
@@ -480,6 +815,47 @@ watch(
   border-color: #e7aaa5;
   background: #fff7f6;
   color: #b42318;
+}
+.dashboard-page :deep(.button--delete) {
+  border-color: #f0d7d5;
+  color: #b42318;
+}
+.dashboard-page :deep(.button--delete:hover:not(:disabled)) {
+  border-color: #e7aaa5;
+  background: #fff7f6;
+  color: #b42318;
+}
+.dashboard-default-toggle {
+  display: inline-flex;
+  min-width: 88px;
+  height: 34px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #fff;
+  color: #475569;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 4%);
+}
+.dashboard-default-toggle input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: #6558ed;
+  cursor: pointer;
+}
+.dashboard-default-toggle.is-disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.dashboard-default-toggle input:disabled {
+  cursor: not-allowed;
 }
 .save-notice {
   max-width: 230px;
@@ -561,6 +937,9 @@ watch(
   align-items: center;
   text-align: center;
 }
+.dashboard-empty-state {
+  margin: auto;
+}
 .custom-empty-state {
   margin: auto;
 }
@@ -612,8 +991,7 @@ watch(
     padding: 0 8px;
   }
   .dashboard-overview {
-    align-items: flex-start;
-    flex-direction: column;
+    align-items: center;
   }
   .save-notice {
     max-width: none;
@@ -621,13 +999,16 @@ watch(
 }
 @media (max-width: 620px) {
   .dashboard-overview {
-    padding: 18px;
-  }
-  .dashboard-overview h2 {
-    font-size: 21px;
+    align-items: flex-start;
+    flex-direction: column;
+    padding: 16px 18px;
   }
   .dashboard-actions {
     flex-wrap: wrap;
+  }
+  .dashboard-owner-area {
+    width: 100%;
+    align-items: flex-start;
   }
   .dashboard-canvas {
     padding: 20px 14px;

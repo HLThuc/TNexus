@@ -201,7 +201,9 @@ function navigateToSettings(): void {
       :class="{ 'workspace-main--dashboard': route.name === 'dashboard' }"
     >
       <header class="workspace-header">
-        <h1 class="page-title">{{ pageTitle }}</h1>
+        <slot name="header-title">
+          <h1 class="page-title">{{ pageTitle }}</h1>
+        </slot>
         <div class="header-actions">
           <NotificationBell :event-revision="notificationEventRevision" />
           <div ref="profileMenu" class="profile-menu">

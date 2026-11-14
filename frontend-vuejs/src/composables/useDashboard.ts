@@ -1,10 +1,12 @@
 import { apiRequest, unwrapData } from '@/services/api'
+import { getDashboard, getDashboards, updateDashboard } from '@/services/dashboards'
 import {
   WIDGET_LIBRARY,
   defaultScope,
   normalizeScope,
   scopesForWidget,
   type DashboardConfig,
+  type DashboardSummary,
   type DashboardWidget,
   type DashboardWidgetConfig,
   type DeviceOption,
@@ -22,6 +24,11 @@ function clone<T>(value: T): T {
 export function useDashboard() {
   const widgets = ref<DashboardWidget[]>([])
   const dashboard = ref<DashboardConfig | null>(null)
+  const dashboards = ref<DashboardSummary[]>([])
+  const dashboardKeyword = ref('')
+  const isLoadingDashboardList = ref(false)
+  const isLoadingMoreDashboards = ref(false)
+  const hasMoreDashboards = ref(false)
   const devices = ref<DeviceOption[]>([])
   const gridLayout = ref<GridLayoutItem[]>([])
   const gridInstance = ref(0)
@@ -35,6 +42,7 @@ export function useDashboard() {
   const statusMessage = ref('')
   const isEmpty = computed(() => widgets.value.length === 0)
   let nextWidgetId = 1
+  let dashboardListRequestId = 0
   let dashboardSnapshot: { widgets: DashboardWidget[]; config: DashboardConfig | null } | null =
     null
 
@@ -183,46 +191,124 @@ export function useDashboard() {
     isEditing.value = true
   }
 
+  function syncDashboardSummary(): void {
+    const saved = dashboard.value
+    if (!saved?.id) return
+    const summary = dashboards.value.find((item) => item.id === saved.id)
+    if (summary) {
+      summary.userId = saved.userId ?? summary.userId
+      summary.name = saved.name ?? summary.name
+      summary.isDefault = saved.isDefault ?? summary.isDefault
+    }
+  }
+
+  async function loadDashboardList(keyword = '', append = false): Promise<void> {
+    if (append && (isLoadingMoreDashboards.value || !hasMoreDashboards.value)) return
+    const requestId = ++dashboardListRequestId
+    const cursor = append ? (dashboards.value.at(-1)?.id ?? '') : ''
+    dashboardKeyword.value = keyword
+    if (append) isLoadingMoreDashboards.value = true
+    else {
+      isLoadingDashboardList.value = true
+      dashboards.value = []
+      hasMoreDashboards.value = false
+    }
+    try {
+      const page = await getDashboards(keyword, cursor)
+      if (requestId !== dashboardListRequestId) return
+      const fetchedIds = new Set(dashboards.value.map((item) => item.id))
+      const nextDashboards = append ? [...dashboards.value] : []
+      for (const item of page.dashboards) {
+        if (!fetchedIds.has(item.id)) nextDashboards.push(item)
+      }
+      dashboards.value = nextDashboards
+      hasMoreDashboards.value = Boolean(page.pagination.hasNextPage)
+    } catch (error) {
+      if (requestId === dashboardListRequestId) {
+        errorMessage.value = error instanceof Error ? error.message : 'Unable to load dashboards.'
+      }
+    } finally {
+      if (requestId === dashboardListRequestId) {
+        isLoadingDashboardList.value = false
+        isLoadingMoreDashboards.value = false
+      }
+    }
+  }
+
+  async function applyDashboardDetail(
+    detail: DashboardConfig,
+    loadWidgetValues: () => Promise<void>,
+  ): Promise<void> {
+    dashboard.value = detail
+    const summary = detail.id ? dashboards.value.find((item) => item.id === detail.id) : undefined
+    if (summary) summary.isDefault = detail.isDefault ?? summary.isDefault
+    nextWidgetId = 1
+    widgets.value = Array.isArray(detail.presetConfig)
+      ? clone(detail.presetConfig).map((widget) => {
+          const normalizedScope = normalizeScope(widget.target.scope)
+          const x = Math.max(0, Math.min(11, Math.round(widget.layout.x)))
+          const width = Math.max(1, Math.min(12 - x, Math.round(widget.layout.width)))
+          return {
+            ...widget,
+            id: `widget-${nextWidgetId++}`,
+            layout: {
+              x,
+              y: Math.max(0, Math.round(widget.layout.y)),
+              width,
+              height: Math.max(1, Math.round(widget.layout.height)),
+            },
+            target: {
+              ...widget.target,
+              scope:
+                widget.type === 'SINGLE_PRESS_BUTTON' &&
+                !scopesForWidget(widget.type).includes(normalizedScope as WidgetScope)
+                  ? defaultScope(widget.type)
+                  : normalizedScope,
+              metricName:
+                widget.type === 'SINGLE_PRESS_BUTTON' && normalizedScope === 'RPC'
+                  ? 'singlePressButton'
+                  : (widget.target.metricName ?? ''),
+            },
+          }
+        })
+      : []
+    gridLayout.value = layoutFromWidgets()
+    if (!detail.isCustom) await loadWidgetValues()
+  }
+
+  async function selectDashboard(
+    id: string,
+    loadWidgetValues: () => Promise<void> = async () => {},
+  ): Promise<void> {
+    isLoading.value = true
+    errorMessage.value = ''
+    isPreviewing.value = false
+    isEditing.value = false
+    statusMessage.value = ''
+    try {
+      await applyDashboardDetail(await getDashboard(id), loadWidgetValues)
+    } catch (error) {
+      errorMessage.value = error instanceof Error ? error.message : 'Unable to load the dashboard.'
+    } finally {
+      isLoading.value = false
+    }
+  }
+
   async function loadDashboard(
     loadWidgetValues: () => Promise<void> = async () => {},
   ): Promise<void> {
     isLoading.value = true
     errorMessage.value = ''
     try {
-      const response = await apiRequest<DashboardConfig | null>('/dashboards')
-      dashboard.value = response.data ?? null
-      nextWidgetId = 1
-      widgets.value = Array.isArray(dashboard.value?.presetConfig)
-        ? clone(dashboard.value.presetConfig).map((widget) => {
-            const normalizedScope = normalizeScope(widget.target.scope)
-            const x = Math.max(0, Math.min(11, Math.round(widget.layout.x)))
-            const width = Math.max(1, Math.min(12 - x, Math.round(widget.layout.width)))
-            return {
-              ...widget,
-              id: `widget-${nextWidgetId++}`,
-              layout: {
-                x,
-                y: Math.max(0, Math.round(widget.layout.y)),
-                width,
-                height: Math.max(1, Math.round(widget.layout.height)),
-              },
-              target: {
-                ...widget.target,
-                scope:
-                  widget.type === 'SINGLE_PRESS_BUTTON' &&
-                  !scopesForWidget(widget.type).includes(normalizedScope as WidgetScope)
-                    ? defaultScope(widget.type)
-                    : normalizedScope,
-                metricName:
-                  widget.type === 'SINGLE_PRESS_BUTTON' && normalizedScope === 'RPC'
-                    ? 'singlePressButton'
-                    : (widget.target.metricName ?? ''),
-              },
-            }
-          })
-        : []
-      gridLayout.value = layoutFromWidgets()
-      if (!dashboard.value?.isCustom) await loadWidgetValues()
+      await loadDashboardList('', false)
+      const preferredDashboard =
+        dashboards.value.find((item) => item.isDefault) ?? dashboards.value[0]
+      if (preferredDashboard) await selectDashboard(preferredDashboard.id, loadWidgetValues)
+      else {
+        dashboard.value = null
+        widgets.value = []
+        gridLayout.value = []
+      }
     } catch (error) {
       errorMessage.value = error instanceof Error ? error.message : 'Unable to load the dashboard.'
     } finally {
@@ -236,8 +322,10 @@ export function useDashboard() {
     errorMessage.value = ''
     try {
       const payload: DashboardConfig = {
+        userId: dashboard.value?.userId,
         name: dashboard.value?.name || 'My dashboard',
         isCustom: false,
+        isDefault: dashboard.value?.isDefault ?? false,
         presetConfig: clone(widgets.value).map((widget) => {
           const config: DashboardWidgetConfig & { id?: string } = { ...widget }
           delete config.id
@@ -256,8 +344,11 @@ export function useDashboard() {
         }),
         customHtml: dashboard.value?.customHtml ?? null,
       }
-      await apiRequest('/dashboards', { method: 'POST', body: JSON.stringify(payload) })
-      dashboard.value = payload
+      const dashboardId = dashboard.value?.id
+      if (!dashboardId) throw new Error('Save this dashboard after selecting a dashboard ID.')
+      await updateDashboard(dashboardId, payload)
+      dashboard.value = { ...dashboard.value, ...payload }
+      syncDashboardSummary()
       dashboardSnapshot = null
       isEditing.value = false
       isPreviewing.value = false
@@ -277,15 +368,20 @@ export function useDashboard() {
     errorMessage.value = ''
     try {
       const payload: DashboardConfig = {
+        userId: dashboard.value?.userId,
         name: dashboard.value?.name || 'My dashboard',
         isCustom: true,
+        isDefault: dashboard.value?.isDefault ?? false,
         presetConfig: dashboard.value?.presetConfig
           ? clone(dashboard.value.presetConfig)
           : (dashboard.value?.presetConfig ?? null),
         customHtml,
       }
-      await apiRequest('/dashboards', { method: 'POST', body: JSON.stringify(payload) })
-      dashboard.value = payload
+      const dashboardId = dashboard.value?.id
+      if (!dashboardId) throw new Error('Save this dashboard after selecting a dashboard ID.')
+      await updateDashboard(dashboardId, payload)
+      dashboard.value = { ...dashboard.value, ...payload }
+      syncDashboardSummary()
       dashboardSnapshot = null
       isEditing.value = false
       isPreviewing.value = false
@@ -321,6 +417,11 @@ export function useDashboard() {
   return {
     widgets,
     dashboard,
+    dashboards,
+    dashboardKeyword,
+    isLoadingDashboardList,
+    isLoadingMoreDashboards,
+    hasMoreDashboards,
     devices: devices,
     gridLayout,
     gridInstance,
@@ -344,6 +445,8 @@ export function useDashboard() {
     showPreview,
     backToEdit,
     loadDashboard,
+    loadDashboardList,
+    selectDashboard,
     saveDashboard,
     saveCustomDashboard,
     openConfig,

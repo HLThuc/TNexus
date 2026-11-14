@@ -38,10 +38,26 @@ export type DashboardWidget = {
 export type DashboardWidgetConfig = Omit<DashboardWidget, 'id'>
 
 export type DashboardConfig = {
+  id?: string
+  userId?: string
   name?: string
   isCustom?: boolean
+  isDefault?: boolean
   presetConfig?: DashboardWidgetConfig[] | null
   customHtml?: string | null
+}
+
+export type DashboardSummary = {
+  id: string
+  userId: string
+  name: string
+  isDefault: boolean
+}
+
+export type DashboardCursorPagination = {
+  limit?: number
+  lastId?: string
+  hasNextPage?: boolean
 }
 
 export type GridLayoutItem = { i: string; x: number; y: number; w: number; h: number }

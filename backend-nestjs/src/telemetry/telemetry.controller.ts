@@ -1,5 +1,12 @@
 import { CurrentUser } from '@/auth/decorators/current-user.decorator';
-import { DeviceRateLimit, UserRateLimit } from '@/rate-limit/constants/rate-limit.data';
+import { DeviceOwnerShipGuard } from '@/devices/guards/device-ownership.guard';
+import {
+  DeviceRateLimit,
+  RateLimitExtraKey,
+  RateLimitThreshold,
+  RateLimitWindowsSec,
+  UserRateLimit,
+} from '@/rate-limit/constants/rate-limit.data';
 import { DeviceRateLimitGuard } from '@/rate-limit/guards/device-rate-limit.guard';
 import { UserRateLimitGuard } from '@/rate-limit/guards/user-rate-limit.guard';
 import { ApiV1Prefix } from '@/shared/configs/api-prefix.config';
@@ -16,13 +23,13 @@ import { TelemetryService } from './telemetry.service';
 @ApiTags('4. telemetry')
 @Controller(`${ApiV1Prefix}/telemetry`)
 @ApiBearerAuth('JWT-auth')
-@UseGuards(AuthGuard('jwt'), UserRateLimitGuard, DeviceRateLimitGuard)
+@UseGuards(AuthGuard('jwt'), DeviceOwnerShipGuard, UserRateLimitGuard, DeviceRateLimitGuard)
 export class TelemetryController {
   constructor(private readonly telemetryService: TelemetryService) {}
 
   @Post('devices/:deviceId')
   @UserRateLimit(40, 10)
-  @DeviceRateLimit(20, 10)
+  @DeviceRateLimit(RateLimitThreshold.SET_TELEMETRY, RateLimitWindowsSec.SET_TELEMETRY, RateLimitExtraKey.SET_TELEMETRY)
   @ApiOperation({
     summary: 'Insert new telemetry data',
     description: 'Saves new telemetry data for a specific device associated with the authenticated user.',
@@ -153,7 +160,7 @@ export class TelemetryController {
 
   @Get('devices/:deviceId/latest')
   @UserRateLimit(40, 20)
-  @DeviceRateLimit(20, 20)
+  @DeviceRateLimit(RateLimitThreshold.GET_TELEMETRY, RateLimitWindowsSec.GET_TELEMETRY, RateLimitExtraKey.GET_TELEMETRY)
   @ApiOperation({
     summary: 'Get latest telemetry data',
     description: 'Retrieves the most recent telemetry data for the authenticated user.',

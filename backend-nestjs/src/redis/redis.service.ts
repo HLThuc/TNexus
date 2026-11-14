@@ -190,22 +190,6 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  async msetObj(data: Record<string, unknown>, seconds?: number): Promise<void> {
-    const pipeline = this.client.pipeline();
-    if (seconds) {
-      for (const [key, val] of Object.entries(data)) {
-        const processedVal = this.transfromData(val);
-        pipeline.set(key, processedVal, 'EX', seconds);
-      }
-    } else {
-      for (const [key, val] of Object.entries(data)) {
-        const processedVal = this.transfromData(val);
-        pipeline.set(key, processedVal);
-      }
-    }
-    await pipeline.exec();
-  }
-
   async get(key: string): Promise<string | null> {
     return await this.client.get(key);
   }

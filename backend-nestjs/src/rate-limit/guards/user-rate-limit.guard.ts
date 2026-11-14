@@ -22,7 +22,7 @@ export class UserRateLimitGuard implements CanActivate {
     const user = req.user as JwtPayload;
     if (!user || !user.id || user.role !== UserRoleEnum.USER) return true;
     const extraKey = data.extraKey || `${context.getClass().name}-${context.getHandler().name}`;
-    const allowed = await this.rateLimitService.isAllowed(`user-${user.id}-${extraKey}`, data.limit, data.windowSec);
+    const allowed = await this.rateLimitService.isAllowed(`user:${user.id}:${extraKey}`, data.limit, data.windowSec);
     if (!allowed) {
       throw new HttpException(ExceptionMessages.TOO_MANY_REQUESTS, HttpStatus.TOO_MANY_REQUESTS);
     }

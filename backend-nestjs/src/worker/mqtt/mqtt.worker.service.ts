@@ -1,6 +1,7 @@
 import { AttributeScopeEnum } from '@/attributes/constants/attribute.data';
 import { DeviceService } from '@/devices/device.service';
 import { MqttScopeEnum } from '@/mqtt/constants/mqtt.data';
+import { RateLimitExtraKey, RateLimitThreshold, RateLimitWindowsSec } from '@/rate-limit/constants/rate-limit.data';
 import { RateLimitService } from '@/rate-limit/rate-limit.service';
 import { RedisService } from '@/redis/redis.service';
 import { MqttPrefixUrl } from '@/shared/configs/api-prefix.config';
@@ -43,8 +44,8 @@ export class MqttWorkerService implements OnModuleInit {
       this.logger.log('Connected to CloudMQTT');
       const topics: string[] = [
         `${MqttPrefixUrl}/status/response/+`,
-        `${MqttPrefixUrl}/+/${MqttScopeEnum.rpc}/twoway/response/+`,
-        `${MqttPrefixUrl}/+/${MqttScopeEnum.attributes}/+/request/+`,
+        `${MqttPrefixUrl}/+/${MqttScopeEnum.rpc}/twoway/response/+`, // rpc twoway response
+        `${MqttPrefixUrl}/+/${MqttScopeEnum.attributes}/+/request/+`, // get attributes
       ];
       topics.forEach((topic) => {
         this.client?.subscribe(topic, { qos: 1 }, (err) => {
@@ -103,6 +104,12 @@ export class MqttWorkerService implements OnModuleInit {
       } else if (scope === MqttScopeEnum.attributes && splitedTopic.length > 6) {
         const attScope = splitedTopic[4];
         const attRqId = splitedTopic[6];
+        const isAllowed = await this.rateLimitService.isAllowed(
+          `device:${device.id}:${RateLimitExtraKey.GET_ATTRIBUTES}`,
+          RateLimitThreshold.GET_ATTRIBUTES,
+          RateLimitWindowsSec.GET_ATTRIBUTES,
+        );
+        if (!isAllowed) return;
         const payload = validateInstance(MqttGetAttributeDto, JSON.parse(messageStr));
         if (attScope === 'client') {
           const data = await this.attributeWorkerService.getAttributeDataWithFilter(

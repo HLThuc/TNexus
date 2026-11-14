@@ -1,7 +1,12 @@
 import { CurrentUser } from '@/auth/decorators/current-user.decorator';
-import { DeviceRateLimit, UserRateLimit } from '@/rate-limit/constants/rate-limit.data';
+import { DeviceOwnerShipGuard } from '@/devices/guards/device-ownership.guard';
+import {
+  DeviceRateLimit,
+  RateLimitExtraKey,
+  RateLimitThreshold,
+  RateLimitWindowsSec,
+} from '@/rate-limit/constants/rate-limit.data';
 import { DeviceRateLimitGuard } from '@/rate-limit/guards/device-rate-limit.guard';
-import { UserRateLimitGuard } from '@/rate-limit/guards/user-rate-limit.guard';
 import { ApiV1Prefix } from '@/shared/configs/api-prefix.config';
 import { CurrentUserDto } from '@/users/dto/user.dto';
 import { Body, Controller, Delete, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
@@ -14,13 +19,16 @@ import { DeleteAttributeDto, GetAttributeDto, GetSetAttDto, SaveAttributeDto } f
 @ApiTags('5. attributes')
 @Controller(`${ApiV1Prefix}/attributes`)
 @ApiBearerAuth('JWT-auth')
-@UseGuards(AuthGuard('jwt'), UserRateLimitGuard, DeviceRateLimitGuard)
+@UseGuards(AuthGuard('jwt'), DeviceOwnerShipGuard, DeviceRateLimitGuard)
 export class AttributeController {
   constructor(private readonly attributeService: AttributeService) {}
 
   @Post(':scope/devices/:deviceId')
-  @UserRateLimit(10, 10)
-  @DeviceRateLimit(5, 10)
+  @DeviceRateLimit(
+    RateLimitThreshold.SET_ATTRIBUTES,
+    RateLimitWindowsSec.SET_ATTRIBUTES,
+    RateLimitExtraKey.SET_ATTRIBUTES,
+  )
   @ApiOperation({
     summary: 'Save or update an attribute',
     description:
@@ -66,8 +74,11 @@ export class AttributeController {
   }
 
   @Get(':scope/devices/:deviceId')
-  @UserRateLimit(20, 10)
-  @DeviceRateLimit(10, 10)
+  @DeviceRateLimit(
+    RateLimitThreshold.GET_ATTRIBUTES,
+    RateLimitWindowsSec.GET_ATTRIBUTES,
+    RateLimitExtraKey.GET_ATTRIBUTES,
+  )
   @ApiOperation({
     summary: 'Retrieve attributes by device and scope',
     description:
@@ -132,7 +143,6 @@ export class AttributeController {
   }
 
   @Delete(':scope/devices/:deviceId')
-  @UserRateLimit(20, 10)
   @DeviceRateLimit(10, 10)
   @ApiOperation({
     summary: 'Delete attributes by device and scope',

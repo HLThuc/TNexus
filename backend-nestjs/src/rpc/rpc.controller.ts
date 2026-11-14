@@ -1,4 +1,5 @@
 import { CurrentUser } from '@/auth/decorators/current-user.decorator';
+import { DeviceOwnerShipGuard } from '@/devices/guards/device-ownership.guard';
 import { DeviceRateLimit, UserRateLimit } from '@/rate-limit/constants/rate-limit.data';
 import { DeviceRateLimitGuard } from '@/rate-limit/guards/device-rate-limit.guard';
 import { UserRateLimitGuard } from '@/rate-limit/guards/user-rate-limit.guard';
@@ -22,6 +23,7 @@ export class RpcController {
   constructor(private readonly rpcService: RpcService) {}
 
   @Post('oneway/devices/:deviceId')
+  @UseGuards(DeviceOwnerShipGuard)
   @ApiParam({
     name: 'deviceId',
     required: true,
@@ -73,6 +75,7 @@ export class RpcController {
   }
 
   @Post('twoway/devices/:deviceId')
+  @UseGuards(DeviceOwnerShipGuard)
   @ApiParam({
     name: 'deviceId',
     required: true,
@@ -127,6 +130,7 @@ export class RpcController {
   }
 
   @Get('persistent/devices/:deviceId')
+  @UseGuards(DeviceOwnerShipGuard)
   @ApiParam({
     name: 'deviceId',
     required: true,

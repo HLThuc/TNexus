@@ -218,6 +218,9 @@ export class DeviceService implements OnModuleInit {
     return deviceData;
   }
 
+  /**
+   * validate Effective owner
+   */
   async validateDeviceOwnership(deviceId: string, currentUser: JwtPayload | JwtFullData): Promise<DeviceData> {
     const device = await this.validateAndGetDevice(deviceId);
     if (device.userId === currentUser.id || currentUser.role === UserRoleEnum.SUPER_ADMIN) return device;
@@ -230,6 +233,32 @@ export class DeviceService implements OnModuleInit {
       throw new ForbiddenException(ExceptionMessages.NO_AUTHORITY_FOR_USER);
     }
     return device;
+  }
+
+  /**
+   * check direct ownership
+   */
+  async isDeviceOwner(deviceId: string, currentUser: JwtPayload): Promise<boolean> {
+    const redisHkey = `dvowner:${currentUser.id}`;
+    const cachedDevices = await this.redisService.hgetallEx(redisHkey, 3600);
+    if (!Object.keys(cachedDevices).length) {
+      const devices = await this.deviceRepository
+        .createQueryBuilder('d')
+        .select('d.id')
+        .where('d.userId = :userId', { userId: currentUser.id })
+        .getMany();
+      const record: Record<string, string> = {};
+      devices.forEach((d) => (record[d.id] = 't'));
+      await this.redisService.redisClient
+        .pipeline()
+        .hset(redisHkey, record)
+        .hexpire(redisHkey, 3600, 'FIELDS', devices.length, ...Object.keys(record))
+        .exec();
+      if (record[deviceId]) return true;
+      return false;
+    }
+    if (cachedDevices[deviceId]) return true;
+    return false;
   }
 
   async cacheDeviceById(id: string): Promise<DeviceData> {

@@ -24,7 +24,7 @@ export class DeviceRateLimitGuard implements CanActivate {
     if (!user || !user.id || user.role !== UserRoleEnum.USER) return true;
     const extraKey = limitData.extraKey || `${context.getClass().name}-${context.getHandler().name}`;
     const allowed = await this.rateLimitService.isAllowed(
-      `device-${rq.params.deviceId}-${extraKey}`,
+      `device:${rq.params.deviceId}:${extraKey}`,
       limitData.limit,
       limitData.windowSec,
     );

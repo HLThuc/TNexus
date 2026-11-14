@@ -1,6 +1,7 @@
 import { AttributeService } from '@/attributes/attribute.service';
 import { AttributeScopeEnum } from '@/attributes/constants/attribute.data';
 import { DeviceService } from '@/devices/device.service';
+import { RateLimitExtraKey, RateLimitThreshold, RateLimitWindowsSec } from '@/rate-limit/constants/rate-limit.data';
 import { RateLimitService } from '@/rate-limit/rate-limit.service';
 import { RpcService } from '@/rpc/rpc.service';
 import { MqttPrefixUrl } from '@/shared/configs/api-prefix.config';
@@ -37,10 +38,10 @@ export class MqttService implements OnModuleInit {
     this.client.on('connect', () => {
       this.logger.log('Connected to CloudMQTT');
       const topics: string[] = [
-        `$share/telemetry-group/${MqttPrefixUrl}/+/${MqttScopeEnum.telemetry}`,
-        `$share/attribute-group/${MqttPrefixUrl}/+/${MqttScopeEnum.attributes}`,
-        `${MqttPrefixUrl}/+/${MqttScopeEnum.rpc}/twoway/response/+`,
-        `${MqttPrefixUrl}/status/response/+`,
+        `$share/telemetry-group/${MqttPrefixUrl}/+/${MqttScopeEnum.telemetry}`, // save telemetry
+        `$share/attribute-group/${MqttPrefixUrl}/+/${MqttScopeEnum.attributes}`, // save attribute
+        `${MqttPrefixUrl}/+/${MqttScopeEnum.rpc}/twoway/response/+`, // rpc twoway response
+        `${MqttPrefixUrl}/status/response/+`, //device status response
       ];
       topics.forEach((topic) => {
         this.client?.subscribe(topic, { qos: 1 }, (err) => {
@@ -93,22 +94,27 @@ export class MqttService implements OnModuleInit {
       if (scope === MqttScopeEnum.telemetry) {
         // share group
         if (!isPlainObject(message)) return;
-        const isAllowed = await this.rateLimitService.isAllowed(`mqtt:tl:${device.id}`, 20, 2);
+        const isAllowed = await this.rateLimitService.isAllowed(
+          `device:${device.id}:${RateLimitExtraKey.SET_TELEMETRY}`,
+          RateLimitThreshold.SET_TELEMETRY,
+          RateLimitWindowsSec.SET_TELEMETRY,
+        );
         if (!isAllowed) return;
         await this.telemetryService.saveData(device.id, {
           data: message,
         });
       } else if (scope === MqttScopeEnum.attributes) {
         if (!isPlainObject(message)) return;
-        const isAllowed = await this.rateLimitService.isAllowed(`mqtt:tl:${device.id}`, 2, 2);
+        const isAllowed = await this.rateLimitService.isAllowed(
+          `device:${device.id}:${RateLimitExtraKey.SET_ATTRIBUTES}`,
+          RateLimitThreshold.SET_ATTRIBUTES,
+          RateLimitWindowsSec.SET_ATTRIBUTES,
+        );
         if (!isAllowed) return;
         await this.attributeService.saveAttribute(device.id, AttributeScopeEnum.CLIENT, { data: message });
-      } else if (scope === MqttScopeEnum.rpc && splitedTopic.length > 6) {
-        if (splitedTopic[4] === 'oneway') return;
+      } else if (scope === MqttScopeEnum.rpc && splitedTopic.length === 7) {
         const rpcId = splitedTopic[6];
-        if (splitedTopic.length === 7) {
-          return this.rpcService.handleResponse(rpcId, message);
-        }
+        return this.rpcService.handleResponse(rpcId, message);
       }
     } catch (error) {
       this.logger.error(`Error parsing MQTT message from topic ${topic}:`, error);

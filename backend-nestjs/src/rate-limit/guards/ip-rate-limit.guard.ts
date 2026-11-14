@@ -18,7 +18,7 @@ export class IpRateLimitGuard implements CanActivate {
     const req = context.switchToHttp().getRequest<Request>();
     const ip = req.ip;
     const extraKey = limitData.extraKey || `${context.getClass().name}-${context.getHandler().name}`;
-    const allowed = await this.rateLimitService.isAllowed(`ip-${ip}-${extraKey}`, limitData.limit, limitData.windowSec);
+    const allowed = await this.rateLimitService.isAllowed(`ip:${ip}:${extraKey}`, limitData.limit, limitData.windowSec);
     if (!allowed) {
       throw new HttpException(ExceptionMessages.TOO_MANY_REQUESTS, HttpStatus.TOO_MANY_REQUESTS);
     }

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import BaseModal from '@/components/base/BaseModal.vue'
 import CreateDeviceOwnerSelect from '@/components/CreateDeviceOwnerSelect.vue'
 import DashboardGrid from '@/components/dashboard/DashboardGrid.vue'
 import CreateDashboardModal from '@/components/dashboard/CreateDashboardModal.vue'
@@ -102,6 +103,8 @@ const usersLoaded = ref(false)
 const isCreateModalOpen = ref(false)
 const isCreatingDashboard = ref(false)
 const isDeletingDashboard = ref(false)
+const dashboardPendingDelete = ref<DashboardSummary | null>(null)
+const dashboardDeleteError = ref('')
 const createError = ref('')
 let ownerRequestId = 0
 
@@ -128,6 +131,7 @@ async function changeDashboard(item: DashboardSummary): Promise<void> {
 }
 
 function openCreateDashboard(): void {
+  if (isPreviewing.value) return
   if (
     editingMode.value &&
     !window.confirm('Discard your unsaved changes and create a dashboard?')
@@ -174,12 +178,28 @@ async function createNewDashboard(payload: {
   }
 }
 
-async function removeDashboard(item: DashboardSummary): Promise<void> {
+function openDashboardDeleteConfirmation(item: DashboardSummary): void {
   if (isDeletingDashboard.value) return
-  if (!window.confirm(`Delete “${item.name}”? This cannot be undone.`)) return
+  dashboardPendingDelete.value = item
+  dashboardDeleteError.value = ''
+}
+
+function closeDashboardDeleteConfirmation(): void {
+  if (isDeletingDashboard.value) return
+  dashboardPendingDelete.value = null
+  dashboardDeleteError.value = ''
+}
+
+async function removeDashboard(): Promise<void> {
+  const item = dashboardPendingDelete.value
+  if (!item || isDeletingDashboard.value) return
   isDeletingDashboard.value = true
+  dashboardDeleteError.value = ''
+  let didDelete = false
   try {
     await deleteDashboardRequest(item.id)
+    didDelete = true
+    dashboardPendingDelete.value = null
     const wasActive = dashboard.value?.id === item.id
     if (wasActive) {
       cancelCurrentEdit()
@@ -198,7 +218,9 @@ async function removeDashboard(item: DashboardSummary): Promise<void> {
       }
     }
   } catch (error) {
-    errorMessage.value = error instanceof Error ? error.message : 'Unable to delete the dashboard.'
+    const message = error instanceof Error ? error.message : 'Unable to delete the dashboard.'
+    if (didDelete) errorMessage.value = message
+    else dashboardDeleteError.value = message
   } finally {
     isDeletingDashboard.value = false
   }
@@ -237,10 +259,12 @@ watch(
 )
 let suppressWidgetClick = false
 let ownerIdSnapshot = ''
+let dashboardNameSnapshot: string | null = null
 
 function startEditing(): void {
   isPreviewing.value = false
   ownerIdSnapshot = selectedOwnerId.value
+  dashboardNameSnapshot = dashboard.value?.name ?? null
   if (currentMode.value === 'custom') {
     editingMode.value = 'custom'
     customHtmlSnapshot = customHtml.value
@@ -294,6 +318,8 @@ async function saveCurrentDashboard(): Promise<void> {
     editingMode.value = null
     customHtmlSnapshot = null
     ownerIdSnapshot = selectedOwnerId.value
+    dashboardNameSnapshot = null
+    await loadDashboardList(dashboardKeyword.value, false)
   }
 }
 
@@ -302,9 +328,13 @@ function cancelCurrentEdit(): void {
   else if (isEditing.value) cancelEdit()
   if (customHtmlSnapshot !== null) customHtml.value = customHtmlSnapshot
   if (dashboard.value) dashboard.value.userId = ownerIdSnapshot
+  if (dashboard.value && dashboardNameSnapshot !== null) {
+    dashboard.value.name = dashboardNameSnapshot
+  }
   selectedOwnerId.value = ownerIdSnapshot
   editingMode.value = null
   customHtmlSnapshot = null
+  dashboardNameSnapshot = null
 }
 
 function startLibraryDrag(event: DragEvent, type: WidgetType): void {
@@ -400,6 +430,11 @@ watch(
         :is-loading-more="isLoadingMoreDashboards"
         :has-more="hasMoreDashboards"
         @select="changeDashboard"
+        @name-change="
+          (name) => {
+            if (dashboard) dashboard.name = name
+          }
+        "
         @search="searchDashboards"
         @load-more="loadMoreDashboards"
       />
@@ -481,7 +516,7 @@ watch(
               :disabled="isSaving || isDeletingDashboard"
               title="Delete this dashboard"
               @click="
-                removeDashboard({
+                openDashboardDeleteConfirmation({
                   id: dashboard.id ?? '',
                   userId: dashboard.userId ?? '',
                   name: dashboard.name ?? 'this dashboard',
@@ -532,7 +567,7 @@ watch(
             v-if="!editingMode"
             class="button button--primary"
             type="button"
-            :disabled="isLoading"
+            :disabled="isLoading || isPreviewing"
             @click="openCreateDashboard"
           >
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>
@@ -582,7 +617,12 @@ watch(
           </span>
           <h3>No dashboards yet</h3>
           <p>Create a dashboard to start monitoring your devices and telemetry.</p>
-          <button class="button button--primary" type="button" @click="openCreateDashboard">
+          <button
+            class="button button--primary"
+            type="button"
+            :disabled="isPreviewing"
+            @click="openCreateDashboard"
+          >
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>
             Create New
           </button>
@@ -681,6 +721,52 @@ watch(
         @request-owners="loadOwnerUsers"
         @create="createNewDashboard"
       />
+      <BaseModal
+        v-if="dashboardPendingDelete"
+        title="Delete dashboard"
+        labelled-by="delete-dashboard-title"
+        panel-class="dashboard-delete-modal"
+        :panel-style="{ borderRadius: '12px', overflow: 'hidden' }"
+        @close="closeDashboardDeleteConfirmation"
+      >
+        <div class="dashboard-delete-content">
+          <span class="dashboard-delete-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <path
+                d="M12 8v5m0 3h.01M10.3 3.9 2.8 17.1A2 2 0 0 0 4.5 20h15a2 2 0 0 0 1.7-2.9L13.7 3.9a2 2 0 0 0-3.4 0Z"
+              />
+            </svg>
+          </span>
+          <div class="dashboard-delete-copy">
+            <h2 id="delete-dashboard-title">Delete this dashboard?</h2>
+            <p>
+              You’re about to delete <strong>{{ dashboardPendingDelete.name }}</strong
+              >. This action cannot be undone.
+            </p>
+          </div>
+        </div>
+        <p v-if="dashboardDeleteError" class="dashboard-delete-error" role="alert">
+          {{ dashboardDeleteError }}
+        </p>
+        <footer class="dashboard-delete-actions">
+          <button
+            class="dashboard-delete-cancel"
+            type="button"
+            :disabled="isDeletingDashboard"
+            @click="closeDashboardDeleteConfirmation"
+          >
+            Cancel
+          </button>
+          <button
+            class="dashboard-delete-confirm"
+            type="button"
+            :disabled="isDeletingDashboard"
+            @click="removeDashboard"
+          >
+            {{ isDeletingDashboard ? 'Deleting…' : 'Delete dashboard' }}
+          </button>
+        </footer>
+      </BaseModal>
     </section>
   </WorkspaceLayout>
 </template>
@@ -827,6 +913,111 @@ watch(
   border-color: #e7aaa5;
   background: #fff7f6;
   color: #b42318;
+}
+:deep(.dashboard-delete-modal) {
+  width: min(100%, 560px);
+  overflow: hidden;
+  border-radius: 12px;
+}
+.dashboard-delete-content {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 28px 28px 0;
+}
+.dashboard-delete-icon {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 10px;
+  background: #fff1f0;
+  color: #c9372c;
+}
+.dashboard-delete-icon svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
+}
+.dashboard-delete-copy h2 {
+  margin: 1px 0 8px;
+  color: #202233;
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.25px;
+}
+.dashboard-delete-copy p {
+  margin: 0;
+  color: #727787;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.dashboard-delete-copy strong {
+  color: #34364a;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.dashboard-delete-error {
+  margin: 18px 28px 0;
+  padding: 10px 12px;
+  border-radius: 7px;
+  background: #fff4f2;
+  color: #b42318;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.dashboard-delete-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 26px;
+  padding: 18px 28px;
+  border-top: 1px solid #edeef3;
+  background: #fcfcfe;
+}
+.dashboard-delete-cancel,
+.dashboard-delete-confirm {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 16px;
+  border: 1px solid #dde0e7;
+  border-radius: 8px;
+  background: #fff;
+  color: #34364a;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 550;
+  cursor: pointer;
+}
+.dashboard-delete-cancel:hover:not(:disabled) {
+  border-color: #c7cad4;
+  background: #f8f8fb;
+}
+.dashboard-delete-confirm {
+  border-color: #c9372c;
+  background: #c9372c;
+  color: #fff;
+}
+.dashboard-delete-confirm:hover:not(:disabled) {
+  border-color: #ad2c23;
+  background: #ad2c23;
+}
+.dashboard-delete-cancel:focus-visible,
+.dashboard-delete-confirm:focus-visible {
+  outline: 3px solid rgb(79 70 199 / 25%);
+  outline-offset: 2px;
+}
+.dashboard-delete-cancel:disabled,
+.dashboard-delete-confirm:disabled {
+  cursor: wait;
+  opacity: 0.65;
 }
 .dashboard-default-toggle {
   display: inline-flex;

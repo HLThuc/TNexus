@@ -15,6 +15,7 @@ const emit = defineEmits<{
   select: [dashboard: DashboardSummary]
   search: [keyword: string]
   loadMore: []
+  nameChange: [name: string]
 }>()
 
 const isOpen = ref(false)
@@ -71,10 +72,19 @@ onBeforeUnmount(() => {
 <template>
   <div ref="selectorElement" class="dashboard-select" :class="{ 'dashboard-select--open': isOpen }">
     <span class="dashboard-select__label">Dashboard</span>
+    <input
+      v-if="disabled"
+      class="dashboard-select__trigger dashboard-select__name-input"
+      type="text"
+      :value="activeName"
+      aria-label="Dashboard name"
+      placeholder="Dashboard name"
+      @input="emit('nameChange', ($event.target as HTMLInputElement).value)"
+    />
     <button
+      v-else
       class="dashboard-select__trigger"
       type="button"
-      :disabled="disabled"
       :aria-expanded="isOpen"
       aria-haspopup="listbox"
       @click="toggle"
@@ -147,7 +157,9 @@ onBeforeUnmount(() => {
 .dashboard-select {
   position: relative;
   display: grid;
-  width: min(100%, 258px);
+  width: 258px;
+  min-width: 0;
+  flex: 0 1 258px;
   gap: 2px;
   z-index: 20;
 }
@@ -155,11 +167,11 @@ onBeforeUnmount(() => {
   padding-left: 3px;
   color: #20283a;
   font-size: 12px;
-  font-weight: 600;
 }
 .dashboard-select__trigger {
   display: flex;
   width: 100%;
+  min-width: 0;
   height: 44px;
   align-items: center;
   justify-content: space-between;
@@ -177,11 +189,22 @@ onBeforeUnmount(() => {
 .dashboard-select--open .dashboard-select__trigger {
   border-color: #6558ed;
 }
+.dashboard-select__name-input {
+  outline: 0;
+  font: inherit;
+  font-size: 14px;
+}
+.dashboard-select__name-input:focus {
+  border-color: #6558ed;
+  box-shadow: 0 0 0 2px rgb(101 88 237 / 12%);
+}
 .dashboard-select__trigger:disabled {
   color: #818797;
   cursor: not-allowed;
 }
 .dashboard-select__name {
+  min-width: 0;
+  flex: 1 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -344,7 +367,8 @@ onBeforeUnmount(() => {
 }
 @media (max-width: 620px) {
   .dashboard-select {
-    width: min(100%, 100%);
+    width: 100%;
+    flex-basis: 258px;
   }
 }
 </style>

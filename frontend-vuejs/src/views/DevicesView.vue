@@ -373,6 +373,7 @@ onBeforeUnmount(() => {
       title="Delete device"
       labelled-by="delete-device-title"
       panel-class="delete-device-modal"
+      :panel-style="{ borderRadius: '12px', overflow: 'hidden' }"
       @close="closeDeleteConfirmation"
     >
       <div class="delete-dialog-content">

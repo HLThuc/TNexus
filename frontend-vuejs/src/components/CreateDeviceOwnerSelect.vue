@@ -13,6 +13,9 @@ const props = withDefaults(
     showLabel?: boolean
     showAdminBadge?: boolean
     idPrefix?: string
+    menuPlacement?: 'above' | 'below'
+    currentUserId?: string
+    wideMenu?: boolean
   }>(),
   {
     label: 'Owner',
@@ -20,6 +23,8 @@ const props = withDefaults(
     showLabel: true,
     showAdminBadge: true,
     idPrefix: 'create-device-owner',
+    menuPlacement: 'above',
+    wideMenu: false,
   },
 )
 
@@ -87,7 +92,12 @@ onUnmounted(() => document.removeEventListener('pointerdown', closeOnOutsideClic
       </span>
     </div>
     <div ref="controlElement" class="create-owner-select" :class="{ 'is-open': isOpen }">
-      <div v-if="isOpen" class="create-owner-menu" @click.stop>
+      <div
+        v-if="isOpen"
+        class="create-owner-menu"
+        :class="[`create-owner-menu--${menuPlacement}`, { 'create-owner-menu--wide': wideMenu }]"
+        @click.stop
+      >
         <div class="create-owner-search">
           <svg viewBox="0 0 20 20" aria-hidden="true">
             <circle cx="8.5" cy="8.5" r="5.5" />
@@ -127,7 +137,10 @@ onUnmounted(() => document.removeEventListener('pointerdown', closeOnOutsideClic
               {{ (user.name || `User ${user.id}`).slice(0, 2).toUpperCase() }}
             </span>
             <span class="create-owner-copy">
-              <strong>{{ user.name || `User ${user.id}` }}</strong>
+              <span class="create-owner-name-line">
+                <strong>{{ user.name || `User ${user.id}` }}</strong>
+                <span v-if="user.id === currentUserId" class="create-owner-current"> Current </span>
+              </span>
               <small>{{ user.email || 'No email provided' }}</small>
             </span>
             <span class="create-owner-role">{{ formatRole(user.role) }}</span>
@@ -297,6 +310,15 @@ onUnmounted(() => document.removeEventListener('pointerdown', closeOnOutsideClic
   background: #fff;
   box-shadow: 0 18px 34px rgb(22 24 38 / 18%);
 }
+.create-owner-menu--below {
+  top: calc(100% + 8px);
+  bottom: auto;
+}
+.create-owner-menu--wide {
+  right: auto;
+  left: -1px;
+  width: max(100%, min(300px, calc(100vw - 32px)));
+}
 .create-owner-search {
   display: flex;
   height: 48px;
@@ -376,6 +398,26 @@ onUnmounted(() => document.removeEventListener('pointerdown', closeOnOutsideClic
 }
 .create-owner-option .create-owner-copy strong {
   font-size: 12px;
+}
+.create-owner-name-line {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+}
+.create-owner-name-line strong {
+  min-width: 0;
+}
+.create-owner-current {
+  flex: 0 0 auto;
+  padding: 2px 5px;
+  border: 1px solid #dcd9ff;
+  border-radius: 4px;
+  background: #fff;
+  color: #4f46c7;
+  font-size: 9px;
+  font-weight: 500;
+  line-height: 1.2;
 }
 .create-owner-option .create-owner-copy small {
   font-size: 11px;

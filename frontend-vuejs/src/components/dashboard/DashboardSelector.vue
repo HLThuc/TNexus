@@ -117,9 +117,7 @@ onBeforeUnmount(() => {
           >
             <span class="dashboard-select__option-name">
               <strong>{{ dashboard.name }}</strong>
-              <span v-if="dashboard.isDefault" class="dashboard-select__default">
-                Default
-              </span>
+              <span v-if="dashboard.isDefault" class="dashboard-select__default"> Default </span>
             </span>
             <small class="dashboard-select__meta">id: {{ dashboard.id }}</small>
             <span v-if="dashboard.id !== modelValue" class="dashboard-select__owner">
@@ -187,6 +185,11 @@ onBeforeUnmount(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+
+  font-size: 14px;
+  font-weight: 500;
+  color: #1f2937;
+  letter-spacing: -0.1px;
 }
 .dashboard-select__trigger svg {
   width: 17px;

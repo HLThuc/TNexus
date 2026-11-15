@@ -131,25 +131,6 @@ export class RuleController {
                     metricName: 'temperature',
                   },
                   minInterval: 500,
-                  ruleActions: [
-                    {
-                      id: '6',
-                      ruleId: '6',
-                      actionType: 'NOTIFICATION',
-                      subCondition: {
-                        to: '23:00',
-                        from: '10:00',
-                        type: 'TIME_RANGE',
-                        tzOffset: 420,
-                      },
-                      actionConfig: {
-                        target: 'admin@example.com',
-                        channel: 'EMAIL',
-                        content: 'temperature has reach limit',
-                      },
-                      executionOrder: 0,
-                    },
-                  ],
                 },
               ],
             },
@@ -207,6 +188,12 @@ export class RuleController {
                   metricName: 'temperature',
                 },
                 minInterval: 500,
+                user: {
+                  id: '1',
+                  email: 'admin@example.com',
+                  name: 'Super Admin',
+                  role: 'SUPER_ADMIN',
+                },
                 ruleActions: [
                   {
                     id: '6',

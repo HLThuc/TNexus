@@ -159,7 +159,19 @@ export class RuleService implements OnApplicationBootstrap {
     }
     const rule = await this.ruleRepository
       .createQueryBuilder('rule')
-      .select(['rule.id', 'rule.userId', 'rule.name', 'rule.isActive', 'rule.condition', 'rule.minInterval'])
+      .leftJoinAndSelect('rule.user', 'user')
+      .select([
+        'rule.id',
+        'rule.userId',
+        'rule.name',
+        'rule.isActive',
+        'rule.condition',
+        'rule.minInterval',
+        'user.id',
+        'user.name',
+        'user.email',
+        'user.role',
+      ])
       .leftJoinAndSelect('rule.ruleActions', 'actions')
       .where('rule.id = :id', { id })
       .getOne();
@@ -176,7 +188,6 @@ export class RuleService implements OnApplicationBootstrap {
     return await this.ruleRepository
       .createQueryBuilder('rule')
       .select(['rule.id', 'rule.userId', 'rule.name', 'rule.isActive', 'rule.condition', 'rule.minInterval'])
-      .leftJoinAndSelect('rule.ruleActions', 'actions')
       .where('rule.userId = :userId', { userId: userId || currentUser.id })
       .getMany();
   }

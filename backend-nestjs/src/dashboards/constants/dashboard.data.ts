@@ -1,3 +1,4 @@
+import { User } from '@/users/entities/user.entity';
 import { CreateDashboardDto, ListDashboardDto, UpdateDashboardDto } from '../dto/dashboard.dto';
 
 export type CreateDashboardData = InstanceType<typeof CreateDashboardDto>;
@@ -5,6 +6,7 @@ export type UpdateDashboardData = InstanceType<typeof UpdateDashboardDto>;
 
 export type GetDashboardData = InstanceType<typeof CreateDashboardDto> & {
   id: string;
+  user?: User;
 };
 
 export enum DashboardButtonEnum {

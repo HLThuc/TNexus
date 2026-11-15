@@ -196,13 +196,14 @@ export class DashboardService implements OnModuleInit {
   async getDashboard(id: string, currentUser: JwtPayload): Promise<GetDashboardData> {
     const dashboard = await this.dashboardRepository
       .createQueryBuilder('db')
-      .select(['db.id', 'db.userId', 'db.name', 'db.isDefault', 'db.isCustom'])
+      .leftJoinAndSelect('db.user', 'u')
+      .select(['db.id', 'db.userId', 'db.name', 'db.isDefault', 'db.isCustom', 'u.id', 'u.name', 'u.email', 'u.role'])
       .leftJoinAndSelect('db.presetDashboard', 'pdb')
       .leftJoinAndSelect('db.customDashboard', 'cdb')
       .where('db.id = :id', { id })
       .getOne();
     if (!dashboard) throw new NotFoundException(ExceptionMessages.DASHBOARD_NOT_FOUND);
-    const { userId, name, isDefault, isCustom, presetDashboard, customDashboard } = dashboard;
+    const { userId, name, isDefault, isCustom, presetDashboard, customDashboard, user } = dashboard;
     if (userId !== currentUser.id) {
       await this.userService.validateUserManager(currentUser, dashboard.userId);
     }
@@ -212,6 +213,7 @@ export class DashboardService implements OnModuleInit {
       isCustom,
       isDefault,
       name,
+      user,
       presetConfig: presetDashboard?.presetConfig || null,
       customHtml: customDashboard?.customHtml || null,
     };

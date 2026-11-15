@@ -40,6 +40,7 @@ export type DashboardWidgetConfig = Omit<DashboardWidget, 'id'>
 export type DashboardConfig = {
   id?: string
   userId?: string
+  user?: { id: string; email?: string; name?: string; role?: string } | null
   name?: string
   isCustom?: boolean
   isDefault?: boolean

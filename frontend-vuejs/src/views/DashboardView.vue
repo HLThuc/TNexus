@@ -17,7 +17,7 @@ import {
   createDashboard as createDashboardRequest,
   deleteDashboard as deleteDashboardRequest,
 } from '@/services/dashboards'
-import { getAllUsers, getCurrentUser, getUserById } from '@/services/users'
+import { getAllUsers, getCurrentUser } from '@/services/users'
 import type { DashboardEditorMode } from '@/types/dashboardEditor'
 import {
   WIDGET_LIBRARY,
@@ -106,7 +106,6 @@ const isDeletingDashboard = ref(false)
 const dashboardPendingDelete = ref<DashboardSummary | null>(null)
 const dashboardDeleteError = ref('')
 const createError = ref('')
-let ownerRequestId = 0
 
 async function loadOwnerUsers(): Promise<void> {
   if (usersLoaded.value || isLoadingOwners.value) return
@@ -114,8 +113,10 @@ async function loadOwnerUsers(): Promise<void> {
   ownerError.value = ''
   try {
     const allUsers = await getAllUsers()
-    if (currentUser.value && !allUsers.some((user) => user.id === currentUser.value?.id)) {
-      allUsers.unshift(currentUser.value)
+    for (const profile of [ownerProfile.value, currentUser.value]) {
+      if (profile && !allUsers.some((user) => user.id === profile.id)) {
+        allUsers.unshift(profile)
+      }
     }
     users.value = allUsers
     usersLoaded.value = true
@@ -228,17 +229,12 @@ async function removeDashboard(): Promise<void> {
 
 watch(
   dashboard,
-  async (value) => {
+  (value) => {
     customHtml.value = value?.customHtml ?? ''
     selectedOwnerId.value = value?.userId ?? ''
-    ownerProfile.value = null
-    const requestId = ++ownerRequestId
-    if (!value?.userId) return
-    try {
-      const profile = await getUserById(value.userId)
-      if (requestId === ownerRequestId) ownerProfile.value = profile
-    } catch {
-      if (requestId === ownerRequestId) ownerProfile.value = null
+    ownerProfile.value = value?.user ?? null
+    if (value?.user && !users.value.some((user) => user.id === value.user?.id)) {
+      users.value.unshift(value.user)
     }
   },
   { immediate: true },

@@ -3,8 +3,8 @@ import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import NotificationBell from '@/components/NotificationBell.vue'
 import { webSocketContextKey } from '@/composables/useWebSocket'
-import { apiRequest, unwrapData } from '@/services/api'
 import { clearAuthTokens, getAccessToken, postAuth } from '@/services/auth'
+import { getCurrentUser } from '@/services/users'
 
 type Profile = { name?: string; email?: string }
 
@@ -53,7 +53,7 @@ onMounted(async () => {
     return
   }
   try {
-    profile.value = unwrapData(await apiRequest<Profile>('/users/me'))
+    profile.value = await getCurrentUser()
   } catch (error) {
     profileError.value = error instanceof Error ? error.message : 'Unable to load your profile.'
     if ('status' in (error as object) && (error as { status?: number }).status === 401) {

@@ -1,6 +1,8 @@
 import { apiRequest } from '@/services/api'
 import type { UserListPagination, UserProfile, UserRole } from '@/types/user'
 
+let currentUserRequest: Promise<UserProfile | null> | null = null
+
 export type UsersPage = {
   users: UserProfile[]
   pagination: UserListPagination
@@ -67,9 +69,15 @@ export async function deleteUser(id: string): Promise<void> {
   await apiRequest<unknown>(`/users/${encodeURIComponent(id)}`, { method: 'DELETE' })
 }
 
-export async function getCurrentUser(): Promise<UserProfile | null> {
-  const response = await apiRequest<UserProfile>('/users/me')
-  return response.data || null
+export function getCurrentUser(): Promise<UserProfile | null> {
+  if (!currentUserRequest) {
+    currentUserRequest = apiRequest<UserProfile>('/users/me')
+      .then((response) => response.data || null)
+      .finally(() => {
+        currentUserRequest = null
+      })
+  }
+  return currentUserRequest
 }
 
 export async function changeCurrentUserPassword(

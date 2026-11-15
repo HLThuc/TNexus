@@ -330,11 +330,7 @@ export function useWebSocket(
       return
     }
     window.clearTimeout(reconnectTimer)
-    const apiUrl = import.meta.env.VITE_API_BASE_URL || 'https://api.thuchl.io.vn/api/v1'
-    const defaultWsUrl = /localhost|127\.0\.0\.1/.test(apiUrl)
-      ? 'ws://localhost:4000/ws/v1'
-      : 'wss://api.thuchl.io.vn/ws/v1'
-    const url = import.meta.env.VITE_WS_URL || defaultWsUrl
+    const url = import.meta.env.VITE_WS_URL || 'wss://ws.thuchl.io.vn/ws/v1'
     try {
       socketStatus.value = 'connecting'
       socket = new WebSocket(url)

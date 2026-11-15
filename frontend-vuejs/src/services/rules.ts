@@ -27,3 +27,7 @@ export async function updateRule(id: string, payload: RulePayload): Promise<Rule
   })) as ApiResponse<Rule>
   return response.data as Rule
 }
+
+export async function deleteRule(id: string): Promise<void> {
+  await apiRequest(`/rules/${encodeURIComponent(id)}`, { method: 'DELETE' })
+}

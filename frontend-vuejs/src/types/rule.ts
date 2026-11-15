@@ -1,3 +1,5 @@
+import type { UserProfile } from '@/types/user'
+
 export type RuleConditionType =
   | 'THRESHOLD'
   | 'ONCE'
@@ -48,6 +50,7 @@ export type RuleAction = {
 export type Rule = {
   id: string
   userId?: string
+  user?: UserProfile | null
   name: string
   isActive: boolean
   condition: RuleCondition
@@ -57,9 +60,7 @@ export type Rule = {
   updatedAt?: string | null
 }
 
-export type RulePayload = Omit<
-  Rule,
-  'id' | 'userId' | 'createdAt' | 'updatedAt' | 'ruleActions'
-> & {
+export type RulePayload = Omit<Rule, 'id' | 'user' | 'createdAt' | 'updatedAt' | 'ruleActions'> & {
+  userId?: string
   ruleActions: RuleAction[]
 }

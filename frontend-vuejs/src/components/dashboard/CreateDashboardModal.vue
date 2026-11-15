@@ -118,6 +118,7 @@ onUnmounted(() => {
             :error="ownerError"
             label="Owner"
             hint="Choose the account that will own this dashboard."
+            menu-placement="below"
             :show-admin-badge="false"
             id-prefix="create-dashboard-owner"
             @request-users="emit('requestOwners')"
@@ -129,6 +130,7 @@ onUnmounted(() => {
               <button
                 class="dashboard-type-option"
                 :class="{ 'is-selected': dashboardType === 'preset' }"
+                :aria-pressed="dashboardType === 'preset'"
                 type="button"
                 @click="dashboardType = 'preset'"
               >
@@ -140,6 +142,7 @@ onUnmounted(() => {
               <button
                 class="dashboard-type-option"
                 :class="{ 'is-selected': dashboardType === 'custom' }"
+                :aria-pressed="dashboardType === 'custom'"
                 type="button"
                 @click="dashboardType = 'custom'"
               >
@@ -177,16 +180,28 @@ onUnmounted(() => {
   overflow-y: auto;
   place-items: center;
   padding: 24px;
-  background: rgb(23 27 43 / 40%);
+  background: rgb(23 27 43 / 48%);
+  backdrop-filter: blur(3px);
 }
 .dashboard-create-modal {
-  width: min(100%, 560px);
+  width: min(100%, 580px);
   overflow: visible;
-  border: 1px solid #dde0e7;
-  border-radius: 12px;
+  border: 1px solid rgb(221 224 231 / 85%);
+  border-radius: 16px;
   background: #fff;
-  box-shadow: 0 24px 54px rgb(25 28 44 / 25%);
+  box-shadow: 0 28px 72px rgb(25 28 44 / 30%);
   outline: none;
+  animation: dashboard-modal-enter 160ms ease-out;
+}
+@keyframes dashboard-modal-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 .dashboard-create-header {
   display: flex;
@@ -237,6 +252,10 @@ onUnmounted(() => {
   color: #727787;
   cursor: pointer;
   font-size: 24px;
+}
+.dashboard-create-close:hover:not(:disabled) {
+  background: #f3f4f8;
+  color: #202233;
 }
 .dashboard-create-form {
   display: grid;
@@ -308,10 +327,20 @@ onUnmounted(() => {
   color: #273248;
   cursor: pointer;
   text-align: left;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease,
+    box-shadow 150ms ease,
+    transform 150ms ease;
+}
+.dashboard-type-option:hover {
+  border-color: #aaa5f5;
+  transform: translateY(-1px);
 }
 .dashboard-type-option.is-selected {
   border-color: #6558ed;
   background: #f7f6ff;
+  box-shadow: 0 0 0 2px rgb(81 71 217 / 8%);
 }
 .dashboard-type-radio {
   width: 15px;
@@ -353,12 +382,30 @@ onUnmounted(() => {
   cursor: pointer;
   font-size: 13px;
   font-weight: 600;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease,
+    box-shadow 150ms ease;
+}
+.dashboard-create-footer button:hover:not(:disabled) {
+  border-color: #aeb5c4;
+  background: #f8fafc;
 }
 .dashboard-create-footer .dashboard-create-primary {
   min-width: 162px;
   border-color: #5147d9;
   background: #5147d9;
   color: #fff;
+}
+.dashboard-create-footer .dashboard-create-primary:hover:not(:disabled) {
+  border-color: #4036c2;
+  background: #4036c2;
+}
+.dashboard-create-close:focus-visible,
+.dashboard-type-option:focus-visible,
+.dashboard-create-footer button:focus-visible {
+  outline: 3px solid rgb(81 71 217 / 30%);
+  outline-offset: 2px;
 }
 .dashboard-create-footer button:disabled {
   cursor: not-allowed;
@@ -377,6 +424,17 @@ onUnmounted(() => {
   .dashboard-create-footer {
     margin: 0 -20px;
     padding: 16px 20px;
+  }
+  .dashboard-type-options {
+    grid-template-columns: 1fr;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
   }
 }
 </style>

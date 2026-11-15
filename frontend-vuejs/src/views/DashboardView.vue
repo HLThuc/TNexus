@@ -450,7 +450,10 @@ watch(
 
     <section class="dashboard-page" aria-label="Dashboard workspace">
       <header class="dashboard-overview">
-        <div class="dashboard-owner-area">
+        <div
+          class="dashboard-owner-area"
+          :class="{ 'dashboard-owner-area--editing': editingMode && dashboard }"
+        >
           <span class="dashboard-owner-label">Owner:</span>
           <CreateDeviceOwnerSelect
             v-if="editingMode && dashboard"
@@ -540,7 +543,7 @@ watch(
             <button class="button" type="button" @click="switchEditingMode">
               {{ editingMode === 'custom' ? 'Preset' : 'Custom' }}
             </button>
-            <button class="button" type="button" @click="showCurrentPreview">
+            <button class="button button--preview" type="button" @click="showCurrentPreview">
               <svg viewBox="0 0 20 20" aria-hidden="true">
                 <path d="M2.5 10s2.7-5 7.5-5 7.5 5 7.5 5-2.7 5-7.5 5-7.5-5-7.5-5Z" />
                 <circle cx="10" cy="10" r="2" />
@@ -1193,16 +1196,54 @@ watch(
 }
 @media (max-width: 620px) {
   .dashboard-overview {
-    align-items: flex-start;
+    height: auto;
+    min-height: 0;
+    align-items: stretch;
     flex-direction: column;
+    gap: 12px;
     padding: 16px 18px;
   }
   .dashboard-actions {
-    flex-wrap: wrap;
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .dashboard-page :deep(.dashboard-actions .button) {
+    width: 100%;
+    min-width: 0;
+    height: 40px;
+    padding: 0 8px;
+  }
+  .dashboard-default-toggle {
+    width: 100%;
+    min-width: 0;
+    height: 40px;
+    padding: 0 8px;
+  }
+  .connection-status {
+    display: none;
+  }
+  .save-notice {
+    grid-column: 1 / -1;
   }
   .dashboard-owner-area {
     width: 100%;
     align-items: flex-start;
+  }
+  .dashboard-owner-area--editing {
+    align-items: stretch;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .dashboard-owner-area--editing :deep(.create-owner-field) {
+    width: 100%;
+  }
+  .dashboard-owner-area--editing :deep(.create-owner-menu--wide) {
+    right: -1px;
+    left: -1px;
+    width: auto;
+    min-width: 0;
   }
   .dashboard-canvas {
     padding: 20px 14px;

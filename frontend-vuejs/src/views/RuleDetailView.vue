@@ -542,7 +542,7 @@ onMounted(() => {
           <div class="rule-delete-copy">
             <h2 id="delete-rule-title">Delete this rule?</h2>
             <p>
-              You’re about to delete <strong>{{ original?.name || draft.name }}</strong
+              You’re about to delete <strong>{{ original?.name || draft?.name }}</strong
               >. This action cannot be undone.
             </p>
           </div>

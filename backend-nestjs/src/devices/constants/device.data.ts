@@ -1,4 +1,3 @@
-import { SafeUser } from '@/auth/dto/auth.dto';
 import { DeviceDataDto } from '../dto/device.dto';
 
 export enum DeviceStatusEnum {
@@ -18,7 +17,3 @@ export type DeviceStatusRq = {
 export type DeviceStatusRp = Record<string, boolean>;
 
 export type DeviceData = InstanceType<typeof DeviceDataDto>;
-
-export type DeviceDetailData = DeviceData & {
-  user: SafeUser;
-};

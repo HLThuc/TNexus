@@ -22,13 +22,7 @@ import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { clearTimeout, setTimeout } from 'timers';
 import { Repository } from 'typeorm';
 import { DataSource } from 'typeorm/browser';
-import {
-  DeviceData,
-  DeviceDetailData,
-  DeviceStatusEnum,
-  DeviceStatusRp,
-  DeviceStatusRq,
-} from './constants/device.data';
+import { DeviceData, DeviceStatusEnum, DeviceStatusRp, DeviceStatusRq } from './constants/device.data';
 import { CreateDeviceDto, DeviceDataDto, UpdateDeviceDto } from './dto/device.dto';
 import { Device } from './entities/device.entity';
 
@@ -180,16 +174,35 @@ export class DeviceService implements OnModuleInit {
     };
   }
 
-  async getDeviceById(id: string, currentUser: JwtPayload): Promise<DeviceDetailData> {
-    const device = await this.validateAndGetDevice(id);
+  async getDeviceById(id: string, currentUser: JwtPayload): Promise<DeviceData> {
+    const device = await this.deviceRepository
+      .createQueryBuilder('d')
+      .leftJoinAndSelect('d.user', 'u')
+      .select([
+        'd.id',
+        'd.userId',
+        'd.name',
+        'd.token',
+        'd.status',
+        'u.id',
+        'u.email',
+        'u.name',
+        'u.role',
+        'u.status',
+        'u.parentId',
+        'u.createdAt',
+      ])
+      .where({ id })
+      .getOne();
+    if (!device || !device.user) throw new NotFoundException(ExceptionMessages.DEVICE_NOT_FOUND);
     if (currentUser.role === UserRoleEnum.USER && device.userId !== currentUser.id) {
       throw new ForbiddenException(ExceptionMessages.ROLE_NO_PERMISSION_FOR_OTHERS);
     }
-    const user = await this.userService.validateAndGetUser(device.userId);
-    if (currentUser.role === UserRoleEnum.ADMIN && user.parentId !== currentUser.id) {
+    if (currentUser.role === UserRoleEnum.ADMIN && device.user.parentId !== currentUser.id) {
       throw new ForbiddenException(ExceptionMessages.NO_AUTHORITY_FOR_USER);
     }
-    return { ...device, user };
+    device.status = await this.getStatusByToken(device.token);
+    return device;
   }
 
   async deleteCache(device: DeviceData): Promise<void> {

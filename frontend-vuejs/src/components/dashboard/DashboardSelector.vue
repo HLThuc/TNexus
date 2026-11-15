@@ -89,8 +89,17 @@ onBeforeUnmount(() => {
       aria-haspopup="listbox"
       @click="toggle"
     >
+      <svg class="dashboard-select__grid-icon" viewBox="0 0 24 24" aria-hidden="true">
+        <rect x="3" y="3" width="7" height="7" rx="1" />
+        <rect x="14" y="3" width="7" height="7" rx="1" />
+        <rect x="3" y="14" width="7" height="7" rx="1" />
+        <rect x="14" y="14" width="7" height="7" rx="1" />
+      </svg>
       <span class="dashboard-select__name">{{ activeName || 'Select a dashboard' }}</span>
-      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4 4 4-4" /></svg>
+      <span class="dashboard-select__action">DASHBOARDS</span>
+      <span class="dashboard-select__chevron" aria-hidden="true">
+        <svg viewBox="0 0 20 20"><path d="m5 7.5 5 5 5-5" /></svg>
+      </span>
     </button>
 
     <div v-if="isOpen" class="dashboard-select__menu">
@@ -120,15 +129,22 @@ onBeforeUnmount(() => {
         >
           <button
             class="dashboard-select__option"
+            :class="{ 'has-default': dashboard.isDefault }"
             type="button"
             role="option"
             :aria-selected="dashboard.id === modelValue"
             @click="select(dashboard)"
           >
+            <svg class="dashboard-select__option-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="3" y="3" width="7" height="7" rx="1" />
+              <rect x="14" y="3" width="7" height="7" rx="1" />
+              <rect x="3" y="14" width="7" height="7" rx="1" />
+              <rect x="14" y="14" width="7" height="7" rx="1" />
+            </svg>
             <span class="dashboard-select__option-name">
               <strong>{{ dashboard.name }}</strong>
-              <span v-if="dashboard.isDefault" class="dashboard-select__default"> Default </span>
             </span>
+            <span v-if="dashboard.isDefault" class="dashboard-select__default"> Default </span>
             <small class="dashboard-select__meta">id: {{ dashboard.id }}</small>
             <span v-if="dashboard.id !== modelValue" class="dashboard-select__owner">
               userId: {{ dashboard.userId }}
@@ -149,6 +165,9 @@ onBeforeUnmount(() => {
           You’re all caught up
         </p>
       </div>
+      <div class="dashboard-select__footer" aria-hidden="true">
+        <svg viewBox="0 0 20 20"><path d="m5 7.5 5 5 5-5" /></svg>
+      </div>
     </div>
   </div>
 </template>
@@ -157,46 +176,52 @@ onBeforeUnmount(() => {
 .dashboard-select {
   position: relative;
   display: grid;
-  width: 258px;
+  width: min(403px, 45vw);
   min-width: 0;
-  flex: 0 1 258px;
-  gap: 2px;
+  flex: 0 1 403px;
+  gap: 3px;
   z-index: 20;
 }
 .dashboard-select__label {
-  padding-left: 3px;
+  padding-left: 4px;
   color: #20283a;
   font-size: 12px;
+  font-weight: 500;
 }
 .dashboard-select__trigger {
   display: flex;
   width: 100%;
   min-width: 0;
-  height: 44px;
+  height: 38px;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 0 14px;
-  border: 1px solid #dce1ea;
-  border-radius: 9px;
+  gap: 9px;
+  padding: 3px;
+  border: 1px solid #aeb8d4;
+  border-radius: 10px;
   background: #fff;
   color: #272d3d;
   cursor: pointer;
-  box-shadow: 0 1px 3px rgb(16 24 40 / 5%);
+  box-shadow:
+    0 0 0 3px rgb(84 105 165 / 12%),
+    0 2px 6px rgb(16 24 40 / 8%);
   text-align: left;
 }
 .dashboard-select__trigger:hover:not(:disabled),
 .dashboard-select--open .dashboard-select__trigger {
-  border-color: #6558ed;
+  border-color: #586eaa;
+  box-shadow:
+    0 0 0 4px rgb(84 105 165 / 16%),
+    0 3px 8px rgb(16 24 40 / 10%);
 }
 .dashboard-select__name-input {
+  padding: 0 9px;
   outline: 0;
   font: inherit;
   font-size: 14px;
 }
 .dashboard-select__name-input:focus {
-  border-color: #6558ed;
-  box-shadow: 0 0 0 2px rgb(101 88 237 / 12%);
+  border-color: #586eaa;
+  box-shadow: 0 0 0 3px rgb(84 105 165 / 16%);
 }
 .dashboard-select__trigger:disabled {
   color: #818797;
@@ -208,34 +233,65 @@ onBeforeUnmount(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-
+  padding-left: 2px;
+  color: #141923;
   font-size: 14px;
-  font-weight: 500;
-  color: #1f2937;
-  letter-spacing: -0.1px;
+  font-weight: 600;
+  letter-spacing: -0.25px;
 }
-.dashboard-select__trigger svg {
+.dashboard-select__grid-icon {
   width: 17px;
   height: 17px;
   flex: 0 0 auto;
+  margin-left: 5px;
   fill: none;
-  stroke: #667085;
+  stroke: #41495c;
+  stroke-width: 1.8;
+}
+.dashboard-select__action {
+  display: flex;
+  height: 100%;
+  flex: 0 0 auto;
+  align-items: center;
+  padding: 0 11px;
+  border-left: 1px solid rgb(255 255 255 / 22%);
+  background: #536da9;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+}
+.dashboard-select__chevron {
+  display: grid;
+  width: 27px;
+  height: 100%;
+  flex: 0 0 auto;
+  place-items: center;
+  margin-left: -9px;
+  border-radius: 0 7px 7px 0;
+  background: #465f98;
+}
+.dashboard-select__chevron svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: #fff;
   stroke-linecap: round;
   stroke-linejoin: round;
-  stroke-width: 1.5;
+  stroke-width: 1.8;
 }
 .dashboard-select__menu {
   position: absolute;
-  top: calc(100% + 4px);
+  top: calc(100% + 7px);
   left: 0;
   z-index: 80;
   width: 100%;
   overflow: hidden;
-  padding: 8px;
-  border: 1px solid #dce1ea;
+  padding: 8px 8px 0;
+  border: 1px solid #e1e3eb;
   border-radius: 13px;
   background: #fff;
-  box-shadow: 0 18px 34px rgb(22 24 38 / 16%);
+  box-shadow: 0 18px 34px rgb(22 24 38 / 18%);
 }
 .dashboard-select__search {
   display: flex;
@@ -243,16 +299,21 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 8px;
   padding: 0 10px;
-  border: 1px solid #6558ed;
-  border-radius: 9px;
-  box-shadow: 0 0 0 2px rgb(101 88 237 / 9%);
+  border: 1px solid #c9cbd3;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: inset 0 1px 2px rgb(16 24 40 / 3%);
+}
+.dashboard-select__search:focus-within {
+  border-color: #788bbd;
+  box-shadow: 0 0 0 3px rgb(84 105 165 / 12%);
 }
 .dashboard-select__search svg {
-  width: 15px;
-  height: 15px;
+  width: 14px;
+  height: 14px;
   flex: 0 0 auto;
   fill: none;
-  stroke: #788197;
+  stroke: #667085;
   stroke-linecap: round;
   stroke-width: 1.5;
 }
@@ -263,12 +324,15 @@ onBeforeUnmount(() => {
   outline: 0;
   color: #272d3d;
   font: inherit;
-  font-size: 11px;
+  font-size: 13px;
 }
 .dashboard-select__options {
-  max-height: 270px;
+  max-height: min(254px, 55vh);
   overflow-y: auto;
-  margin-top: 8px;
+  margin: 7px -8px 0;
+  padding: 0 8px;
+  scrollbar-color: #858991 #f0f0f2;
+  scrollbar-width: thin;
 }
 .dashboard-select__row {
   position: relative;
@@ -277,18 +341,18 @@ onBeforeUnmount(() => {
 }
 .dashboard-select__row.is-selected,
 .dashboard-select__row:hover {
-  background: #f1f0ff;
+  background: #e8edfb;
 }
 .dashboard-select__option {
   display: grid;
   width: 100%;
-  min-height: 52px;
+  min-height: 49px;
   min-width: 0;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: 27px minmax(0, 1fr) auto 8px 20px;
   grid-template-rows: auto auto;
   align-items: center;
   gap: 2px 6px;
-  padding: 7px 8px;
+  padding: 6px 9px;
   border: 0;
   border-radius: inherit;
   background: transparent;
@@ -297,78 +361,164 @@ onBeforeUnmount(() => {
   text-align: left;
 }
 .dashboard-select__option:focus-visible {
-  outline: 2px solid #6558ed;
+  outline: 2px solid #586eaa;
   outline-offset: -2px;
 }
+.dashboard-select__option-icon {
+  width: 18px;
+  height: 18px;
+  grid-column: 1;
+  grid-row: 1 / 3;
+  fill: none;
+  stroke: #41495c;
+  stroke-width: 1.8;
+}
 .dashboard-select__option-name {
-  display: flex;
+  display: block;
+  grid-column: 2;
+  grid-row: 1;
   min-width: 0;
-  align-items: center;
-  gap: 7px;
 }
 .dashboard-select__option-name strong {
+  display: block;
+  min-width: 0;
   overflow: hidden;
-  font-size: 11px;
-  font-weight: 600;
+  color: #11151e;
+  font-size: 13px;
+  font-weight: 650;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.dashboard-select__default {
+  grid-column: 3 / 6;
+  grid-row: 1;
+  justify-self: end;
 }
 .dashboard-select__meta,
 .dashboard-select__owner {
   color: #788197;
-  font-size: 10px;
+  font-size: 11px;
   white-space: nowrap;
 }
 .dashboard-select__meta {
-  grid-column: 1;
+  grid-column: 2;
   grid-row: 2;
 }
 .dashboard-select__owner {
-  grid-column: 2;
+  grid-column: 3 / 6;
   grid-row: 2;
   align-self: end;
-  padding-right: 4px;
+  justify-self: end;
+  padding-right: 2px;
 }
 .dashboard-select__default {
-  flex: 0 0 auto;
-  padding: 3px 6px;
-  border: 1px solid #dfdcff;
-  border-radius: 4px;
-  background: #fff;
-  color: #5147d9;
+  padding: 3px 5px;
+  border: 1px solid #d4def5;
+  border-radius: 5px;
+  background: #e4ebfa;
+  color: #344f88;
   font-size: 9px;
   font-weight: 600;
   white-space: nowrap;
 }
 .dashboard-select__selected-icon {
-  width: 16px;
-  height: 16px;
-  grid-column: 2;
+  width: 15px;
+  height: 15px;
+  grid-column: 5;
   grid-row: 1 / 3;
   flex: 0 0 auto;
-  margin: 0 9px 0 0;
+  margin: 0 6px 0 9px;
   fill: none;
-  stroke: #5147d9;
+  stroke: #344f88;
   stroke-linecap: round;
   stroke-linejoin: round;
   stroke-width: 1.8;
 }
+.dashboard-select__option.has-default .dashboard-select__selected-icon {
+  grid-row: 2;
+  align-self: center;
+}
 .dashboard-select__message,
 .dashboard-select__end {
   margin: 0;
-  padding: 15px 8px;
+  padding: 13px 6px;
   color: #747d90;
   font-size: 11px;
   text-align: center;
 }
 .dashboard-select__end {
-  padding-top: 9px;
+  padding-top: 8px;
   font-size: 10px;
+}
+.dashboard-select__footer {
+  display: grid;
+  height: 35px;
+  place-items: center;
+  margin: 0 -8px;
+  border-top: 1px solid #e4e5e9;
+}
+.dashboard-select__footer svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: #747983;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
 }
 @media (max-width: 620px) {
   .dashboard-select {
     width: 100%;
-    flex-basis: 258px;
+    flex: 1 1 0;
+  }
+  .dashboard-select__trigger {
+    height: 40px;
+    gap: 6px;
+  }
+  .dashboard-select__grid-icon,
+  .dashboard-select__action {
+    display: none;
+  }
+  .dashboard-select__name {
+    font-size: 13px;
+  }
+  .dashboard-select__chevron {
+    width: 24px;
+    margin-left: -6px;
+  }
+  .dashboard-select__option {
+    grid-template-columns: minmax(0, 1fr) auto 4px 16px;
+    min-height: 49px;
+    padding-right: 5px;
+    padding-left: 7px;
+  }
+  .dashboard-select__option-icon {
+    display: none;
+  }
+  .dashboard-select__option-name,
+  .dashboard-select__meta {
+    grid-column: 1;
+  }
+  .dashboard-select__default,
+  .dashboard-select__owner {
+    grid-column: 2 / 5;
+  }
+  .dashboard-select__selected-icon {
+    grid-column: 4;
+  }
+  .dashboard-select__option-name strong {
+    font-size: 12px;
+  }
+  .dashboard-select__meta,
+  .dashboard-select__owner {
+    font-size: 10px;
+  }
+  .dashboard-select__owner {
+    grid-column: 3 / 6;
+  }
+  .dashboard-select__selected-icon {
+    margin-right: 3px;
+    margin-left: 5px;
   }
 }
 </style>

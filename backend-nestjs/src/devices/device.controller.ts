@@ -8,7 +8,7 @@ import { CurrentUserDto } from '@/users/dto/user.dto';
 import { Body, Controller, Delete, Get, Logger, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
-import { DeviceData } from './constants/device.data';
+import { DeviceData, DeviceDetailData } from './constants/device.data';
 import { DeviceService } from './device.service';
 import { CreateDeviceDto, GetDevicePagiDto, UpdateDeviceDto } from './dto/device.dto';
 
@@ -167,6 +167,15 @@ export class DeviceController {
                 status: 'offline',
                 token: 'f7c217d6-d4f5-4e17-b2b7-6fd3d6bbc595',
                 userId: '1',
+                user: {
+                  id: '1',
+                  parentId: null,
+                  email: 'admin@example.com',
+                  name: 'Super Admin',
+                  role: 'SUPER_ADMIN',
+                  status: 'ACTIVE',
+                  createdAt: '2026-11-06T05:45:41.000Z',
+                },
               },
             },
           },
@@ -177,7 +186,7 @@ export class DeviceController {
   async getDeviceById(
     @CurrentUser() currentUser: CurrentUserDto,
     @Param() param: bigIntIdDto,
-  ): Promise<{ success: boolean; data: DeviceData }> {
+  ): Promise<{ success: boolean; data: DeviceDetailData }> {
     const device = await this.deviceService.getDeviceById(param.id, currentUser);
     return {
       success: true,

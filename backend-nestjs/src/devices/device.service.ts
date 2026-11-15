@@ -22,7 +22,13 @@ import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { clearTimeout, setTimeout } from 'timers';
 import { Repository } from 'typeorm';
 import { DataSource } from 'typeorm/browser';
-import { DeviceData, DeviceStatusEnum, DeviceStatusRp, DeviceStatusRq } from './constants/device.data';
+import {
+  DeviceData,
+  DeviceDetailData,
+  DeviceStatusEnum,
+  DeviceStatusRp,
+  DeviceStatusRq,
+} from './constants/device.data';
 import { CreateDeviceDto, DeviceDataDto, UpdateDeviceDto } from './dto/device.dto';
 import { Device } from './entities/device.entity';
 
@@ -174,9 +180,16 @@ export class DeviceService implements OnModuleInit {
     };
   }
 
-  async getDeviceById(id: string, currentUser: JwtPayload): Promise<DeviceData> {
-    const device = await this.validateDeviceOwnership(id, currentUser);
-    return device;
+  async getDeviceById(id: string, currentUser: JwtPayload): Promise<DeviceDetailData> {
+    const device = await this.validateAndGetDevice(id);
+    if (currentUser.role === UserRoleEnum.USER && device.userId !== currentUser.id) {
+      throw new ForbiddenException(ExceptionMessages.ROLE_NO_PERMISSION_FOR_OTHERS);
+    }
+    const user = await this.userService.validateAndGetUser(device.userId);
+    if (currentUser.role === UserRoleEnum.ADMIN && user.parentId !== currentUser.id) {
+      throw new ForbiddenException(ExceptionMessages.NO_AUTHORITY_FOR_USER);
+    }
+    return { ...device, user };
   }
 
   async deleteCache(device: DeviceData): Promise<void> {

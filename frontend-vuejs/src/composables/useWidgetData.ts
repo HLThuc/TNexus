@@ -30,11 +30,6 @@ export function useWidgetData(
         'Configure a device, attribute scope, and metric before using this widget.'
       return
     }
-    if (apiScope === 'CLIENT') {
-      errorMessage.value =
-        'Client attributes are read-only. Choose Server or Shared Attribute to send values.'
-      return
-    }
     errorMessage.value = ''
     try {
       await apiRequest(`/attributes/${apiScope}/devices/${encodeURIComponent(deviceId)}`, {

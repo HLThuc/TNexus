@@ -225,9 +225,6 @@ export function useCustomDashboard(subscribeCustom: CustomDashboardSubscribe) {
       }
 
       if (message.type !== 'DATA_SET') throw new Error('Unsupported data operation.')
-      if (scope !== 'TELEMETRY' && attributeScope === 'CLIENT') {
-        throw new Error('Client attributes are read-only. Choose Server or Shared Attribute.')
-      }
       const path =
         scope === 'TELEMETRY'
           ? `/telemetry/devices/${encodedDeviceId}`

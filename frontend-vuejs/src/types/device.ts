@@ -6,6 +6,7 @@ export type DeviceDetails = {
   status: string
   token: string
   userId: string
+  user?: UserProfile | null
 }
 
 export type DeviceAttribute = {

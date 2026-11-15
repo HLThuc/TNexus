@@ -338,15 +338,8 @@ export function useDeviceDetails(deviceId: string) {
       state.device = response.data
       state.deviceName = response.data.name
       state.selectedOwnerId = response.data.userId
-      try {
-        const ownerResponse = await apiRequest<UserProfile>(
-          `/users/${encodeURIComponent(response.data.userId)}`,
-        )
-        state.currentOwner = ownerResponse.data || null
-        if (state.currentOwner) state.ownerUsers = [state.currentOwner]
-      } catch {
-        // Device details remain usable when owner details are unavailable.
-      }
+      state.currentOwner = response.data.user || null
+      state.ownerUsers = state.currentOwner ? [state.currentOwner] : []
     } catch (error) {
       state.errorMessage = error instanceof Error ? error.message : 'Unable to load device details.'
     } finally {

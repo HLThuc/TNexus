@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import type { useDeviceDetails } from '@/composables/useDeviceDetails'
+import BaseModal from '@/components/base/BaseModal.vue'
 import BaseSelect from '@/components/base/BaseSelect.vue'
 import type { SelectOption } from '@/components/base/BaseSelect.vue'
+import type { DeviceAttribute } from '@/types/device'
 
 const scopeOptions: SelectOption[] = [
   { label: 'Client Attributes', value: 'CLIENT' },
@@ -17,6 +19,31 @@ const attributeTotalPages = computed(() => props.controller.attributeTotalPages)
 const attributePageNumbers = computed(() => props.controller.attributePageNumbers)
 const attributeRangeStart = computed(() => props.controller.attributeRangeStart)
 const attributeRangeEnd = computed(() => props.controller.attributeRangeEnd)
+const pendingDeleteAttribute = ref<DeviceAttribute | null>(null)
+const attributeDeleteError = ref('')
+
+function requestAttributeDelete(attribute: DeviceAttribute): void {
+  attributeDeleteError.value = ''
+  pendingDeleteAttribute.value = attribute
+}
+
+function closeAttributeDeleteConfirmation(): void {
+  if (props.controller.isDeletingAttribute) return
+  pendingDeleteAttribute.value = null
+  attributeDeleteError.value = ''
+}
+
+async function confirmAttributeDelete(): Promise<void> {
+  const attribute = pendingDeleteAttribute.value
+  if (!attribute) return
+
+  if (await props.controller.deleteAttribute(attribute)) {
+    pendingDeleteAttribute.value = null
+  } else {
+    attributeDeleteError.value = props.controller.attributeError
+  }
+}
+
 function formatDate(value?: string | number): string {
   return props.controller.formatDate(value)
 }
@@ -53,7 +80,7 @@ function formatDate(value?: string | number): string {
     </div>
 
     <p
-      v-if="controller.attributeError && !controller.attributeDialogMode"
+      v-if="controller.attributeError && !controller.attributeDialogMode && !pendingDeleteAttribute"
       class="modal-error attribute-error"
       role="alert"
     >
@@ -121,7 +148,7 @@ function formatDate(value?: string | number): string {
                     type="button"
                     :aria-label="`Delete ${attribute.key}`"
                     title="Delete attribute"
-                    @click="controller.deleteAttribute(attribute)"
+                    @click="requestAttributeDelete(attribute)"
                   >
                     <svg viewBox="0 0 20 20" aria-hidden="true">
                       <path d="M4.5 6h11M8 6V4.5h4V6m2.5 0-.7 10H6.2L5.5 6m3 3v4m3-4v4" />
@@ -248,5 +275,164 @@ function formatDate(value?: string | number): string {
         </div>
       </form>
     </div>
+
+    <BaseModal
+      v-if="pendingDeleteAttribute"
+      title="Delete attribute"
+      labelled-by="delete-attribute-title"
+      panel-class="attribute-delete-modal"
+      backdrop-class="attribute-delete-backdrop"
+      :panel-style="{ borderRadius: '12px', overflow: 'hidden' }"
+      @close="closeAttributeDeleteConfirmation"
+    >
+      <div class="attribute-delete-content">
+        <span class="attribute-delete-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <path
+              d="M12 8v5m0 3h.01M10.3 3.9 2.8 17.1A2 2 0 0 0 4.5 20h15a2 2 0 0 0 1.7-2.9L13.7 3.9a2 2 0 0 0-3.4 0Z"
+            />
+          </svg>
+        </span>
+        <div class="attribute-delete-copy">
+          <h2 id="delete-attribute-title">Delete this attribute?</h2>
+          <p>
+            You’re about to delete <strong>{{ pendingDeleteAttribute.key }}</strong
+            >. This action cannot be undone.
+          </p>
+        </div>
+      </div>
+      <p v-if="attributeDeleteError" class="attribute-delete-error" role="alert">
+        {{ attributeDeleteError }}
+      </p>
+      <footer class="attribute-delete-actions">
+        <button
+          class="attribute-delete-cancel"
+          type="button"
+          :disabled="controller.isDeletingAttribute"
+          @click="closeAttributeDeleteConfirmation"
+        >
+          Cancel
+        </button>
+        <button
+          class="attribute-delete-confirm"
+          type="button"
+          :disabled="controller.isDeletingAttribute"
+          @click="confirmAttributeDelete"
+        >
+          {{ controller.isDeletingAttribute ? 'Deleting…' : 'Delete attribute' }}
+        </button>
+      </footer>
+    </BaseModal>
   </section>
 </template>
+
+<style scoped>
+:deep(.attribute-delete-backdrop) {
+  z-index: 30;
+}
+:deep(.attribute-delete-modal) {
+  width: min(100%, 560px);
+  overflow: hidden;
+  border-radius: 12px;
+}
+.attribute-delete-content {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 28px 28px 0;
+}
+.attribute-delete-icon {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 10px;
+  background: #fff1f0;
+  color: #c9372c;
+}
+.attribute-delete-icon svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
+}
+.attribute-delete-copy h2 {
+  margin: 1px 0 8px;
+  color: #202233;
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.25px;
+}
+.attribute-delete-copy p {
+  margin: 0;
+  color: #727787;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.attribute-delete-copy strong {
+  color: #34364a;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.attribute-delete-error {
+  margin: 18px 28px 0;
+  padding: 10px 12px;
+  border-radius: 7px;
+  background: #fff4f2;
+  color: #b42318;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.attribute-delete-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 26px;
+  padding: 18px 28px;
+  border-top: 1px solid #edeef3;
+  background: #fcfcfe;
+}
+.attribute-delete-cancel,
+.attribute-delete-confirm {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 16px;
+  border: 1px solid #dde0e7;
+  border-radius: 8px;
+  background: #fff;
+  color: #34364a;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 550;
+  cursor: pointer;
+}
+.attribute-delete-cancel:hover:not(:disabled) {
+  border-color: #c7cad4;
+  background: #f8f8fb;
+}
+.attribute-delete-confirm {
+  border-color: #c9372c;
+  background: #c9372c;
+  color: #fff;
+}
+.attribute-delete-confirm:hover:not(:disabled) {
+  border-color: #ad2c23;
+  background: #ad2c23;
+}
+.attribute-delete-cancel:focus-visible,
+.attribute-delete-confirm:focus-visible {
+  outline: 3px solid rgb(79 70 199 / 25%);
+  outline-offset: 2px;
+}
+.attribute-delete-cancel:disabled,
+.attribute-delete-confirm:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+</style>

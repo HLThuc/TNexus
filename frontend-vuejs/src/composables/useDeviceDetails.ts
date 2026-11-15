@@ -195,6 +195,7 @@ export function useDeviceDetails(deviceId: string) {
     attributes: [] as DeviceAttribute[],
     isLoadingAttributes: false,
     isSavingAttribute: false,
+    isDeletingAttribute: false,
     attributeError: '',
     attributeNotice: '',
     attributeFilter: '',
@@ -526,8 +527,8 @@ export function useDeviceDetails(deviceId: string) {
     }
   }
 
-  async function deleteAttribute(attribute: DeviceAttribute): Promise<void> {
-    if (!window.confirm(`Delete the “${attribute.key}” attribute?`)) return
+  async function deleteAttribute(attribute: DeviceAttribute): Promise<boolean> {
+    state.isDeletingAttribute = true
     state.attributeError = ''
     try {
       const query = new URLSearchParams({ metricName: attribute.key })
@@ -537,11 +538,15 @@ export function useDeviceDetails(deviceId: string) {
       )
       state.attributeNotice = 'Attribute deleted.'
       await loadAttributes()
+      window.setTimeout(() => (state.attributeNotice = ''), 2600)
+      return true
     } catch (error) {
       state.attributeError =
         error instanceof Error ? error.message : 'Unable to delete this attribute.'
+      return false
+    } finally {
+      state.isDeletingAttribute = false
     }
-    window.setTimeout(() => (state.attributeNotice = ''), 2600)
   }
 
   async function copyAttributeValue(value: unknown): Promise<void> {

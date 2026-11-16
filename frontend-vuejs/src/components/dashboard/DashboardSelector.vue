@@ -70,17 +70,22 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="selectorElement" class="dashboard-select" :class="{ 'dashboard-select--open': isOpen }">
-    <span class="dashboard-select__label">Dashboard</span>
-    <input
-      v-if="disabled"
-      class="dashboard-select__trigger dashboard-select__name-input"
-      type="text"
-      :value="activeName"
-      aria-label="Dashboard name"
-      placeholder="Dashboard name"
-      @input="emit('nameChange', ($event.target as HTMLInputElement).value)"
-    />
+  <div
+    ref="selectorElement"
+    class="dashboard-select"
+    :class="{ 'dashboard-select--open': isOpen, 'dashboard-select--editing': disabled }"
+  >
+    <div v-if="disabled" class="dashboard-select__name-field">
+      <input
+        class="dashboard-select__name-input"
+        type="text"
+        :value="activeName"
+        aria-label="Dashboard name"
+        placeholder="Dashboard name"
+        @input="emit('nameChange', ($event.target as HTMLInputElement).value)"
+      />
+      <span class="dashboard-select__name-label" aria-hidden="true">name</span>
+    </div>
     <button
       v-else
       class="dashboard-select__trigger"
@@ -182,11 +187,51 @@ onBeforeUnmount(() => {
   gap: 3px;
   z-index: 20;
 }
-.dashboard-select__label {
-  padding-left: 4px;
+.dashboard-select--editing {
+  width: min(330px, 45vw);
+  flex-basis: 330px;
+}
+.dashboard-select__name-field {
+  display: flex;
+  width: 100%;
+  height: 40px;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid #dde0e7;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 2px 5px rgb(16 24 40 / 5%);
+}
+.dashboard-select__name-field:focus-within {
+  border-color: #9aa8cc;
+  box-shadow: 0 0 0 3px rgb(84 105 165 / 12%);
+}
+.dashboard-select__name-input {
+  width: 0;
+  height: 100%;
+  min-width: 0;
+  flex: 1 1 auto;
+  padding: 0 8px;
+  border: 0;
+  outline: 0;
+  background: transparent;
   color: #20283a;
+  font: inherit;
   font-size: 12px;
-  font-weight: 500;
+}
+.dashboard-select__name-label {
+  display: grid;
+  min-width: 50px;
+  height: 30px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 0 5px 5px 0;
+  background: #536da9;
+  color: #fff;
+  font-size: 12px;
+  line-height: 1;
 }
 .dashboard-select__trigger {
   display: flex;
@@ -212,16 +257,6 @@ onBeforeUnmount(() => {
   box-shadow:
     0 0 0 4px rgb(84 105 165 / 16%),
     0 3px 8px rgb(16 24 40 / 10%);
-}
-.dashboard-select__name-input {
-  padding: 0 9px;
-  outline: 0;
-  font: inherit;
-  font-size: 14px;
-}
-.dashboard-select__name-input:focus {
-  border-color: #586eaa;
-  box-shadow: 0 0 0 3px rgb(84 105 165 / 16%);
 }
 .dashboard-select__trigger:disabled {
   color: #818797;
@@ -470,6 +505,10 @@ onBeforeUnmount(() => {
   .dashboard-select {
     width: 100%;
     flex: 1 1 0;
+  }
+  .dashboard-select--editing {
+    width: 100%;
+    flex-basis: 0;
   }
   .dashboard-select__trigger {
     height: 40px;

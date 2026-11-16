@@ -444,7 +444,11 @@ watch(
       @drag-start="startLibraryDrag"
     />
 
-    <section class="dashboard-page" aria-label="Dashboard workspace">
+    <section
+      class="dashboard-page"
+      :class="{ 'dashboard-page--editing': editingMode }"
+      aria-label="Dashboard workspace"
+    >
       <header class="dashboard-overview">
         <div
           class="dashboard-owner-area"
@@ -1188,6 +1192,11 @@ watch(
   }
   .save-notice {
     max-width: none;
+  }
+}
+@media (max-width: 760px) {
+  .dashboard-page--editing {
+    padding-bottom: calc(163px + env(safe-area-inset-bottom, 0px));
   }
 }
 @media (max-width: 620px) {

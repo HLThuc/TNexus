@@ -124,6 +124,7 @@ function navigateToSettings(): void {
           class="nav-link"
           :class="{ 'nav-link--active': route.name === 'devices' }"
           to="/devices"
+          aria-label="Devices"
         >
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path
@@ -138,6 +139,7 @@ function navigateToSettings(): void {
           class="nav-link"
           :class="{ 'nav-link--active': route.name === 'rules' }"
           to="/rules"
+          aria-label="Rules"
         >
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path
@@ -151,6 +153,7 @@ function navigateToSettings(): void {
           class="nav-link"
           :class="{ 'nav-link--active': route.name === 'users' }"
           to="/users"
+          aria-label="Users"
         >
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <circle cx="9" cy="8" r="3.2" />
@@ -177,12 +180,12 @@ function navigateToSettings(): void {
               <path
                 d="M7.5 10C7.5 11.3798 8.62021 12.5 10 12.5C11.3798 12.5 12.5 11.3798 12.5 10C12.5 8.62021 11.3798 7.5 10 7.5C8.62021 7.5 7.5 8.62021 7.5 10V10"
                 stroke-width="1.66667"
-                stroke="#727787"
+                stroke="currentColor"
               />
               <path
                 d="M16.1666 12.5C15.9396 13.0143 16.0485 13.6149 16.4416 14.0167L16.4916 14.0667C16.8045 14.3793 16.9804 14.8035 16.9804 15.2458C16.9804 15.6882 16.8045 16.1124 16.4916 16.425C16.179 16.738 15.7548 16.9138 15.3124 16.9138C14.8701 16.9138 14.4459 16.738 14.1333 16.425L14.0833 16.375C13.6814 15.982 13.0808 15.8731 12.5666 16.1C12.0629 16.3159 11.7354 16.8103 11.7333 17.3583V17.5C11.7333 18.4205 10.9871 19.1667 10.0666 19.1667C9.14611 19.1667 8.39992 18.4205 8.39992 17.5V17.425C8.38672 16.8606 8.02981 16.3616 7.49992 16.1667C6.98568 15.9397 6.38507 16.0486 5.98325 16.4417L5.93325 16.4917C5.62064 16.8046 5.19643 16.9805 4.75409 16.9805C4.31174 16.9805 3.88753 16.8046 3.57492 16.4917C3.26196 16.1791 3.08611 15.7549 3.08611 15.3125C3.08611 14.8702 3.26196 14.446 3.57492 14.1333L3.62492 14.0833C4.01797 13.6815 4.12687 13.0809 3.89992 12.5667C3.68403 12.063 3.18962 11.7355 2.64159 11.7333H2.49992C1.57944 11.7333 0.833252 10.9872 0.833252 10.0667C0.833252 9.1462 1.57944 8.40001 2.49992 8.40001H2.57492C3.13936 8.38681 3.63836 8.0299 3.83325 7.50001C4.06021 6.98577 3.95131 6.38517 3.55825 5.98334L3.50825 5.93334C3.19529 5.62073 3.01944 5.19653 3.01944 4.75418C3.01944 4.31183 3.19529 3.88762 3.50825 3.57501C3.82087 3.26205 4.24507 3.0862 4.68742 3.0862C5.12977 3.0862 5.55397 3.26205 5.86659 3.57501L5.91658 3.62501C6.31841 4.01806 6.91901 4.12697 7.43325 3.90001H7.49992C8.00364 3.68412 8.33107 3.18971 8.33325 2.64168V2.50001C8.33325 1.57954 9.07944 0.833344 9.99992 0.833344C10.9204 0.833344 11.6666 1.57954 11.6666 2.50001V2.57501C11.6688 3.12305 11.9962 3.61745 12.4999 3.83334C13.0142 4.0603 13.6148 3.9514 14.0166 3.55834L14.0666 3.50834C14.3792 3.19538 14.8034 3.01953 15.2458 3.01953C15.6881 3.01953 16.1123 3.19538 16.4249 3.50834C16.7379 3.82096 16.9137 4.24516 16.9137 4.68751C16.9137 5.12986 16.7379 5.55406 16.4249 5.86668L16.3749 5.91668C15.9819 6.3185 15.873 6.9191 16.0999 7.43334V7.50001C16.3158 8.00374 16.8102 8.33116 17.3583 8.33334H17.4999C18.4204 8.33334 19.1666 9.07953 19.1666 10C19.1666 10.9205 18.4204 11.6667 17.4999 11.6667H17.4249C16.8769 11.6689 16.3825 11.9963 16.1666 12.5V12.5"
                 stroke-width="1.66667"
-                stroke="#727787"
+                stroke="currentColor"
               />
             </g>
             <defs>
@@ -201,9 +204,15 @@ function navigateToSettings(): void {
       :class="{ 'workspace-main--dashboard': route.name === 'dashboard' }"
     >
       <header class="workspace-header">
-        <slot name="header-title">
-          <h1 class="page-title">{{ pageTitle }}</h1>
-        </slot>
+        <RouterLink class="workspace-mobile-brand" to="/dashboard" aria-label="TNexus dashboard">
+          <span class="brand-symbol">T</span>
+          <span>Nexus</span>
+        </RouterLink>
+        <div class="workspace-header-title">
+          <slot name="header-title">
+            <h1 class="page-title">{{ pageTitle }}</h1>
+          </slot>
+        </div>
         <div class="header-actions">
           <NotificationBell :event-revision="notificationEventRevision" />
           <div ref="profileMenu" class="profile-menu">
@@ -397,6 +406,15 @@ a {
   padding: 0 32px;
   border-bottom: 1px solid #e9eaf0;
   background: rgb(255 255 255 / 96%);
+}
+.workspace-mobile-brand {
+  display: none;
+}
+.workspace-header-title {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-items: center;
 }
 .realtime-event-toast {
   position: fixed;
@@ -619,47 +637,126 @@ a {
 }
 @media (max-width: 760px) {
   .sidebar {
-    width: 72px;
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 10;
+    width: auto;
+    height: calc(57px + env(safe-area-inset-bottom, 0px));
+    box-sizing: border-box;
+    flex-direction: row;
     align-items: center;
-    padding-right: 10px;
-    padding-left: 10px;
+    padding: 6px 12px calc(6px + env(safe-area-inset-bottom, 0px));
+    border: 0;
+    border-top: 1px solid rgb(226 232 240 / 90%);
+    background: rgb(255 255 255 / 95%);
+    backdrop-filter: blur(12px);
   }
-  .workspace-brand {
-    padding: 0;
-  }
-  .workspace-brand > span:last-child,
-  .nav-link span:not(.nav-indicator) {
+  .sidebar > .workspace-brand {
     display: none;
   }
   .sidebar-nav {
-    width: 100%;
-    margin-top: 42px;
+    display: grid;
+    width: auto;
+    min-width: 0;
+    flex: 4 1 0;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    align-items: center;
+    margin: 0;
+    gap: 0;
+  }
+  .sidebar-settings-wrap {
+    display: flex;
+    min-width: 0;
+    flex: 1 1 0;
+    justify-content: center;
+    margin: 0;
+    padding: 0;
+    border: 0;
   }
   .nav-link {
-    justify-content: center;
+    display: grid;
+    width: 44px;
+    min-height: 44px;
+    place-items: center;
+    justify-self: center;
     padding: 0;
+    border-radius: 12px;
+    background: transparent;
+    color: #727787;
+  }
+  .nav-link--active {
+    background: #eef2ff;
+    color: #4f46c7;
+  }
+  .nav-link span:not(.nav-indicator) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    clip-path: inset(50%);
   }
   .nav-link svg {
-    width: 20px;
-    height: 20px;
+    width: 22px;
+    height: 22px;
   }
   .nav-indicator {
-    position: absolute;
-    right: 8px;
+    display: none;
   }
   .workspace-main {
-    margin-left: 72px;
+    min-height: 100vh;
+    margin-left: 0;
   }
   .workspace-header {
-    height: 72px;
-    padding-right: 18px;
-    padding-left: 20px;
+    display: grid;
+    height: auto;
+    min-height: 110px;
+    grid-template-areas:
+      'brand actions'
+      'title title';
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: 36px 35px;
+    align-content: center;
+    gap: 12px 8px;
+    padding: 12px 16px;
+  }
+  .workspace-mobile-brand {
+    display: inline-flex;
+    min-width: 0;
+    grid-area: brand;
+    align-items: center;
+    gap: 7px;
+    color: #171b2b;
+    font-size: 18px;
+    font-weight: 600;
+    letter-spacing: -0.35px;
+  }
+  .workspace-mobile-brand .brand-symbol {
+    width: 36px;
+    height: 36px;
+    flex: 0 0 auto;
+    font-size: 22px;
+  }
+  .workspace-header-title {
+    width: 100%;
+    grid-area: title;
+  }
+  .workspace-header-title > * {
+    min-width: 0;
+  }
+  .header-actions {
+    grid-area: actions;
+    justify-self: end;
   }
   .header-actions {
     gap: 10px;
   }
   .workspace-content {
-    padding: 26px 18px;
+    padding: 26px 18px calc(83px + env(safe-area-inset-bottom, 0px));
+  }
+  .workspace-main--dashboard .workspace-content {
+    padding-bottom: calc(57px + env(safe-area-inset-bottom, 0px));
   }
 }
 @media (max-width: 440px) {
@@ -667,8 +764,8 @@ a {
     display: none;
   }
   .workspace-header {
-    padding-right: 14px;
-    padding-left: 14px;
+    padding-right: 16px;
+    padding-left: 16px;
   }
 }
 </style>

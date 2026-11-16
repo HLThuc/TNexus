@@ -185,6 +185,8 @@ onBeforeUnmount(() => {
   min-width: 0;
   flex: 0 1 403px;
   gap: 3px;
+}
+.dashboard-select--open {
   z-index: 20;
 }
 .dashboard-select--editing {

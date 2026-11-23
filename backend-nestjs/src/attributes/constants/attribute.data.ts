@@ -9,8 +9,7 @@ export enum AttributeScopeEnum {
 
 export class AttributeSingleData {
   value!: MetricDataType;
-  createdAt!: Date;
-  updatedAt!: Date | null;
+  timestamp!: number;
 }
 
 export type AttributeData = Record<string, AttributeSingleData>;

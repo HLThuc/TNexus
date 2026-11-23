@@ -46,8 +46,7 @@ export class AttributeWorkerService {
       const result: AttributeData = {};
       return data.reduce((acc, item) => {
         acc[item.key] = {
-          createdAt: item.createdAt,
-          updatedAt: item.updatedAt,
+          timestamp: (item.updatedAt || item.createdAt).getTime(),
           value: item.value,
         };
         return acc;

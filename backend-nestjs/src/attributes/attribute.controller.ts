@@ -119,8 +119,7 @@ export class AttributeController {
               data: {
                 status: {
                   value: 'ok',
-                  createdAt: '2026-10-02T11:32:58.570Z',
-                  updatedAt: '2026-10-31T10:31:00.302Z',
+                  timestamp: 1795443234066
                 },
               },
             },

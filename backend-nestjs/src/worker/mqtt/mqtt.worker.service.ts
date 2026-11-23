@@ -15,6 +15,7 @@ import { connect, MqttClient } from 'mqtt';
 import { AttributeWorkerService } from '../attributes/attribute.worker.service';
 import { RpcWorkerService } from '../rpc/rpc.worker.service';
 import { MqttGetAttributeDto } from './dto/mqtt.dto';
+import { isUUID } from 'class-validator';
 
 @Injectable()
 export class MqttWorkerService implements OnModuleInit {
@@ -90,12 +91,21 @@ export class MqttWorkerService implements OnModuleInit {
         this.logger.error(`invalid scope: ${scope}`);
         return;
       }
-      const device = await this.deviceService.getDeviceCacheByToken(splitedTopic[2]);
+      const token = splitedTopic[2];
+      if (!isUUID(token)) {
+        this.logger.error(`device token is not uuid type: ${token}`);
+        return;
+      }
+      const device = await this.deviceService.getDeviceCacheByToken(token);
       if (!device) {
         return;
       }
       if (scope === MqttScopeEnum.rpc && splitedTopic.length > 6) {
         const rpcId = splitedTopic[6];
+        if (!isUUID(rpcId)) {
+          this.logger.error(`rpc id is not uuid type: ${rpcId}`);
+          return;
+        }
         const isPersistent = await RpcPersistentUtil.isRpcPersistent(this.redisService, rpcId);
         if (!isPersistent) return;
         const isAllowed = await this.rateLimitService.isAllowed(`mqtt:rpcp:${device.id}`, 10, 3);

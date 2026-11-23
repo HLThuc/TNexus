@@ -11,6 +11,7 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { connect, MqttClient } from 'mqtt';
 import { MqttScopeEnum } from './constants/mqtt.data';
+import { isUUID } from 'class-validator';
 
 @Injectable()
 export class MqttService implements OnModuleInit {
@@ -81,18 +82,23 @@ export class MqttService implements OnModuleInit {
         this.deviceService.handleStatusResponse(splitedTopic[4], messageStr);
         return;
       }
-      const device = await this.deviceService.getDeviceCacheByToken(splitedTopic[2]);
+      const token = splitedTopic[2];
+      if (!isUUID(token)) {
+        this.logger.error(`device token is not uuid type: ${token}`);
+        return;
+      }
+      const device = await this.deviceService.getDeviceCacheByToken(token);
       if (!device) {
         return;
       }
       const scope = splitedTopic[3];
-      const message: unknown = JSON.parse(messageStr);
       if (!isEnumGuard(scope, MqttScopeEnum)) {
         this.logger.error(`invalid scope: ${scope}`);
         return;
       }
       if (scope === MqttScopeEnum.telemetry) {
         // share group
+        const message: unknown = JSON.parse(messageStr);
         if (!isPlainObject(message)) return;
         const isAllowed = await this.rateLimitService.isAllowed(
           `device:${device.id}:${RateLimitExtraKey.SET_TELEMETRY}`,
@@ -104,6 +110,7 @@ export class MqttService implements OnModuleInit {
           data: message,
         });
       } else if (scope === MqttScopeEnum.attributes) {
+        const message: unknown = JSON.parse(messageStr);
         if (!isPlainObject(message)) return;
         const isAllowed = await this.rateLimitService.isAllowed(
           `device:${device.id}:${RateLimitExtraKey.SET_ATTRIBUTES}`,
@@ -114,7 +121,7 @@ export class MqttService implements OnModuleInit {
         await this.attributeService.saveAttribute(device.id, AttributeScopeEnum.CLIENT, { data: message });
       } else if (scope === MqttScopeEnum.rpc && splitedTopic.length === 7) {
         const rpcId = splitedTopic[6];
-        return this.rpcService.handleResponse(rpcId, message);
+        return this.rpcService.handleResponse(rpcId, messageStr);
       }
     } catch (error) {
       this.logger.error(`Error parsing MQTT message from topic ${topic}:`, error);

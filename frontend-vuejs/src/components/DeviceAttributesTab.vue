@@ -93,8 +93,8 @@ function formatDate(value?: string | number): string {
           <tr>
             <th scope="col">Metric name</th>
             <th scope="col">Value</th>
-            <th scope="col">Create time</th>
-            <th scope="col">Last update</th>
+            <th scope="col">Timestamp</th>
+            <th scope="col">Date time</th>
             <th scope="col" class="attribute-actions-heading">Actions</th>
           </tr>
         </thead>
@@ -112,8 +112,8 @@ function formatDate(value?: string | number): string {
               <td class="attribute-value" :title="controller.formatValue(attribute.value)">
                 {{ controller.formatValue(attribute.value) || '—' }}
               </td>
-              <td class="attribute-date">{{ formatDate(attribute.createdAt) }}</td>
-              <td class="attribute-date">{{ formatDate(attribute.updatedAt) }}</td>
+              <td class="attribute-date">{{ attribute.timestamp ?? '—' }}</td>
+              <td class="attribute-date">{{ formatDate(attribute.timestamp) }}</td>
               <td>
                 <div class="attribute-row-actions">
                   <button

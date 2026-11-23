@@ -16,21 +16,18 @@ function formatValue(value: unknown): string {
 }
 
 function normalizeAttributes(payload: unknown): DeviceAttribute[] {
+  const pickTimestamp = (record: Record<string, unknown>): string | number | undefined => {
+    const t = record.timestamp ?? record.ts ?? record.time ?? record.createdAt ?? record.lastUpdate
+    return typeof t === 'string' || typeof t === 'number' ? t : undefined
+  }
+
   if (Array.isArray(payload)) {
     return payload.flatMap((item): DeviceAttribute[] => {
       if (!item || typeof item !== 'object') return []
       const record = item as Record<string, unknown>
       const key = record.key ?? record.name ?? record.attributeName
       if (typeof key !== 'string') return []
-      return [
-        {
-          key,
-          value: record.value,
-          createdAt: (record.createdAt ?? record.createTime) as string | number | undefined,
-          updatedAt: (record.updatedAt ?? record.lastUpdate ?? record.updateTime) as
-            string | number | undefined,
-        },
-      ]
+      return [{ key, value: record.value, timestamp: pickTimestamp(record) }]
     })
   }
 
@@ -42,27 +39,13 @@ function normalizeAttributes(payload: unknown): DeviceAttribute[] {
   if (Array.isArray(record.items)) return normalizeAttributes(record.items)
   const singleKey = record.key ?? record.name ?? record.attributeName
   if (typeof singleKey === 'string' && 'value' in record) {
-    return [
-      {
-        key: singleKey,
-        value: record.value,
-        createdAt: (record.createdAt ?? record.createTime) as string | number | undefined,
-        updatedAt: (record.updatedAt ?? record.lastUpdate ?? record.updateTime) as
-          string | number | undefined,
-      },
-    ]
+    return [{ key: singleKey, value: record.value, timestamp: pickTimestamp(record) }]
   }
   return Object.entries(record).map(([key, value]) => {
     if (value && typeof value === 'object' && !Array.isArray(value)) {
       const fields = value as Record<string, unknown>
-      if ('value' in fields || 'createdAt' in fields || 'lastUpdate' in fields) {
-        return {
-          key,
-          value: fields.value,
-          createdAt: (fields.createdAt ?? fields.createTime) as string | number | undefined,
-          updatedAt: (fields.updatedAt ?? fields.lastUpdate ?? fields.updateTime) as
-            string | number | undefined,
-        }
+      if ('value' in fields || 'createdAt' in fields || 'lastUpdate' in fields || 'timestamp' in fields) {
+        return { key, value: fields.value, timestamp: pickTimestamp(fields) }
       }
     }
     return { key, value }

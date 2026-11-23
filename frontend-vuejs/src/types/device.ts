@@ -12,8 +12,7 @@ export type DeviceDetails = {
 export type DeviceAttribute = {
   key: string
   value: unknown
-  createdAt?: string | number
-  updatedAt?: string | number
+  timestamp?: string | number
 }
 
 export type TelemetryPoint = {

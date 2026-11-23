@@ -56,7 +56,7 @@ export class AuthController {
   }
 
   @Post('refresh')
-  @IpRateLimit(5, 60)
+  @IpRateLimit(10, 50)
   @ApiOperation({
     summary: 'Refresh Access Token',
     description:

@@ -18,12 +18,14 @@ import type {
   WsSubscribePayload,
   wsUnsubscribePayload,
 } from './constants/websocket.data';
+import { ConfigService } from '@nestjs/config';
 
 @WebSocketGateway(3001, { path: '/ws/v1' })
 export class WebsocketService implements OnGatewayConnection, OnGatewayDisconnect, OnModuleInit, OnModuleDestroy {
   private readonly AUTH_TIMEOUT = 5000;
   private redisClientId: string = '';
   private logger = new Logger(WebsocketService.name);
+  private maxClientNumber = 0;
   private canSubscribeMap = new Map<
     string,
     (client: WebsocketClient, payload: WsSubscribePayload) => boolean | Promise<boolean>
@@ -40,11 +42,13 @@ export class WebsocketService implements OnGatewayConnection, OnGatewayDisconnec
   constructor(
     private readonly authService: AuthService,
     private readonly redisService: RedisService,
+    private readonly configService: ConfigService,
   ) {
     setInterval(() => this.checkHeartbeat(), 30_000);
   }
 
   async onModuleInit() {
+    this.maxClientNumber = +this.configService.get<number>('MAX_WEBSOCKET_CLIENT', 500);
     this.redisClientId = await this.redisService.subscribe('DELETE-TOPIC', (channel: string, message: string) => {
       if (channel === 'DELETE-TOPIC') this.removeClientFromTopic(message);
     });
@@ -104,6 +108,10 @@ export class WebsocketService implements OnGatewayConnection, OnGatewayDisconnec
   }
 
   handleConnection(client: WebsocketClient, _req: IncomingMessage): void {
+    if (this.clientSubscriptions.size >= this.maxClientNumber) {
+      client.close(1013, "Server at capacity, please try again later");
+      return;
+    }
     client.isAlive = true;
     client.authTimer = setTimeout(() => client.close(4001, 'Handshake Timeout'), this.AUTH_TIMEOUT);
     client.on('pong', () => {

@@ -24,6 +24,7 @@ import * as bcrypt from 'bcrypt';
 import { randomBytes, randomUUID } from 'crypto';
 import { JwtFullData, JwtPayload, RefreshPayload } from './constants/auth.data';
 import { LoginResponse, registerUserDto, SafeUser } from './dto/auth.dto';
+import { RateLimitService } from '@/rate-limit/rate-limit.service';
 
 @Injectable()
 export class AuthService implements OnModuleInit {
@@ -45,6 +46,7 @@ export class AuthService implements OnModuleInit {
     private readonly redisService: RedisService,
     private readonly configService: ConfigService,
     private readonly eventEmitter: EventEmitter2,
+    private readonly rateLimitService: RateLimitService,
   ) {}
 
   onModuleInit() {
@@ -130,6 +132,14 @@ export class AuthService implements OnModuleInit {
     const userId = await this.redisService.get(`refresh:${payload.jti}`);
     if (!userId || userId !== payload.id) {
       throw new UnauthorizedException(ExceptionMessages.REFRESH_TOKEN_REVOKED);
+    }
+    const isAllow = await this.rateLimitService.isAllowed(
+      `jwt-refresh:userid:${userId}`,
+      5,
+      60,
+    );
+    if (!isAllow) {
+      throw new HttpException(ExceptionMessages.TOO_MANY_REQUESTS, HttpStatus.TOO_MANY_REQUESTS);
     }
 
     await this.redisService.del(`refresh:${payload.jti}`);

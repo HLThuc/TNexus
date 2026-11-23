@@ -71,6 +71,4 @@
 ## TODO
 
 - check redis search performance
-- rate limit ws refresh
-- limit ws client number
 - restore rule after redis restart

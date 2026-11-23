@@ -71,4 +71,3 @@
 ## TODO
 
 - check redis search performance
-- restore rule after redis restart

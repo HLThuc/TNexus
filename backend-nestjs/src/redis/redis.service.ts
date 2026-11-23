@@ -57,11 +57,26 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     string,
     Map<string, RedisPubSubOnMsgCb>
   >();
+  private mapOnRedisReady: Set<() => Promise<void>> = new Set<() => Promise<void>>();
+  private isClientReady: boolean = false;
 
   constructor(private readonly configService: ConfigService) {}
 
   onModuleInit() {
     this.client = new Redis(getRedisConfig());
+    this.client.on('ready', async () => {
+      this.isClientReady = true;
+      try {
+        for (const cb of this.mapOnRedisReady) {
+          await cb();
+        }
+      } catch (err) {
+        this.logger.error(`error when handling redis client on ready event: ${err}`);
+      }
+    });
+    this.client.on('close', () => {
+      this.isClientReady = true;
+    });
     this.pubSubClient = new Redis(getRedisConfig());
     this.pubSubClient.on('message', (c, m) => {
       this.onMessage(c, m).catch((reason) => this.logger.error(`redis on message error: ${reason}`));
@@ -136,6 +151,15 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
         this.logger.error(`unsubscribe ${channel} failed: ${err}`);
       }
     }
+  }
+
+  subscribeOnReadyEvent(callback: () => Promise<void>) {
+    this.mapOnRedisReady.add(callback);
+    if (this.isClientReady) callback();
+  }
+
+  unsubscribeOnReadyEvent(callback: () => Promise<void>) {
+    this.mapOnRedisReady.delete(callback);
   }
 
   async publish(channel: string, message: string): Promise<void> {

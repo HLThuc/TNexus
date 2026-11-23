@@ -3,3 +3,5 @@
 certs/
 caddy/data/
 temp/
+mosquitto/data/
+mosquitto/log/

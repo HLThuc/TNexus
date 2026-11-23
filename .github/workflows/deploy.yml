@@ -79,7 +79,7 @@ jobs:
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
           port: ${{ secrets.VPS_PORT }}
-          source: "docker-compose.prod.yml,caddy/Caddyfile,mosquitto/mosquitto.conf,redis/redis.conf,scripts/sync-cert.sh"
+          source: "docker-compose.prod.yml,caddy/Caddyfile,mosquitto/configs/prod/mosquitto.conf,redis/redis.conf,scripts/sync-cert.sh"
           target: "/opt/TNexus/"
           overwrite: true
           strip_components: 0

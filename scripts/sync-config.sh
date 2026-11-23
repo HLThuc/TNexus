@@ -16,7 +16,7 @@ DEPLOY_USER="${DEPLOY_USER:-deployer}"
 CONFIG_FILES=(
   "docker-compose.prod.yml"
   "caddy/Caddyfile"
-  "mosquitto/mosquitto.conf"
+  "mosquitto/configs/prod/mosquitto.conf"
   "redis/redis.conf"
   "scripts/sync-cert.sh"
 )

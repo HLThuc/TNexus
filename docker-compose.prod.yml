@@ -156,9 +156,9 @@ services:
       - "8883:8883"
     volumes:
       - ./mosquitto/certs:/mosquitto/certs:ro
-      - ./mosquitto/mosquitto.conf:/etc/mosquitto/mosquitto.conf
-      - mosquitto_data:/mosquitto/data
-      - mosquitto_log:/mosquitto/log
+      - ./mosquitto/configs/prod/mosquitto.conf:/etc/mosquitto/mosquitto.conf
+      - ./mosquitto/data:/mosquitto/data
+      - ./mosquitto/log:/mosquitto/log
     deploy:
       resources:
         limits:
@@ -214,8 +214,6 @@ services:
 volumes:
   postgres_data:
   redis_data:
-  mosquitto_data:
-  mosquitto_log:
   caddy_config:
 
 networks:

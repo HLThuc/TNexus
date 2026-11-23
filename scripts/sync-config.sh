@@ -109,3 +109,9 @@ else
 fi
 
 log "Sync completed successfully."
+
+log "Start to create mosquitto folders and asign permission"
+
+bash scripts/mosquitto-db.sh
+
+log "complete"

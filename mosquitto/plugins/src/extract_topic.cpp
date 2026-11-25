@@ -1,5 +1,7 @@
 #include "extract_topic.h"
 
+extern "C" {
+
 char* extract_topic_field(const char* std_topic, const char* checking_topic, const char* sign_str) {
     int std_topic_len = strlen(std_topic);
     int checking_topic_len = strlen(checking_topic);
@@ -94,7 +96,7 @@ char* extract_topic_field(const char* std_topic, const char* checking_topic, con
     return res;
 }
 
-char* str_replace_and_return_new(char* src, const char* find_and_replace, const char* by_str) {
+char* str_replace_and_return_new(const char* src, const char* find_and_replace, const char* by_str) {
     size_t len = strlen(src);
     size_t find_str_len = strlen(find_and_replace);
     int matched_count = 0;
@@ -124,4 +126,6 @@ char* str_replace_and_return_new(char* src, const char* find_and_replace, const 
     src += start_match_pos + find_str_len;
     strncat(result, src, tail_len);
     return result;
+}
+
 }

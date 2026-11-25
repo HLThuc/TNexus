@@ -156,9 +156,9 @@ services:
       - "8883:8883"
     volumes:
       - ./mosquitto/certs:/mosquitto/certs:ro
-      - ./mosquitto/configs/prod/mosquitto.conf:/etc/mosquitto/mosquitto.conf
-      - ./mosquitto/data:/mosquitto/data
-      - ./mosquitto/log:/mosquitto/log
+      - ./mosquitto/configs/prod/mosquitto.conf:/mosquitto/config/mosquitto.conf
+      # - ./mosquitto/data:/mosquitto/data
+      # - ./mosquitto/log:/mosquitto/log
     deploy:
       resources:
         limits:

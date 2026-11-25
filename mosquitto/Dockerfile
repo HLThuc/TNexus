@@ -1,27 +1,26 @@
-FROM iegomez/mosquitto-go-auth:3.0.0-mosquitto_2.0.18 AS dev
+FROM eclipse-mosquitto:2.1.4-alpine AS dev
 USER root
 WORKDIR /app
 ARG REBUILD_PLUGIN=false
 COPY plugins .    
 RUN mkdir -p build && \
-    apt-get update --allow-releaseinfo-change && \
+    apk update && \
     if [ "$REBUILD_PLUGIN" = "true" ]; then \
-        apt-get install --no-install-recommends -y cmake build-essential pkg-config libmosquitto-dev \
-        ca-certificates libcurl4-openssl-dev && \
+        apk add --no-cache cmake build-base pkgconf mosquitto-dev \
+        curl-dev ca-certificates libstdc++ libgcc && \
         cd build && cmake .. && make; \
     else \
-        apt-get install ca-certificates libcurl4 -y  && \
+        apk add ca-certificates libcurl libstdc++ libgcc && \
         cp mosquitto_bridge.so build/; \
     fi && \
-    rm -rf /var/lib/apt/lists/*
+    chown -R 1883:1883 .
 USER mosquitto
 
-FROM iegomez/mosquitto-go-auth:3.0.0-mosquitto_2.0.18 AS prod
+FROM eclipse-mosquitto:2.1.4-alpine AS prod
 USER root
 WORKDIR /app
-RUN apt-get update --allow-releaseinfo-change && \
-    apt-get install --no-install-recommends -y ca-certificates libcurl4 && \
-    mkdir -p build && \
-    rm -rf /var/lib/apt/lists/*
-COPY --chown=mosquitto:mosquitto plugins/mosquitto_bridge.so build/
+RUN apk update && \
+    apk add --no-cache ca-certificates libcurl libstdc++ libgcc && \
+    mkdir -p build
+COPY --chown=1883:1883 plugins/mosquitto_bridge.so build/
 USER mosquitto

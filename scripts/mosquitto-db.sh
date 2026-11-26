@@ -7,8 +7,8 @@ if [[ $EUID -ne 0 ]]; then
   exit 1
 fi
 
-TARGET_UID=1000
-TARGET_GID=1000
+TARGET_UID=1883
+TARGET_GID=1883
 
 TARGET_DIR="${TARGET_DIR:-/opt/TNexus}"
 dest_path_data="$TARGET_DIR/mosquitto/data"

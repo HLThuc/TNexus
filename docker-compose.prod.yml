@@ -149,6 +149,7 @@ services:
     image: ghcr.io/hlthuc/tnexus/mosquitto:latest
     environment:
       - BACKEND_USERNAME=${MQTT_BACKEND_USERNAME:-backendAdmin}
+      - BACKEND_PASSWORD=${MQTT_BACKEND_PASSWORD}
     expose:
       - 1883
       - 9001
@@ -157,8 +158,8 @@ services:
     volumes:
       - ./mosquitto/certs:/mosquitto/certs:ro
       - ./mosquitto/configs/prod/mosquitto.conf:/mosquitto/config/mosquitto.conf
-      # - ./mosquitto/data:/mosquitto/data
-      # - ./mosquitto/log:/mosquitto/log
+      - ./mosquitto/data:/mosquitto/data
+      - ./mosquitto/log:/mosquitto/log
     deploy:
       resources:
         limits:

@@ -3,6 +3,7 @@ import { DeviceService } from '@/devices/device.service';
 import { ApiV1Prefix, MqttPrefixUrl } from '@/shared/configs/api-prefix.config';
 import { ExceptionMessages } from '@/shared/data/common.constant';
 import {
+    BadRequestException,
   Body,
   Controller,
   HttpCode,
@@ -15,7 +16,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ApiExcludeController } from '@nestjs/swagger';
-import type { MqttClientOfflineData } from '../../mqtt/constants/mqtt.data';
+import type { MqttClientStatusData } from '../../mqtt/constants/mqtt.data';
 import {
   MqttDeviceAction,
   MqttScopeEnum,
@@ -24,6 +25,7 @@ import {
 } from '../../mqtt/constants/mqtt.data';
 import { DeviceWorkerService } from '../devices/device.worker.service';
 import { CommonJobEvent } from '../queue/events/common-queue.event';
+import { isUUID } from 'class-validator';
 
 @ApiExcludeController()
 @Controller(`${ApiV1Prefix}/mqtt`)
@@ -56,14 +58,13 @@ export class MqttWorkerController implements OnModuleInit {
     if (username !== clientid) {
       throw new UnauthorizedException(ExceptionMessages.USERNAME_MUST_MATCH_CLIENTID);
     }
+    if (!isUUID(username)) {
+      throw new BadRequestException(ExceptionMessages.INVALID_USERNAME)
+    }
     const device = await this.deviceService.getDeviceCacheByToken(username);
     if (!device) {
       throw new UnauthorizedException(ExceptionMessages.INVALID_DEVICE_TOKEN);
     }
-    device.status = DeviceStatusEnum.ONLINE;
-    this.deviceWorkerService
-      .handleDeviceStatusEvent(device)
-      .catch((err) => this.logger.error(`hand device status online error: ${err}`));
     this.eventEmitter.emit(
       CommonJobEvent.EVENT,
       new CommonJobEvent({
@@ -84,6 +85,9 @@ export class MqttWorkerController implements OnModuleInit {
     if (username === this.adminUsername) return { result: 'ok' };
     if (username !== clientid) {
       throw new UnauthorizedException(ExceptionMessages.USERNAME_MUST_MATCH_CLIENTID);
+    }
+    if (!isUUID(username)) {
+      throw new BadRequestException(ExceptionMessages.INVALID_USERNAME)
     }
     const splitedTopic = topic.split('/', 3);
     if (splitedTopic.length < 3) {
@@ -139,13 +143,27 @@ export class MqttWorkerController implements OnModuleInit {
   }
 
   @Post('devices/offline')
-  async deviceOfflineNotify(@Body() body: MqttClientOfflineData) {
-    const device = await this.deviceService.getDeviceCacheByToken(body.clientId);
+  @HttpCode(HttpStatus.OK)
+  async deviceOfflineNotify(@Body() body: MqttClientStatusData) {
+    if (!isUUID(body.clientid)) return;
+    const device = await this.deviceService.getDeviceCacheByToken(body.clientid);
     if (device) {
       device.status = DeviceStatusEnum.OFFLINE;
       this.deviceWorkerService
         .handleDeviceStatusEvent(device)
         .catch((err) => this.logger.error(`hand device status offline error: ${err}`));
     }
+  }
+
+  @Post('devices/online')
+  @HttpCode(HttpStatus.OK)
+  async deviceOnlineNotify(@Body() body: MqttClientStatusData) {
+    if (!isUUID(body.clientid)) return;
+    const device = await this.deviceService.getDeviceCacheByToken(body.clientid);
+    if (!device) return;
+    device.status = DeviceStatusEnum.ONLINE;
+    this.deviceWorkerService
+      .handleDeviceStatusEvent(device)
+      .catch((err) => this.logger.error(`hand device status online error: ${err}`));
   }
 }

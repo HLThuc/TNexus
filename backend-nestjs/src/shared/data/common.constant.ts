@@ -43,6 +43,7 @@ export enum ExceptionMessages {
   // MQTT worker
   USERNAME_MUST_MATCH_CLIENTID = 'username must be identical to clientid',
   INVALID_DEVICE_TOKEN = 'invalid Device Token',
+  INVALID_USERNAME = 'invalid user name',
   FORBIDDEN_TOPIC = 'Forbidden Topic',
 
   // Telemetry flush

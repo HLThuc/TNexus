@@ -31,6 +31,7 @@ struct plugin_config {
     std::string offline_uri;
     std::string online_uri;
     std::string backend_username;
+    std::string backend_password;
     std::string device_status_topic_request;
     std::string device_status_topic_response;
     std::string http_host;
@@ -104,31 +105,34 @@ static int dc_event_callback(int event_type, void *event_data, void *user_data) 
 
             printf("[Mosquitto Plugin] Client disconnected: %s\n", client_id);
             if (!cfg->offline_uri.length()) return MOSQ_ERR_SUCCESS;
+            // Use URL from config file instead of hardcoded value
             CURL *curl = curl_easy_init();
-            if (curl) {
-                char post_data[256];
-                snprintf(post_data, sizeof(post_data), "{\"clientId\":\"%s\",\"username\":\"%s\"}", client_id, username);
-                const std::string url = build_url(cfg->http_host, cfg->http_port, cfg->offline_uri);
-                // Use URL from config file instead of hardcoded value
-                curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
-                curl_easy_setopt(curl, CURLOPT_POSTFIELDS, post_data);
-                curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 2L);
-                curl_easy_setopt(curl, CURLOPT_TIMEOUT, 3L);
-                
-                struct curl_slist *headers = NULL;
-                headers = curl_slist_append(headers, "Content-Type: application/json");
-                curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
+            if (!curl) return MOSQ_ERR_AUTH;
+            json data_json = json::object();
+            data_json["clientid"] = std::string(client_id);
+            data_json["username"] = std::string(username);
+            std::string body = data_json.dump();
+            const std::string url  = build_url(cfg->http_host, cfg->http_port, cfg->offline_uri);
+            std::string response;
+            curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
+            curl_easy_setopt(curl, CURLOPT_POSTFIELDS, body.c_str());
+            curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, (long)body.size());
+            curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 2L);
+            curl_easy_setopt(curl, CURLOPT_TIMEOUT, 3L);
+            
+            struct curl_slist *headers = NULL;
+            headers = curl_slist_append(headers, "Content-Type: application/json");
+            curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
 
-                CURLcode res = curl_easy_perform(curl);
-                if (res != CURLE_OK) {
-                    fprintf(stderr, "[Mosquitto Plugin] curl_easy_perform() failed: %s\n", curl_easy_strerror(res));
-                } else {
-                    printf("[Mosquitto Plugin] HTTP POST sent successfully!\n");
-                }
-
-                curl_slist_free_all(headers);
-                curl_easy_cleanup(curl);
+            CURLcode res = curl_easy_perform(curl);
+            if (res != CURLE_OK) {
+                fprintf(stderr, "[Mosquitto Plugin] curl_easy_perform() failed: %s\n", curl_easy_strerror(res));
+            } else {
+                printf("[Mosquitto Plugin] HTTP POST sent successfully!\n");
             }
+
+            curl_slist_free_all(headers);
+            curl_easy_cleanup(curl);
         }
     }
     return MOSQ_ERR_SUCCESS;
@@ -147,27 +151,27 @@ static int basic_auth_event_callback(int event_type, void *event_data, void *use
     auto *cfg = (struct plugin_config *)user_data;
     if (!cfg) return MOSQ_ERR_AUTH;
 
-    const char *client_id = mosquitto_client_id(ed->client);
+    const char *client_id_ptr = mosquitto_client_id(ed->client);
     const char *username  = ed->username;
-    const char *password  = ed->password;
+    const char *password_ptr  = ed->password;
+    if (!client_id_ptr || !username) return MOSQ_ERR_AUTH;
     uint16_t    pwd_len   = ed->password_len;
-    std::string client_id_str = std::string(client_id);
+    std::string password = std::string(password_ptr ? password_ptr : "", pwd_len);
+    std::string client_id = std::string(client_id_ptr);
+    if (username == cfg->backend_username && password == cfg->backend_password) return MOSQ_ERR_SUCCESS;
     if (cfg->auth) {
-        std::optional<bool> cached = cfg->auth->get(client_id_str);
+        std::optional<bool> cached = cfg->auth->get(client_id);
         if (cached.has_value()) {
             return *cached ? MOSQ_ERR_SUCCESS : MOSQ_ERR_AUTH;
         }
     }
-    printf("check\n");
-
-    if (!client_id || !username) return MOSQ_ERR_AUTH;
 
     CURL *curl = curl_easy_init();
     if (!curl) return MOSQ_ERR_AUTH;
     json data_json = json::object();
-    data_json["clientid"] = client_id_str;
-    data_json["username"] = std::string(username);
-    data_json["password"] = std::string(password ? password : "", pwd_len);
+    data_json["clientid"] = client_id;
+    data_json["username"] = username;
+    data_json["password"] = password;
     std::string body = data_json.dump();
     std::string url  = build_url(cfg->http_host, cfg->http_port, cfg->http_authcheck_uri);
     std::string response;
@@ -194,12 +198,12 @@ static int basic_auth_event_callback(int event_type, void *event_data, void *use
     }
 
     if (status == 200) {
-        if (cfg->auth) cfg->auth->set(client_id_str, true);
+        if (cfg->auth) cfg->auth->set(client_id, true);
         return MOSQ_ERR_SUCCESS;
     }
 
     if (status == 401 || status == 403) {
-        if (cfg->auth) cfg->auth->set(client_id_str, false);
+        if (cfg->auth) cfg->auth->set(client_id, false);
         fprintf(stderr, "[Plugin] basic auth denied (%ld)\n", status);
         return MOSQ_ERR_AUTH;
     }
@@ -261,7 +265,8 @@ static int acl_event_callback(int event_type, void *event_data, void *user_data)
     auto *ed  = (struct mosquitto_evt_acl_check *)event_data;
     auto *cfg = (struct plugin_config *)user_data;
     if (!cfg) return MOSQ_ERR_ACL_DENIED;   // fail-safe
-
+    int access = ed->access;   // MOSQ_ACL_READ / WRITE / SUBSCRIBE / UNSUBSCRIBE
+    if (access == MOSQ_ACL_UNSUBSCRIBE) return MOSQ_ERR_SUCCESS;
     const char *cid = mosquitto_client_id(ed->client);
     if (!cid) return MOSQ_ERR_ACL_DENIED;
     std::string client_id(cid);
@@ -272,8 +277,7 @@ static int acl_event_callback(int event_type, void *event_data, void *user_data)
     const char *username_ptr = mosquitto_client_username(ed->client);
     if (!username_ptr) return MOSQ_ERR_ACL_DENIED;
     std::string username(username_ptr);
-
-    int access = ed->access;   // MOSQ_ACL_READ / WRITE / SUBSCRIBE / UNSUBSCRIBE
+    if (username == cfg->backend_username) return MOSQ_ERR_SUCCESS;
 
     // --- 1. cache hit ---
     if (cfg->acl) {
@@ -282,7 +286,6 @@ static int acl_event_callback(int event_type, void *event_data, void *user_data)
             return *cached ? MOSQ_ERR_SUCCESS : MOSQ_ERR_ACL_DENIED;
         }
     }
-    printf("check acl\n");
 
     // --- 2. build request ---
     json data_json = json::object();
@@ -351,9 +354,11 @@ int mosquitto_plugin_init(mosquitto_plugin_id_t *identifier, void **user_data, s
     
     // Default values in case not specified in config
     g_cfg->offline_uri = "http://backend:3456/api/devices/offline";
-    const char *env_val = getenv("BACKEND_USERNAME");
-    if (!env_val) return MOSQ_ERR_INVAL;
-    g_cfg->backend_username = std::string(env_val);
+    const char *env_val_username = getenv("BACKEND_USERNAME");
+    const char *env_val_password = getenv("BACKEND_PASSWORD");
+    if (!env_val_username || !env_val_password) return MOSQ_ERR_INVAL;
+    g_cfg->backend_username = std::string(env_val_username);
+    g_cfg->backend_password = std::string(env_val_password);
     // Read configuration options passed from mosquitto.conf
     for (int i = 0; i < auth_opt_count; i++) {
         printf("[Config Debug] Key: %s, Value: %s\n", auth_opts[i].key, auth_opts[i].value);

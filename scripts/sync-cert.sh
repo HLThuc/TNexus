@@ -15,8 +15,8 @@ DST_CRT="$DST_DIR/$DOMAIN_NAME.crt"
 DST_KEY="$DST_DIR/$DOMAIN_NAME.key"
 
 # UID/GID of the mosquitto user inside the container
-MQTT_UID=1000
-MQTT_GID=1000
+MQTT_UID=1883
+MQTT_GID=1883
 
 CONTAINER_NAME="mosquitto"
 LOG_FILE="/var/log/mosquitto-cert.log"

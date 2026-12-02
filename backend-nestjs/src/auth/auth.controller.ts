@@ -9,7 +9,7 @@ import {
   LoginResponse,
   LogoutDto,
   RefreshDto,
-  registerUserDto,
+  RegisterUserDto,
   resetPasswordDto,
   sendOtpDto,
 } from './dto/auth.dto';
@@ -187,7 +187,7 @@ export class AuthController {
       },
     },
   })
-  async register(@Body() body: registerUserDto) {
+  async register(@Body() body: RegisterUserDto) {
     const newUser = await this.authService.register(body);
     return {
       success: true,

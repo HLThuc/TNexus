@@ -1,3 +1,5 @@
+import { CreateUserDto } from '../dto/user.dto';
+
 export enum UserRoleEnum {
   SUPER_ADMIN = 'SUPER_ADMIN',
   ADMIN = 'ADMIN',
@@ -18,3 +20,5 @@ export enum UserStatusEnum {
   SUSPENDED = 'SUSPENDED',
   FORCE_CHANGE = 'FORCE_CHANGE',
 }
+
+export type CreateUserData = InstanceType<typeof CreateUserDto>;

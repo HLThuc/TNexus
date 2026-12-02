@@ -1,5 +1,5 @@
 import { JwtPayload } from '@/auth/constants/auth.data';
-import { registerUserDto, SafeUser } from '@/auth/dto/auth.dto';
+import { SafeUser } from '@/auth/dto/auth.dto';
 import { EventStatusEnum, EventTypeEnum } from '@/events/constants/event.data';
 import { RedisService } from '@/redis/redis.service';
 import { ExceptionMessages } from '@/shared/data/common.constant';
@@ -13,8 +13,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
 import { randomBytes } from 'crypto';
 import { Repository } from 'typeorm';
-import { UserRoleEnum, UserRoleMap } from './constants/user.data';
-import { CreateUserDto } from './dto/user.dto';
+import { CreateUserData, UserRoleEnum, UserRoleMap } from './constants/user.data';
 import { User } from './entities/user.entity';
 
 @Injectable()
@@ -56,7 +55,7 @@ export class UserService implements OnModuleInit {
     return this.userRepository.findOne({ where: { email } });
   }
 
-  async createUser(payload: CreateUserDto | registerUserDto, currentUser: JwtPayload | null): Promise<SafeUser> {
+  async createUser(payload: CreateUserData, currentUser: JwtPayload | null): Promise<SafeUser> {
     if (!payload.role) payload.role = UserRoleEnum.USER;
     if (currentUser && UserRoleMap[currentUser.role] >= UserRoleMap[payload.role]) {
       throw new ForbiddenException(

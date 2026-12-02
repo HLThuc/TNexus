@@ -71,7 +71,7 @@ export class verifyOtpDto extends sendOtpDto {
   otp!: string;
 }
 
-export class registerUserDto {
+export class RegisterUserDto {
   @IsNotEmpty()
   @IsEmail()
   @MinLength(6)

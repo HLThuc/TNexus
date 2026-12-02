@@ -1,11 +1,12 @@
 // src/auth/auth.service.ts
 import { EmailForgotPassword, EmailOtp, EmailTemplateTypeEnum } from '@/email/constants/email.data';
 import { EventStatusEnum, EventTypeEnum } from '@/events/constants/event.data';
+import { RateLimitService } from '@/rate-limit/rate-limit.service';
 import { RedisService } from '@/redis/redis.service';
 import { ExceptionMessages } from '@/shared/data/common.constant';
 import { sendEmail } from '@/shared/utils/email.util';
 import { EventUtil } from '@/shared/utils/event.util';
-import { UserStatusEnum } from '@/users/constants/user.data';
+import { CreateUserData, UserRoleEnum, UserStatusEnum } from '@/users/constants/user.data';
 import { UserService } from '@/users/user.service';
 import {
   BadRequestException,
@@ -23,8 +24,7 @@ import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import { randomBytes, randomUUID } from 'crypto';
 import { JwtFullData, JwtPayload, RefreshPayload } from './constants/auth.data';
-import { LoginResponse, registerUserDto, SafeUser } from './dto/auth.dto';
-import { RateLimitService } from '@/rate-limit/rate-limit.service';
+import { LoginResponse, RegisterUserDto, SafeUser } from './dto/auth.dto';
 
 @Injectable()
 export class AuthService implements OnModuleInit {
@@ -133,11 +133,7 @@ export class AuthService implements OnModuleInit {
     if (!userId || userId !== payload.id) {
       throw new UnauthorizedException(ExceptionMessages.REFRESH_TOKEN_REVOKED);
     }
-    const isAllow = await this.rateLimitService.isAllowed(
-      `jwt-refresh:userid:${userId}`,
-      5,
-      60,
-    );
+    const isAllow = await this.rateLimitService.isAllowed(`jwt-refresh:userid:${userId}`, 5, 60);
     if (!isAllow) {
       throw new HttpException(ExceptionMessages.TOO_MANY_REQUESTS, HttpStatus.TOO_MANY_REQUESTS);
     }
@@ -205,7 +201,7 @@ export class AuthService implements OnModuleInit {
     sendEmail(this.eventEmitter, emailData);
   }
 
-  async register(data: registerUserDto): Promise<SafeUser> {
+  async register(data: RegisterUserDto): Promise<SafeUser> {
     const redisKey = `otp:${data.email}`;
     // Get OTP saving in Redis
     const savedOtp = await this.redisService.redisClient.hgetall(redisKey);
@@ -222,7 +218,11 @@ export class AuthService implements OnModuleInit {
     if (savedOtp['otp'] !== data.otp) {
       throw new BadRequestException(ExceptionMessages.OTP_INCORRECT);
     }
-    const newUser = await this.usersService.createUser(data, null);
+    const userData: CreateUserData = {
+      ...data,
+      role: data.role || UserRoleEnum.USER,
+    };
+    const newUser = await this.usersService.createUser(userData, null);
     await this.redisService.del(redisKey);
     EventUtil.pushEvent(
       this.eventEmitter,

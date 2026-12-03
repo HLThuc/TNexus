@@ -22,8 +22,14 @@ import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { clearTimeout, setTimeout } from 'timers';
 import { Repository } from 'typeorm';
 import { DataSource } from 'typeorm/browser';
-import { DeviceData, DeviceStatusEnum, DeviceStatusRp, DeviceStatusRq } from './constants/device.data';
-import { CreateDeviceDto, DeviceDataDto, UpdateDeviceDto } from './dto/device.dto';
+import {
+  CreateDeviceData,
+  DeviceData,
+  DeviceStatusEnum,
+  DeviceStatusRp,
+  DeviceStatusRq,
+} from './constants/device.data';
+import { DeviceDataDto, UpdateDeviceDto } from './dto/device.dto';
 import { Device } from './entities/device.entity';
 
 @Injectable()
@@ -69,7 +75,7 @@ export class DeviceService implements OnModuleInit {
     this.userMaxDevice = +this.configService.get<number>('NORMAL_USER_MAX_DEVICE', 2);
   }
 
-  async createDevice(payload: CreateDeviceDto, currentUser: JwtPayload): Promise<DeviceData> {
+  async createDevice(payload: CreateDeviceData, currentUser: JwtPayload): Promise<DeviceData> {
     // if userId in query param and this userId different to current user id
     if (payload.userId && payload.userId !== currentUser.id) {
       await this.userService.validateUserManager(currentUser, payload.userId);

@@ -68,6 +68,13 @@
   sudo bash /opt/TNexus/scripts/sync-cert.sh
 ```
 
+# Test
+
+```bash
+npx jest user.service.spec.ts
+npx jest device.service.spec.ts
+```
+
 ## TODO
 
 - check redis search performance

@@ -237,7 +237,7 @@ export class AttributeService {
     return result.reduce((acc, item) => {
       acc[item.key] = {
         value: item.value,
-        timestamp: (item.updatedAt || item.createdAt).getTime()
+        timestamp: (item.updatedAt || item.createdAt).getTime(),
       };
       return acc;
     }, initData);

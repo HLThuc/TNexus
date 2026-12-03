@@ -1,4 +1,4 @@
-import { DeviceDataDto } from '../dto/device.dto';
+import { CreateDeviceDto, DeviceDataDto } from '../dto/device.dto';
 
 export enum DeviceStatusEnum {
   OFFLINE = 'offline',
@@ -17,3 +17,4 @@ export type DeviceStatusRq = {
 export type DeviceStatusRp = Record<string, boolean>;
 
 export type DeviceData = InstanceType<typeof DeviceDataDto>;
+export type CreateDeviceData = InstanceType<typeof CreateDeviceDto>;

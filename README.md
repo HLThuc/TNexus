@@ -78,6 +78,7 @@ npx jest attribute.service.spec.ts --forceExit
 npx jest telemetry.service.spec.ts --forceExit
 npx jest telemetry-batch.service.spec.ts --forceExit
 npx jest device-latest-metric-cache.service.spec.ts --forceExit
+npx jest mqtt.service.spec.ts --forceExit
 ```
 
 ## TODO

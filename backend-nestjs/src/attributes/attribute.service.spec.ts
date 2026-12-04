@@ -298,6 +298,7 @@ describe('AttributeService', () => {
             query: jest.fn().mockResolvedValue(undefined),
             count: jest.fn().mockResolvedValue(0),
             save: jest.fn(),
+            update: jest.fn(),
             createQueryBuilder: jest.fn().mockReturnValue(mockQueryBuilder({})),
           };
           return cb(manager);

@@ -78,6 +78,8 @@ describe('DeviceService', () => {
       expire: jest.fn().mockReturnThis(),
       setex: jest.fn().mockReturnThis(),
       exec: jest.fn().mockResolvedValue([]),
+      lrange: jest.fn<RedisPipelineMock, [string, number, number]>(),
+      ltrim: jest.fn<RedisPipelineMock, [string, number, number]>(),
     };
 
     deviceRepository = {
@@ -202,6 +204,7 @@ describe('DeviceService', () => {
             count: jest.fn().mockResolvedValue(0),
             save: jest.fn().mockResolvedValue(created),
             createQueryBuilder: jest.fn(),
+            update: jest.fn(),
           };
           return cb(manager);
         },
@@ -232,6 +235,7 @@ describe('DeviceService', () => {
             query: jest.fn(),
             count: jest.fn(),
             save: jest.fn().mockResolvedValue(created),
+            update: jest.fn(),
             createQueryBuilder: jest.fn(),
           };
           return cb(manager);
@@ -253,6 +257,7 @@ describe('DeviceService', () => {
             query: jest.fn().mockResolvedValue(undefined),
             count: jest.fn().mockResolvedValue(2),
             save: jest.fn(),
+            update: jest.fn(),
             createQueryBuilder: jest.fn(),
           };
           return cb(manager);
@@ -271,6 +276,7 @@ describe('DeviceService', () => {
             query: jest.fn(),
             count: jest.fn(),
             save: jest.fn().mockResolvedValue(null),
+            update: jest.fn(),
             createQueryBuilder: jest.fn(),
           };
           return cb(manager);

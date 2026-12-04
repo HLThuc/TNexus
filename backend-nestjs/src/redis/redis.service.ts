@@ -64,14 +64,10 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit() {
     this.client = new Redis(getRedisConfig());
-    this.client.on('ready', async () => {
+    this.client.on('ready', () => {
       this.isClientReady = true;
-      try {
-        for (const cb of this.mapOnRedisReady) {
-          await cb();
-        }
-      } catch (err) {
-        this.logger.error(`error when handling redis client on ready event: ${err}`);
+      for (const cb of this.mapOnRedisReady) {
+        cb().catch((err) => this.logger.error(`error when handling redis client on ready event: ${err}`));
       }
     });
     this.client.on('close', () => {
@@ -153,9 +149,9 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  subscribeOnReadyEvent(callback: () => Promise<void>) {
+  async subscribeOnReadyEvent(callback: () => Promise<void>) {
     this.mapOnRedisReady.add(callback);
-    if (this.isClientReady) callback();
+    if (this.isClientReady) await callback();
   }
 
   unsubscribeOnReadyEvent(callback: () => Promise<void>) {

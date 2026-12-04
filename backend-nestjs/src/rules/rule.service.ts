@@ -50,7 +50,7 @@ export class RuleService implements OnApplicationBootstrap {
   async onApplicationBootstrap() {
     this.logger.log('Server started! Reloading active rules sequentially...');
     this.maxRulePerUser = +this.configService.get<number>('MAX_RULE_PER_USER', 10);
-    this.redisService.subscribeOnReadyEvent(() => this.flushAllAndRecreate());
+    await this.redisService.subscribeOnReadyEvent(() => this.flushAllAndRecreate());
   }
 
   private async flushAllAndRecreate() {

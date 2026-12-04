@@ -44,6 +44,8 @@ describe('TelemetryBatchService', () => {
     setex: jest.fn().mockReturnThis(),
     exec: jest.fn().mockResolvedValue([]),
     rpush: jest.fn().mockReturnThis(),
+    lrange: jest.fn<RedisPipelineMock, [string, number, number]>(),
+    ltrim: jest.fn<RedisPipelineMock, [string, number, number]>(),
   };
 
   beforeEach(async () => {

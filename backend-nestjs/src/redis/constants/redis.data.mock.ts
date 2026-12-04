@@ -22,5 +22,7 @@ export type RedisPipelineMock = {
   hexpire: jest.Mock<RedisPipelineMock, [string, number, string, ...unknown[]]>;
   expire: jest.Mock<RedisPipelineMock, [string, number]>;
   setex: jest.Mock<RedisPipelineMock, [string, number, string]>;
+  lrange: jest.Mock<RedisPipelineMock, [string, number, number]>;
+  ltrim: jest.Mock<RedisPipelineMock, [string, number, number]>;
   exec: jest.Mock<Promise<unknown[]>, []>;
 };

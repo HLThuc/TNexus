@@ -98,6 +98,8 @@ describe('AttributeService', () => {
       expire: jest.fn().mockReturnThis(),
       setex: jest.fn().mockReturnThis(),
       exec: jest.fn().mockResolvedValue([]),
+      lrange: jest.fn<RedisPipelineMock, [string, number, number]>(),
+      ltrim: jest.fn<RedisPipelineMock, [string, number, number]>(),
     };
 
     attributeRepository = {

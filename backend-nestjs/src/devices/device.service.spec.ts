@@ -201,6 +201,7 @@ describe('DeviceService', () => {
             query: jest.fn().mockResolvedValue(undefined),
             count: jest.fn().mockResolvedValue(0),
             save: jest.fn().mockResolvedValue(created),
+            createQueryBuilder: jest.fn(),
           };
           return cb(manager);
         },
@@ -227,7 +228,12 @@ describe('DeviceService', () => {
       deviceRepository.create.mockReturnValue(created);
       dataSource.transaction.mockImplementation(
         async (cb: (manager: MockTransactionManager) => Promise<unknown>): Promise<unknown> => {
-          const manager = { query: jest.fn(), count: jest.fn(), save: jest.fn().mockResolvedValue(created) };
+          const manager = {
+            query: jest.fn(),
+            count: jest.fn(),
+            save: jest.fn().mockResolvedValue(created),
+            createQueryBuilder: jest.fn(),
+          };
           return cb(manager);
         },
       );
@@ -247,6 +253,7 @@ describe('DeviceService', () => {
             query: jest.fn().mockResolvedValue(undefined),
             count: jest.fn().mockResolvedValue(2),
             save: jest.fn(),
+            createQueryBuilder: jest.fn(),
           };
           return cb(manager);
         },
@@ -260,7 +267,12 @@ describe('DeviceService', () => {
       deviceRepository.create.mockReturnValue({});
       dataSource.transaction.mockImplementation(
         async (cb: (manager: MockTransactionManager) => Promise<unknown>): Promise<unknown> => {
-          const manager = { query: jest.fn(), count: jest.fn(), save: jest.fn().mockResolvedValue(null) };
+          const manager = {
+            query: jest.fn(),
+            count: jest.fn(),
+            save: jest.fn().mockResolvedValue(null),
+            createQueryBuilder: jest.fn(),
+          };
           return cb(manager);
         },
       );

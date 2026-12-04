@@ -74,6 +74,7 @@
 npx jest user.service.spec.ts --forceExit
 npx jest device.service.spec.ts
 npx jest auth.service.spec.ts --forceExit
+npx jest attribute.service.spec.ts --forceExit
 ```
 
 ## TODO

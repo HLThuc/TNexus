@@ -91,7 +91,7 @@ export class RuleService implements OnApplicationBootstrap {
 
   async createNewRule(payload: CreateRuleDto, currentUser: JwtPayload): Promise<Rule> {
     const userId = payload.userId || currentUser.id;
-    if (payload.userId && payload.userId !== userId) {
+    if (payload.userId && payload.userId !== currentUser.id) {
       await this.userService.validateUserManager(currentUser, payload.userId);
     }
     if (payload.condition.type === RuleConditionTypeEnum.THRESHOLD) {
@@ -194,7 +194,7 @@ export class RuleService implements OnApplicationBootstrap {
 
   async updateRule(id: string, payload: UpdateRuleDto, currentUser: JwtPayload): Promise<Rule> {
     const userId = payload.userId || currentUser.id;
-    if (payload.userId && payload.userId !== userId) {
+    if (payload.userId && payload.userId !== currentUser.id) {
       await this.userService.validateUserManager(currentUser, payload.userId);
     }
     return await this.dataSource.transaction(async (manager) => {

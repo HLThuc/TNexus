@@ -82,6 +82,7 @@ npx jest mqtt.service.spec.ts --forceExit
 npx jest rpc.service.spec.ts --forceExit
 npx jest redis.service.spec.ts --forceExit
 npx jest event.service.spec.ts --forceExit
+npx jest rule.service.spec.ts --forceExit
 ```
 
 ## TODO

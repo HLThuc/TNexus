@@ -23,8 +23,8 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import { randomBytes, randomUUID } from 'crypto';
-import { JwtFullData, JwtPayload, RefreshPayload } from './constants/auth.data';
-import { LoginResponse, RegisterUserDto, SafeUser } from './dto/auth.dto';
+import { JwtFullData, JwtPayload, RefreshPayload, RegisterUserData } from './constants/auth.data';
+import { LoginResponse, SafeUser } from './dto/auth.dto';
 
 @Injectable()
 export class AuthService implements OnModuleInit {
@@ -201,13 +201,13 @@ export class AuthService implements OnModuleInit {
     sendEmail(this.eventEmitter, emailData);
   }
 
-  async register(data: RegisterUserDto): Promise<SafeUser> {
+  async register(data: RegisterUserData): Promise<SafeUser> {
     const redisKey = `otp:${data.email}`;
     // Get OTP saving in Redis
     const savedOtp = await this.redisService.redisClient.hgetall(redisKey);
     // if key not found -> OTP has expired or has not been sent
     if (!savedOtp['otp']) {
-      const remainRetry = Number(savedOtp['remainRetry']) || 0 - 1;
+      const remainRetry = Number(savedOtp['remainRetry'] || 0) - 1;
       if (remainRetry <= 0) {
         await this.redisService.del(redisKey);
       } else {

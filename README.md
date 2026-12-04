@@ -71,8 +71,9 @@
 # Test
 
 ```bash
-npx jest user.service.spec.ts
+npx jest user.service.spec.ts --forceExit
 npx jest device.service.spec.ts
+npx jest auth.service.spec.ts --forceExit
 ```
 
 ## TODO

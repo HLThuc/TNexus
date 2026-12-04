@@ -161,12 +161,12 @@ describe('DeviceLatestMetricCacheService', () => {
       expect(mockPipeline.exec).toHaveBeenCalled();
     });
 
-    it('should not throw when data is empty', async () => {
+    it('should return early when data is empty without touching redis', async () => {
       await expect(service.saveMulti(deviceId, {})).resolves.toBeUndefined();
 
-      const hKey = `dvltmetric-cache-${deviceId}`;
-      expect(mockPipeline.hset).toHaveBeenCalledWith(hKey, {});
-      expect(mockPipeline.hexpire).toHaveBeenCalledWith(hKey, 300_000, 'FIELDS', 0);
+      expect(mockPipeline.hset).not.toHaveBeenCalled();
+      expect(mockPipeline.hexpire).not.toHaveBeenCalled();
+      expect(mockPipeline.exec).not.toHaveBeenCalled();
     });
   });
 

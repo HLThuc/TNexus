@@ -47,6 +47,7 @@ export class DeviceLatestMetricCacheService implements OnModuleInit {
       });
       metricNames.push(metricName);
     }
+    if (!metricNames.length) return;
     redisPipeline.hset(hKey, obj);
     redisPipeline.hexpire(hKey, this.DvLatestMetricCacheTimeout, 'FIELDS', metricNames.length, ...metricNames);
     await redisPipeline.exec();

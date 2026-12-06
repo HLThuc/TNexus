@@ -96,7 +96,6 @@ describe('UserService', () => {
     await module.close();
   });
 
-  // Helper tạo mock chuỗi createQueryBuilder
   function mockQueryBuilder(overrides: { getRawOne?: any; getOne?: any; getMany?: any; getCount?: any }) {
     const chain = {
       select: jest.fn().mockReturnThis(),

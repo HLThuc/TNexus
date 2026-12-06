@@ -1,7 +1,6 @@
 import { RedisService } from '@/redis/redis.service';
 import { BadRequestException } from '@nestjs/common';
 import { randomUUID } from 'crypto';
-import { setTimeout } from 'timers';
 
 type MsgType<T> = {
   status: 'ok' | 'err';

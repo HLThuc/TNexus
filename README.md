@@ -85,6 +85,8 @@ npx jest event.service.spec.ts --forceExit
 npx jest rule.service.spec.ts --forceExit
 npx jest dashboard.service.spec.ts --forceExit
 npx jest email.service.spec.ts
+npx jest common.util.spec.ts
+npx jest distributed-lock.util.spec.ts
 ```
 
 ## TODO

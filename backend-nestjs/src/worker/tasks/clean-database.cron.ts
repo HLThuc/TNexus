@@ -1,6 +1,7 @@
 import { Attribute } from '@/attributes/entities/attribute.entity';
 import { Device } from '@/devices/entities/device.entity';
 import { Event } from '@/events/entities/event.entity';
+import { sleep } from '@/shared/utils/common.util';
 import { DeviceLatestMetric } from '@/telemetry/entities/device-latest-metric.entity';
 import { User } from '@/users/entities/user.entity';
 import { Injectable, Logger } from '@nestjs/common';
@@ -26,25 +27,41 @@ export class CleanDatabaseCron {
 
   async cleanEvents() {
     const PURGE_THRESHOLD_DAYS = 14;
+    const BATCH_SIZE = 2000;
+    const MAX_ITERATIONS = 1000; // safety cap
     const thresholdDate = new Date();
     thresholdDate.setDate(thresholdDate.getDate() - PURGE_THRESHOLD_DAYS);
 
     let totalDeleted = 0;
     let affected = 0;
+    let iteration = 0;
 
     do {
+      if (++iteration > MAX_ITERATIONS) {
+        this.logger.error(`cleanEvents exceeded max iterations (${MAX_ITERATIONS}), aborting`);
+        break;
+      }
+
       const result = await this.eventRepository
         .createQueryBuilder()
         .delete()
         .from(Event)
-        .where('id IN (SELECT id FROM events WHERE timestamp < :thresholdDate LIMIT 2000)', { thresholdDate })
+        .where(
+          `id IN (
+          SELECT id FROM events
+          WHERE timestamp < :thresholdDate
+          ORDER BY timestamp ASC
+          LIMIT ${BATCH_SIZE}
+        )`,
+          { thresholdDate },
+        )
         .execute();
 
       affected = result.affected || 0;
       totalDeleted += affected;
 
       if (affected > 0) {
-        await new Promise((resolve) => setTimeout(resolve, 100));
+        await sleep(100);
       }
     } while (affected > 0);
 

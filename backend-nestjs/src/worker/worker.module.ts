@@ -3,6 +3,7 @@ import { HealthModule } from '@/health/health.module';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { EventEmitterModule } from '@nestjs/event-emitter';
+import { ScheduleModule } from '@nestjs/schedule';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import * as dotenv from 'dotenv';
 import * as path from 'path';
@@ -27,6 +28,7 @@ if (process.env.ENVIRONMENT === 'development') {
   imports: [
     HealthModule,
     EventEmitterModule.forRoot(),
+    ScheduleModule.forRoot(),
     TypeOrmModule.forRoot({ ...AppDataSource.options, autoLoadEntities: true }),
     ConfigModule.forRoot({
       isGlobal: true,

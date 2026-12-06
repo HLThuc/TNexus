@@ -93,6 +93,10 @@ npx jest flush-telemetry.cron.spec.ts --forceExit
 npx jest websocket.service.spec.ts --forceExit
 npx jest rule-queue.service.spec.ts --forceExit
 npx jest rule-queue.worker.spec.ts --forceExit
+npx jest is-safe-object.decorator.spec.ts
+npx jest common.decorator.spec.ts
+npx jest is-future.decorator.spec.ts
+npx jest is-timezone.decorator.spec.ts
 ```
 
 ## TODO

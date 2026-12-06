@@ -8,10 +8,12 @@ export function IsTimeZone(validationOptions?: ValidationOptions) {
       propertyName: propertyName,
       options: validationOptions,
       validator: {
-        validate(value: any) {
+        validate(value: unknown) {
           if (typeof value !== 'string') return false;
           try {
-            return Intl.supportedValuesOf('timeZone').includes(value);
+            // Throws RangeError if timezone is invalid
+            Intl.DateTimeFormat(undefined, { timeZone: value });
+            return true;
           } catch {
             return false;
           }

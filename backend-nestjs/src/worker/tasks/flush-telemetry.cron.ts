@@ -22,7 +22,7 @@ export class FlushTelemetryCron implements OnModuleInit, OnModuleDestroy {
   private flushBatchSize: number = 500;
   private flushIntervalSecond: number = 5;
   private isFlushing: boolean = false;
-  private flushRetryTime: number = 0;
+  private flushRetryTime: number = 3;
   constructor(
     private readonly configService: ConfigService,
     private readonly redisService: RedisService,
@@ -163,6 +163,7 @@ export class FlushTelemetryCron implements OnModuleInit, OnModuleDestroy {
     const results = await redisPipeline.exec();
     if (!results || !results.length) {
       this.logger.error('get telemetry from redis buffer has error');
+      this.isFlushing = false;
       return;
     }
     const [records, DeviceObj] = this.getFromPipelineRes(results);
@@ -226,9 +227,10 @@ export class FlushTelemetryCron implements OnModuleInit, OnModuleDestroy {
 
   async processTelemetryBatch(): Promise<void> {
     await this.flushTelemetryBatch();
-    const len = await this.redisService.redisClient.get(this.TELEMETRY_COUNTER_KEY);
+    let len = await this.redisService.redisClient.get(this.TELEMETRY_COUNTER_KEY);
     while (len && Number(len) >= this.flushBatchSize) {
       await this.flushTelemetryBatch();
+      len = await this.redisService.redisClient.get(this.TELEMETRY_COUNTER_KEY);
     }
   }
 }

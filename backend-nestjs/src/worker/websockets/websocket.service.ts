@@ -2,6 +2,7 @@ import { AuthService } from '@/auth/auth.service';
 import { RedisService } from '@/redis/redis.service';
 import { ExceptionMessages } from '@/shared/data/common.constant';
 import { InternalServerErrorException, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import {
   OnGatewayConnection,
   OnGatewayDisconnect,
@@ -18,7 +19,6 @@ import type {
   WsSubscribePayload,
   wsUnsubscribePayload,
 } from './constants/websocket.data';
-import { ConfigService } from '@nestjs/config';
 
 @WebSocketGateway(3001, { path: '/ws/v1' })
 export class WebsocketService implements OnGatewayConnection, OnGatewayDisconnect, OnModuleInit, OnModuleDestroy {
@@ -109,7 +109,7 @@ export class WebsocketService implements OnGatewayConnection, OnGatewayDisconnec
 
   handleConnection(client: WebsocketClient, _req: IncomingMessage): void {
     if (this.clientSubscriptions.size >= this.maxClientNumber) {
-      client.close(1013, "Server at capacity, please try again later");
+      client.close(1013, 'Server at capacity, please try again later');
       return;
     }
     client.isAlive = true;

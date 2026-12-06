@@ -47,6 +47,7 @@ function mockQueryBuilder(
     into: jest.fn<QbMock, [unknown]>(),
     values: jest.fn<QbMock, [unknown]>(),
     orUpdate: jest.fn<QbMock, [unknown, unknown, unknown?]>(),
+    withDeleted: jest.fn<QbMock, []>(),
     execute: jest.fn<Promise<unknown>, []>().mockResolvedValue({}),
   };
   chain.select.mockReturnValue(chain);

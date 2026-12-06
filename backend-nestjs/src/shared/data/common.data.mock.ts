@@ -21,4 +21,5 @@ export type QbMock = {
   values: jest.Mock<QbMock, [unknown]>;
   orUpdate: jest.Mock<QbMock, [unknown, unknown, unknown?]>;
   execute: jest.Mock<Promise<unknown>, []>;
+  withDeleted: jest.Mock<QbMock, []>;
 };

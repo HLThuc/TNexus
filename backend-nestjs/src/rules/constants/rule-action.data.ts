@@ -1,3 +1,4 @@
+import { MetricDataType } from '@/shared/data/common.data';
 import { CompareOperatorEnum, TelemetryScopeEnum } from '@/shared/data/common.enum';
 import { ChannelNofityEnum, RuleActionTypeEnum, SubConditionTypeEnum } from './rule.data';
 
@@ -33,7 +34,7 @@ export type SetDataConfigType = {
   deviceId: string;
   scope: TelemetryScopeEnum;
   metricName: string;
-  value: Record<string, any>;
+  value: MetricDataType;
 };
 
 export type RuleActionSetDataType = RuleActionBaseType & {

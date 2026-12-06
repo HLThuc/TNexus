@@ -91,6 +91,8 @@ npx jest mqtt.worker.service.spec.ts --forceExit
 npx jest clean-database.cron.spec.ts --forceExit
 npx jest flush-telemetry.cron.spec.ts --forceExit
 npx jest websocket.service.spec.ts --forceExit
+npx jest rule-queue.service.spec.ts --forceExit
+npx jest rule-queue.worker.spec.ts --forceExit
 ```
 
 ## TODO

@@ -97,6 +97,14 @@ npx jest is-safe-object.decorator.spec.ts
 npx jest common.decorator.spec.ts
 npx jest is-future.decorator.spec.ts
 npx jest is-timezone.decorator.spec.ts
+npx jest attribute.dto.spec.ts
+npx jest dashboard.dto.spec.ts
+npx jest device.dto.spec.ts
+npx jest event.dto.spec.ts
+npx jest rpc.dto.spec.ts
+npx jest rule.dto.spec.ts
+npx jest telemetry.dto.spec.ts
+npx jest user.dto.spec.ts
 ```
 
 ## TODO

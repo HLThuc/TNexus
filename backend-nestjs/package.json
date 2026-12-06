@@ -106,6 +106,9 @@
     },
     "transformIgnorePatterns": [
       "node_modules/(?!(@nestjs/event-emitter|@nestjs/schedule)/)"
+    ],
+    "setupFiles": [
+      "reflect-metadata"
     ]
   }
 }

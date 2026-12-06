@@ -1,7 +1,7 @@
 import type { Jsonb } from '@/shared/data/common.data';
 import { IsSafeObject } from '@/shared/decorators/is-safe-object.decorator';
 import { ApiProperty } from '@nestjs/swagger';
-import { IsBoolean, IsNumber, IsOptional, Max, Min } from 'class-validator';
+import { IsBoolean, IsNotEmpty, IsNumber, IsOptional, Max, Min } from 'class-validator';
 
 export class RpcRequestDto {
   /**
@@ -23,5 +23,6 @@ export class RpcRequestDto {
   persistent?: boolean;
 
   @IsSafeObject()
+  @IsNotEmpty()
   data!: Jsonb;
 }

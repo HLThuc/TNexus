@@ -5,6 +5,7 @@ import { IsSafeObject } from '@/shared/decorators/is-safe-object.decorator';
 import { ApiProperty } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
+  ArrayNotEmpty,
   IsArray,
   IsEnum,
   IsNotEmpty,
@@ -39,6 +40,7 @@ export class SaveTelemetryDto {
 export class GetTelemetryDto {
   @IsOptional()
   @IsArray()
+  @ArrayNotEmpty({ message: 'metricName cannot be empty' })
   @IsString({ each: true })
   @MaxLength(64, { each: true })
   @Transform(({ value }: { value: unknown }) => {
@@ -94,6 +96,7 @@ export class GetTelemetryHistoryDto extends GetTelemetryDto {
 export class DeleteTelemetryDto {
   @IsArray()
   @IsNotEmpty()
+  @ArrayNotEmpty({ message: 'metricName cannot be empty' })
   @IsString({ each: true })
   @MaxLength(64, { each: true })
   @Transform(({ value }: { value: unknown }) => {

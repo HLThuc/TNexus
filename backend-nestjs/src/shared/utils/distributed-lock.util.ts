@@ -1,16 +1,46 @@
 import { RedisService } from '@/redis/redis.service';
 import { BadRequestException } from '@nestjs/common';
+import { IsNotEmpty, IsOptional, IsString } from 'class-validator';
 import { randomUUID } from 'crypto';
+import { validateInstance } from './common.util';
 
-type MsgType<T> = {
-  status: 'ok' | 'err';
+class MsgDto<T> {
+  @IsNotEmpty()
+  @IsString()
+  status!: 'ok' | 'err';
+
+  @IsOptional()
   data?: T;
+
+  @IsOptional()
+  @IsString()
   error?: string;
-};
+}
+
+type MsgType<T> = InstanceType<typeof MsgDto<T>>;
 
 type EvalResult = [string | null, string | null];
 
 const lockMap: Map<string, Promise<MsgType<unknown>>> = new Map<string, Promise<MsgType<unknown>>>();
+
+function validateMsg<T>(data: unknown): MsgType<T> {
+  return validateInstance(MsgDto<T>, data);
+}
+
+function isStringOrNull(value: unknown): value is string | null {
+  return value === null || typeof value === 'string';
+}
+
+function isEvalResult(data: unknown): data is EvalResult {
+  return Array.isArray(data) && data.length === 2 && isStringOrNull(data[0]) && isStringOrNull(data[1]);
+}
+
+function processEvalResult(data: unknown): EvalResult {
+  if (!isEvalResult(data)) {
+    return [null, null];
+  }
+  return data;
+}
 
 export async function singleFlightLock<T>(
   redisService: RedisService,
@@ -22,20 +52,22 @@ export async function singleFlightLock<T>(
   const lockKey = `lock:${key}`;
   const lock = lockMap.get(lockKey);
   if (lock) {
-    return (await lock) as MsgType<T>;
+    return validateMsg<T>(await lock);
   }
-  const result = (await redisService.redisClient.eval(
-    `
+  const result = processEvalResult(
+    await redisService.redisClient.eval(
+      `
     local lockKey = KEYS[1]
     local initLockVal = KEYS[2]
     local acquired = redis.call("set", lockKey, initLockVal, "PX", 6000, "NX")
     local locKVal = redis.call("get", lockKey)
     return { acquired, locKVal }
   `,
-    2,
-    lockKey,
-    lockValue,
-  )) as EvalResult;
+      2,
+      lockKey,
+      lockValue,
+    ),
+  );
   if (!result || !result[1]) {
     return {
       status: 'err',
@@ -46,7 +78,7 @@ export async function singleFlightLock<T>(
   // lock2 to prevent a lockMap has been set in the gap time
   const lock2 = lockMap.get(lockKey);
   if (lock2 && !acquired) {
-    return (await lock2) as MsgType<T>;
+    return validateMsg(await lock2);
   }
   if (acquired) {
     try {
@@ -98,14 +130,14 @@ export async function singleFlightLock<T>(
           error: 'get data failed',
         };
         if (msgStr) {
-          msg = JSON.parse(msgStr) as MsgType<T>;
+          msg = validateMsg<T>(JSON.parse(msgStr));
         }
         await cleanup(msg);
       }
     });
     const data = await redisService.get(dataKey);
     if (data) {
-      const parsedData = JSON.parse(data) as MsgType<T>;
+      const parsedData = validateMsg<T>(JSON.parse(data));
       await cleanup(parsedData);
       return parsedData;
     }

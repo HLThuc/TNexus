@@ -8,10 +8,10 @@ import { CompareOperatorEnum, OrderByEnum, TelemetryScopeEnum } from '@/shared/d
 import { compareTelemetryData } from '@/shared/utils/compare.util';
 import { singleFlightLock } from '@/shared/utils/distributed-lock.util';
 import { processTelemetryRawData } from '@/shared/utils/process-telemetry-data.util';
+import { RedisKey } from '@/shared/utils/redis.const.util';
 import { publishWebsocketMessage } from '@/shared/utils/websocket.ultil';
 import { RedisWebsocketData } from '@/worker/websockets/constants/websocket.data';
 import { BadRequestException, ForbiddenException, Injectable, Logger } from '@nestjs/common';
-import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { Between, DataSource, In, LessThan, Repository } from 'typeorm';
 import {
@@ -68,7 +68,6 @@ export class TelemetryService {
     private readonly ruleService: RuleService,
     private readonly telemetryBatchService: TelemetryBatchService,
     private readonly deviceLatestMetricCacheService: DeviceLatestMetricCacheService,
-    private readonly eventEmitter: EventEmitter2,
     private readonly redisService: RedisService,
     @InjectRepository(Telemetry)
     private readonly telemetryRepository: Repository<Telemetry>,
@@ -81,7 +80,7 @@ export class TelemetryService {
   async checkFieldLimitNumber(deviceId: string, payload: SaveTelemetryType, retry: number = 0): Promise<boolean> {
     if (retry > 3) throw new BadRequestException(ExceptionMessages.CHECK_FIELD_LIMIT_FAILED);
     const { data } = payload;
-    const hashKey = `tllm:${deviceId}`;
+    const hashKey = RedisKey.telemetryLimit(deviceId);
     const redisClient = this.redisService.redisClient;
     const newMetricNames = Object.keys(data);
     const cachedStatus = await this.redisService.redisClient.eval(this.luaCheckLimit, 1, hashKey, ...newMetricNames);

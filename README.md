@@ -70,6 +70,8 @@
 
 # Test
 
+- unit test
+
 ```bash
 npx jest user.service.spec.ts --forceExit
 npx jest device.service.spec.ts
@@ -107,6 +109,9 @@ npx jest telemetry.dto.spec.ts
 npx jest user.dto.spec.ts
 ```
 
+- **Stress test with k6**: [View README →](backend-nestjs/test/k6/README.md)
+
 ## TODO
 
 - check redis search performance
+- refactor const like rediskey, redis channel, ...

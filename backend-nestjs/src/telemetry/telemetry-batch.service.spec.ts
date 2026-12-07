@@ -1,6 +1,7 @@
 import { RedisPipelineMock, RedisServiceMock } from '@/redis/constants/redis.data.mock';
 import { RedisService } from '@/redis/redis.service';
 import { ExceptionMessages } from '@/shared/data/common.constant';
+import { RedisChannel, RedisKey } from '@/shared/utils/redis.const.util';
 import { HttpException, HttpStatus, InternalServerErrorException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test, TestingModule } from '@nestjs/testing';
@@ -22,6 +23,16 @@ function buildSearchResponse(items: Array<Record<string, string>>): unknown[] {
   });
   return ['total_results', items.length, 'results', rawResults];
 }
+
+const mockRandomUUID = jest.fn();
+
+jest.mock('crypto', () => {
+  const actual: Record<string, unknown> = jest.requireActual('crypto');
+  return {
+    ...actual,
+    randomUUID: (...args: unknown[]): unknown => mockRandomUUID(...args),
+  };
+});
 
 describe('TelemetryBatchService', () => {
   let service: TelemetryBatchService;
@@ -78,6 +89,8 @@ describe('TelemetryBatchService', () => {
         return defaultValue;
       }),
     };
+
+    mockRandomUUID.mockReset().mockReturnValue('fixed-uuid');
 
     module = await Test.createTestingModule({
       providers: [
@@ -194,6 +207,8 @@ describe('TelemetryBatchService', () => {
 
     it('should hset/expire/rpush for each pair and publish when len >= batch size', async () => {
       const now = ts.getTime();
+      mockRandomUUID.mockReturnValueOnce('uuid-1').mockReturnValueOnce('uuid-2');
+
       mockPipeline.exec.mockResolvedValue([
         [null, 'OK'],
         [null, 'OK'],
@@ -203,19 +218,32 @@ describe('TelemetryBatchService', () => {
 
       await service.saveData(deviceId, data, ts, true);
 
+      // 2 pairs => 2 hset + 2 expire + 2 rpush
       expect(mockPipeline.hset).toHaveBeenCalledTimes(2);
       expect(mockPipeline.expire).toHaveBeenCalledTimes(2);
       expect(mockPipeline.rpush).toHaveBeenCalledTimes(2);
 
-      expect(mockPipeline.hset).toHaveBeenCalledWith(`tlqueue:${deviceId}:temp:${now}`, {
+      // Key format: tlq:${deviceId}${randomUUID()}
+      const expectedKey1 = `tlq:${deviceId}uuid-1`;
+      const expectedKey2 = `tlq:${deviceId}uuid-2`;
+
+      expect(mockPipeline.hset).toHaveBeenNthCalledWith(1, expectedKey1, {
         deviceId,
         timestamp: now,
         metricName: 'temp',
         value: JSON.stringify(25),
       });
-      expect(mockPipeline.rpush).toHaveBeenCalledWith('telemetry:queue', `tlqueue:${deviceId}:temp:${now}`);
+      expect(mockPipeline.hset).toHaveBeenNthCalledWith(2, expectedKey2, {
+        deviceId,
+        timestamp: now,
+        metricName: 'humidity',
+        value: JSON.stringify(60),
+      });
 
-      expect(redisService.redisClient.publish).toHaveBeenCalledWith('flush-telemetry-chanel', 'flush');
+      expect(mockPipeline.rpush).toHaveBeenNthCalledWith(1, RedisKey.telemetryQueue, expectedKey1);
+      expect(mockPipeline.rpush).toHaveBeenNthCalledWith(2, RedisKey.telemetryQueue, expectedKey2);
+
+      expect(redisService.redisClient.publish).toHaveBeenCalledWith(RedisChannel.FLUSH_TELEMETRY, 'flush');
     });
 
     it('should NOT publish when len < flushBatchSize', async () => {
@@ -249,7 +277,7 @@ describe('TelemetryBatchService', () => {
 
       await expect(service.saveData(deviceId, data, ts, true)).rejects.toBeInstanceOf(InternalServerErrorException);
 
-      expect(redisService.redisClient.decrby).toHaveBeenCalledWith('telemetry:counter', 2);
+      expect(redisService.redisClient.decrby).toHaveBeenCalledWith(RedisKey.telemetryHkeyCounter, 2);
     });
 
     it('should treat empty exec result as len = 0 and throw', async () => {

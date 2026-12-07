@@ -1,6 +1,7 @@
 import { RedisService } from '@/redis/redis.service';
 import { ExceptionMessages } from '@/shared/data/common.constant';
 import { MetricDataType } from '@/shared/data/common.data';
+import { RedisKey } from '@/shared/utils/redis.const.util';
 import {
   HttpException,
   HttpStatus,
@@ -10,13 +11,12 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { randomUUID } from 'crypto';
 import type { ParsedTelemetryResult, TelemetryEntity, TelemetryHistoryData } from './constants/telemetry.data';
 import { TelemetryBodyData } from './constants/telemetry.data';
 
 @Injectable()
 export class TelemetryBatchService implements OnModuleInit {
-  private readonly TELEMETRY_REDIS_KEY = 'telemetry:queue';
-  private readonly TELEMETRY_COUNTER_KEY = 'telemetry:counter';
   private readonly FLUSH_TELEMTRY_CHANEL = 'flush-telemetry-chanel';
   private logger = new Logger(TelemetryBatchService.name);
   private flushBatchSize: number = 500;
@@ -37,7 +37,7 @@ export class TelemetryBatchService implements OnModuleInit {
 
     this.maxBatchSize = this.flushBatchSize * 50;
     this.thresholdLuaScript = `
-      local counterKey = '${this.TELEMETRY_COUNTER_KEY}'
+      local counterKey = '${RedisKey.telemetryHkeyCounter}'
       local maxLimit = ${this.maxBatchSize}
       local addCount = tonumber(ARGV[1])
 
@@ -189,10 +189,10 @@ export class TelemetryBatchService implements OnModuleInit {
         metricName: key,
         value: JSON.stringify(val),
       };
-      const redisKey = `tlqueue:${deviceId}:${key}:${now}`;
+      const redisKey = `tlq:${deviceId}${randomUUID()}`;
       redisPipeline.hset(redisKey, itemData);
       redisPipeline.expire(redisKey, redisTimeout);
-      redisPipeline.rpush(this.TELEMETRY_REDIS_KEY, redisKey);
+      redisPipeline.rpush(RedisKey.telemetryQueue, redisKey);
     }
     let len = 0;
     try {
@@ -208,7 +208,7 @@ export class TelemetryBatchService implements OnModuleInit {
       }
     } catch (err) {
       this.logger.error(`error when saving telemetry data to buffer: ${err}`);
-      await this.redisService.redisClient.decrby(this.TELEMETRY_COUNTER_KEY, dataCount);
+      await this.redisService.redisClient.decrby(RedisKey.telemetryHkeyCounter, dataCount);
     }
     if (!len) {
       throw new InternalServerErrorException(ExceptionMessages.SYSTEM_BUSY_BUFFER_FAILED);

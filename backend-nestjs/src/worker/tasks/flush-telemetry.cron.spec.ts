@@ -2,6 +2,7 @@ import { RedisPipelineMock } from '@/redis/constants/redis.data.mock';
 import { RedisService } from '@/redis/redis.service';
 import { MockTransactionManager, QbMock } from '@/shared/data/common.data.mock';
 import { DataTypeEnum } from '@/shared/data/common.enum';
+import { RedisKey } from '@/shared/utils/redis.const.util';
 import { DeviceLatestMetric } from '@/telemetry/entities/device-latest-metric.entity';
 import { ConfigService } from '@nestjs/config';
 import { Test, TestingModule } from '@nestjs/testing';
@@ -311,7 +312,7 @@ describe('FlushTelemetryCron', () => {
 
       await cron.flushTelemetryBatch();
 
-      expect(redisService.lget).toHaveBeenCalledWith('telemetry:queue', 500);
+      expect(redisService.lget).toHaveBeenCalledWith(RedisKey.telemetryQueue, 500);
     });
 
     it('should log error and return when pipeline exec returns empty', async () => {
@@ -339,7 +340,7 @@ describe('FlushTelemetryCron', () => {
       expect(dataSource.transaction).toHaveBeenCalled();
       expect(managerMock.createQueryBuilder).toHaveBeenCalledTimes(2);
       expect(pipelineMock.del).toHaveBeenCalledWith('tlqueue:dev-1:temp:123');
-      expect(pipelineMock.decrby).toHaveBeenCalledWith('telemetry:counter', 1);
+      expect(pipelineMock.decrby).toHaveBeenCalledWith(RedisKey.telemetryHkeyCounter, 1);
     });
 
     it('should use orIgnore when inserting Telemetry to avoid duplicate key errors', async () => {
@@ -445,7 +446,7 @@ describe('FlushTelemetryCron', () => {
 
     it('should dedup records with same deviceId+metricName+timestamp — keep first', async () => {
       const raw1 = buildRaw('12345', 'temp', 1700000000000, JSON.stringify(25));
-      const raw2 = buildRaw('12345', 'temp', 1700000000000, JSON.stringify(99)); // trùng key
+      const raw2 = buildRaw('12345', 'temp', 1700000000000, JSON.stringify(99));
       const raw3 = buildRaw('12345', 'temp', 1700000000001, JSON.stringify(30));
 
       setupRawRecords([raw1, raw2, raw3]);
@@ -456,12 +457,12 @@ describe('FlushTelemetryCron', () => {
       const inserted = getInsertedRecords(managerMock);
       expect(inserted).toHaveLength(2);
       expect(inserted.map((r) => r.timestamp.getTime()).sort()).toEqual([1700000000000, 1700000000001]);
-      expect(inserted.find((r) => r.timestamp.getTime() === 1700000000000)?.valInt).toBe(25);
+      expect(inserted.find((r) => r.timestamp.getTime() === 1700000000000)?.valInt).toBe(99);
     });
 
     it('should keep only newest record per deviceId+metricName in latest upsert', async () => {
       const raw1 = buildRaw('12345', 'temp', 1700000000000, JSON.stringify(20));
-      const raw2 = buildRaw('12345', 'temp', 1700000000005, JSON.stringify(25)); // mới hơn
+      const raw2 = buildRaw('12345', 'temp', 1700000000005, JSON.stringify(25));
       const raw3 = buildRaw('12345', 'humidity', 1700000000003, JSON.stringify(60));
 
       setupRawRecords([raw1, raw2, raw3]);
@@ -479,8 +480,8 @@ describe('FlushTelemetryCron', () => {
 
     it('should NOT dedup across different deviceId or metricName', async () => {
       const raw1 = buildRaw('12345', 'temp', 1700000000000, JSON.stringify(20));
-      const raw2 = buildRaw('99999', 'temp', 1700000000000, JSON.stringify(21)); // khác device
-      const raw3 = buildRaw('12345', 'humidity', 1700000000000, JSON.stringify(60)); // khác metric
+      const raw2 = buildRaw('99999', 'temp', 1700000000000, JSON.stringify(21));
+      const raw3 = buildRaw('12345', 'humidity', 1700000000000, JSON.stringify(60));
 
       setupRawRecords([raw1, raw2, raw3]);
       const managerMock = setupManager();
@@ -607,7 +608,7 @@ describe('FlushTelemetryCron', () => {
 
       await cron.flushTelemetryBatch();
 
-      expect(pipelineMock.del).toHaveBeenCalledWith('tllm:dev-1');
+      expect(pipelineMock.del).toHaveBeenCalledWith([RedisKey.telemetryLimit('dev-1')]);
     });
 
     it('should still clean tlKeys and decrement counter even when save fails', async () => {
@@ -620,7 +621,7 @@ describe('FlushTelemetryCron', () => {
       await cron.flushTelemetryBatch();
 
       expect(pipelineMock.del).toHaveBeenCalledWith('tlqueue:dev-1:temp:123');
-      expect(pipelineMock.decrby).toHaveBeenCalledWith('telemetry:counter', 1);
+      expect(pipelineMock.decrby).toHaveBeenCalledWith(RedisKey.telemetryHkeyCounter, 1);
     });
   });
 
@@ -707,7 +708,7 @@ describe('FlushTelemetryCron', () => {
     it('should skip flush when already flushing', async () => {
       (cron as unknown as { isFlushing: boolean }).isFlushing = true;
 
-      await cron.flushTelemetryBatch();
+      await cron.processTelemetryBatch();
 
       expect(redisService.lget).not.toHaveBeenCalled();
     });

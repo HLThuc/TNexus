@@ -2,7 +2,7 @@ import { RedisService } from '@/redis/redis.service';
 import { ExceptionMessages } from '@/shared/data/common.constant';
 import { MetricDataType } from '@/shared/data/common.data';
 import { DataTypeEnum } from '@/shared/data/common.enum';
-import { getDataType, validateInstance } from '@/shared/utils/common.util';
+import { getDataType, sleep, validateInstance } from '@/shared/utils/common.util';
 import { TelemetryMetricObjType } from '@/telemetry/constants/telemetry.data';
 import { TelemetryBufferDto } from '@/telemetry/dto/telemetry.dto';
 import { DeviceLatestMetric } from '@/telemetry/entities/device-latest-metric.entity';
@@ -71,7 +71,13 @@ export class FlushTelemetryCron implements OnModuleInit, OnModuleDestroy {
     for (let i = 0; i < this.flushRetryTime; ++i) {
       try {
         await this.dataSource.transaction(async (manager) => {
-          await manager.insert(Telemetry, records);
+          await manager
+            .createQueryBuilder()
+            .insert()
+            .into(Telemetry)
+            .values(records)
+            .orIgnore() // ON CONFLICT DO NOTHING
+            .execute();
           await manager
             .createQueryBuilder()
             .insert()
@@ -99,7 +105,11 @@ export class FlushTelemetryCron implements OnModuleInit, OnModuleDestroy {
       } catch (err) {
         const retryMsg = i && i < this.flushRetryTime + 1 ? `(retry after ${i} second) ` : '';
         this.logger.error(retryMsg + `error when flushing telemetry data to DB: ${err}`);
-        if (i === this.flushRetryTime - 1) success = false;
+        if (i < this.flushRetryTime - 1) {
+          await sleep(1000 * (i + 1));
+        } else {
+          success = false;
+        }
       }
     }
     return success;
@@ -186,20 +196,25 @@ export class FlushTelemetryCron implements OnModuleInit, OnModuleDestroy {
     const filteredLatest: Record<string, Partial<Telemetry>> = {};
     const filtered: Partial<Telemetry>[] = [];
     const deviceIds: Record<string, boolean> = {};
+    const dedupRc: Record<string, boolean> = {};
     for (const rc of records) {
       // make sure there data is not undefined
       if (!rc.deviceId || !rc.metricName || !rc.timestamp) {
         this.logger.error('logic bug, telemetry rc data is null');
         continue;
       }
+      const time = new Date(rc.timestamp);
       // check whether rc has been deleted before by user
       if (deletedDeviceObj[rc.deviceId] && deletedDeviceObj[rc.deviceId][rc.metricName]) {
         const deletedDate = deletedDeviceObj[rc.deviceId][rc.metricName];
-        const checkingDate = new Date(rc.timestamp);
+        const checkingDate = time;
         if (deletedDate >= checkingDate) {
           continue;
         }
       }
+      const dedupKey = `${rc.deviceId}-${rc.metricName}-${time.getTime()}`;
+      if (!dedupRc[dedupKey]) dedupRc[dedupKey] = true;
+      else continue;
       filtered.push(rc);
       deviceIds[rc.deviceId] = true;
       const key = `${rc.deviceId}_${rc.metricName}`;

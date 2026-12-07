@@ -1,4 +1,3 @@
-// src/worker/tasks/flush-telemetry.cron.spec.ts
 import { RedisPipelineMock } from '@/redis/constants/redis.data.mock';
 import { RedisService } from '@/redis/redis.service';
 import { MockTransactionManager, QbMock } from '@/shared/data/common.data.mock';
@@ -15,10 +14,12 @@ import { FlushTelemetryCron } from './flush-telemetry.cron';
 // ---------------------------------------------------------------
 const mockGetDataType = jest.fn();
 const mockValidateInstance = jest.fn();
+const mockSleep = jest.fn();
 
 jest.mock('@/shared/utils/common.util', () => ({
   getDataType: (...args: unknown[]): unknown => mockGetDataType(...args),
   validateInstance: (...args: unknown[]): unknown => mockValidateInstance(...args),
+  sleep: (...args: unknown[]): unknown => mockSleep(...args),
 }));
 
 // ---------------------------------------------------------------
@@ -26,8 +27,13 @@ jest.mock('@/shared/utils/common.util', () => ({
 // ---------------------------------------------------------------
 type OnHandler = (...args: unknown[]) => void;
 
-function mockQueryBuilder(overrides: { getMany?: unknown[] }, repository: { createQueryBuilder: jest.Mock }): QbMock {
-  const qb: QbMock = {
+type QbMock2 = QbMock & {
+  orIgnore: jest.Mock<QbMock, []>;
+};
+
+/** Base QbMock factory — mọi method chainable trả về chính qb */
+function createQbMockBase(overrides: { getMany?: unknown[]; execute?: jest.Mock<Promise<unknown>, []> }): QbMock {
+  const qb = {
     select: jest.fn<QbMock, [unknown]>(),
     where: jest.fn<QbMock, [string, Record<string, unknown>?]>(),
     andWhere: jest.fn<QbMock, [string, Record<string, unknown>?]>(),
@@ -42,9 +48,10 @@ function mockQueryBuilder(overrides: { getMany?: unknown[] }, repository: { crea
     into: jest.fn<QbMock, [unknown]>(),
     values: jest.fn<QbMock, [unknown]>(),
     orUpdate: jest.fn<QbMock, [unknown, unknown, unknown?]>(),
+    execute: overrides.execute ?? jest.fn<Promise<unknown>, []>().mockResolvedValue({}),
     withDeleted: jest.fn<QbMock, []>(),
-    execute: jest.fn<Promise<unknown>, []>().mockResolvedValue({}),
   };
+
   qb.select.mockReturnValue(qb);
   qb.where.mockReturnValue(qb);
   qb.andWhere.mockReturnValue(qb);
@@ -53,12 +60,64 @@ function mockQueryBuilder(overrides: { getMany?: unknown[] }, repository: { crea
   qb.into.mockReturnValue(qb);
   qb.values.mockReturnValue(qb);
   qb.orUpdate.mockReturnValue(qb);
+  return qb;
+}
+
+/** Insert QB (Telemetry) — có thêm orIgnore */
+function createInsertQbMock(execute?: jest.Mock<Promise<unknown>, []>): QbMock2 {
+  const base = createQbMockBase({ execute });
+  const qb = base as QbMock2;
+  qb.orIgnore = jest.fn<QbMock, []>();
+  qb.orIgnore.mockReturnValue(qb);
+  return qb;
+}
+
+/** Upsert QB (DeviceLatestMetric) — QbMock gốc */
+function createUpsertQbMock(execute?: jest.Mock<Promise<unknown>, []>): QbMock {
+  return createQbMockBase({ execute });
+}
+
+/** Repository QB cho `deviceLatestMetricRepository.createQueryBuilder('dlm')` */
+function mockRepositoryQb(overrides: { getMany?: unknown[] }, repository: { createQueryBuilder: jest.Mock }): QbMock {
+  const qb = createQbMockBase({ getMany: overrides.getMany });
   repository.createQueryBuilder.mockReturnValue(qb);
   return qb;
 }
 
+/**
+ * Transaction manager mock.
+ * `createQueryBuilder()` được gọi 2 lần trong transaction:
+ *   1. Telemetry insert    -> QbMock2 (có orIgnore)
+ *   2. DeviceLatest upsert -> QbMock  (chỉ orUpdate)
+ */
+function createManagerMock(overrides?: {
+  insertExecute?: jest.Mock<Promise<unknown>, []>;
+  upsertExecute?: jest.Mock<Promise<unknown>, []>;
+}): MockTransactionManager & {
+  insert: jest.Mock;
+  createQueryBuilder: jest.Mock<QbMock | QbMock2, []>;
+  insertQb: QbMock2;
+  upsertQb: QbMock;
+} {
+  const insertQb = createInsertQbMock(overrides?.insertExecute);
+  const upsertQb = createUpsertQbMock(overrides?.upsertExecute);
+
+  const manager = {
+    query: jest.fn().mockResolvedValue(undefined),
+    count: jest.fn().mockResolvedValue(0),
+    save: jest.fn().mockResolvedValue(undefined),
+    update: jest.fn().mockResolvedValue(undefined),
+    insert: jest.fn().mockResolvedValue(undefined),
+    createQueryBuilder: jest.fn<QbMock | QbMock2, []>().mockReturnValueOnce(insertQb).mockReturnValueOnce(upsertQb),
+    insertQb,
+    upsertQb,
+  };
+
+  return manager;
+}
+
 // ---------------------------------------------------------------
-// Full typed RedisService mock (no `as`, no intersection)
+// RedisService mock type
 // ---------------------------------------------------------------
 type RedisServiceForFlush = {
   get: jest.Mock<Promise<string | null>, [string]>;
@@ -180,6 +239,7 @@ describe('FlushTelemetryCron', () => {
 
     mockGetDataType.mockReset().mockReturnValue(DataTypeEnum.INT);
     mockValidateInstance.mockReset().mockImplementation((_cls: unknown, value: unknown) => value);
+    mockSleep.mockReset().mockResolvedValue(undefined);
   });
 
   afterEach(async () => {
@@ -268,16 +328,8 @@ describe('FlushTelemetryCron', () => {
       pipelineMock.exec.mockResolvedValueOnce([mockRawResult]).mockResolvedValueOnce([]);
       mockGetDataType.mockReturnValue(DataTypeEnum.INT);
 
-      mockQueryBuilder({ getMany: [] }, deviceLatestMetricRepository);
-
-      const managerMock: MockTransactionManager & { insert: jest.Mock } = {
-        query: jest.fn().mockResolvedValue(undefined),
-        count: jest.fn().mockResolvedValue(0),
-        save: jest.fn().mockResolvedValue(undefined),
-        update: jest.fn().mockResolvedValue(undefined),
-        createQueryBuilder: jest.fn(),
-        insert: jest.fn().mockResolvedValue(undefined),
-      };
+      mockRepositoryQb({ getMany: [] }, deviceLatestMetricRepository);
+      const managerMock = createManagerMock();
       dataSource.transaction.mockImplementation(async (cb: (m: MockTransactionManager) => Promise<unknown>) =>
         cb(managerMock),
       );
@@ -285,28 +337,46 @@ describe('FlushTelemetryCron', () => {
       await cron.flushTelemetryBatch();
 
       expect(dataSource.transaction).toHaveBeenCalled();
+      expect(managerMock.createQueryBuilder).toHaveBeenCalledTimes(2);
       expect(pipelineMock.del).toHaveBeenCalledWith('tlqueue:dev-1:temp:123');
       expect(pipelineMock.decrby).toHaveBeenCalledWith('telemetry:counter', 1);
+    });
+
+    it('should use orIgnore when inserting Telemetry to avoid duplicate key errors', async () => {
+      redisService.lget.mockResolvedValue(['tlqueue:dev-1:temp:123']);
+      pipelineMock.exec.mockResolvedValueOnce([mockRawResult]).mockResolvedValueOnce([]);
+      mockRepositoryQb({ getMany: [] }, deviceLatestMetricRepository);
+
+      const insertExecute = jest.fn().mockResolvedValue({});
+      const managerMock = createManagerMock({ insertExecute });
+      dataSource.transaction.mockImplementation(async (cb: (m: MockTransactionManager) => Promise<unknown>) =>
+        cb(managerMock),
+      );
+
+      await cron.flushTelemetryBatch();
+
+      const insertQb = managerMock.createQueryBuilder.mock.results[0].value as QbMock2;
+      expect(insertQb.insert).toHaveBeenCalled();
+      expect(insertQb.into).toHaveBeenCalled();
+      expect(insertQb.values).toHaveBeenCalled();
+      expect(insertQb.orIgnore).toHaveBeenCalled();
+      expect(insertExecute).toHaveBeenCalled();
+
+      const upsertQb = managerMock.createQueryBuilder.mock.results[1].value as QbMock;
+      expect(upsertQb.orUpdate).toHaveBeenCalled();
     });
 
     it('should filter out records older than deletedAt', async () => {
       redisService.lget.mockResolvedValue(['tlqueue:dev-1:temp:123']);
       const deletedRecord = { ...mockValidatedData };
       pipelineMock.exec.mockResolvedValueOnce([[null, deletedRecord]]).mockResolvedValueOnce([]);
-      mockQueryBuilder(
+      mockRepositoryQb(
         { getMany: [{ deviceId: 'dev-1', metricName: 'temp', deletedAt: new Date() }] },
         deviceLatestMetricRepository,
       );
       mockValidateInstance.mockReturnValue(deletedRecord);
 
-      const managerMock: MockTransactionManager & { insert: jest.Mock } = {
-        query: jest.fn().mockResolvedValue(undefined),
-        count: jest.fn().mockResolvedValue(0),
-        save: jest.fn().mockResolvedValue(undefined),
-        update: jest.fn().mockResolvedValue(undefined),
-        createQueryBuilder: jest.fn(),
-        insert: jest.fn().mockResolvedValue(undefined),
-      };
+      const managerMock = createManagerMock();
       dataSource.transaction.mockImplementation(async (cb: (m: MockTransactionManager) => Promise<unknown>) =>
         cb(managerMock),
       );
@@ -318,58 +388,239 @@ describe('FlushTelemetryCron', () => {
   });
 
   // =========================================================
+  // flushTelemetryBatch — dedup & filtering
+  // =========================================================
+  describe('flushTelemetryBatch — dedup & filtering', () => {
+    function buildRaw(deviceId: string, metricName: string, timestamp: number, value: string): [null, unknown] {
+      return [null, { deviceId, metricName, timestamp, value }];
+    }
+
+    /** Lấy mảng records đã đẩy vào insert Telemetry */
+    function getInsertedRecords(managerMock: ReturnType<typeof createManagerMock>): Array<{
+      timestamp: Date;
+      deviceId: string;
+      metricName: string;
+      valInt?: number | null;
+    }> {
+      const calls = managerMock.insertQb.values.mock.calls;
+      return (
+        (calls[0]?.[0] as Array<{
+          timestamp: Date;
+          deviceId: string;
+          metricName: string;
+          valInt?: number | null;
+        }>) ?? []
+      );
+    }
+
+    function getUpsertedRecords(managerMock: ReturnType<typeof createManagerMock>): Array<{
+      timestamp: Date;
+      deviceId: string;
+      metricName: string;
+      valInt?: number | null;
+    }> {
+      const calls = managerMock.upsertQb.values.mock.calls;
+      return (
+        (calls[0]?.[0] as Array<{
+          timestamp: Date;
+          deviceId: string;
+          metricName: string;
+          valInt?: number | null;
+        }>) ?? []
+      );
+    }
+
+    function setupRawRecords(raws: Array<[null, unknown]>, deletedEntities: unknown[] = []): void {
+      redisService.lget.mockResolvedValue(raws.map((_, i) => `k${i}`));
+      pipelineMock.exec.mockResolvedValueOnce(raws).mockResolvedValueOnce([]);
+      mockRepositoryQb({ getMany: deletedEntities }, deviceLatestMetricRepository);
+    }
+
+    function setupManager(managerMock = createManagerMock()): ReturnType<typeof createManagerMock> {
+      dataSource.transaction.mockImplementation(async (cb: (m: MockTransactionManager) => Promise<unknown>) =>
+        cb(managerMock),
+      );
+      return managerMock;
+    }
+
+    it('should dedup records with same deviceId+metricName+timestamp — keep first', async () => {
+      const raw1 = buildRaw('12345', 'temp', 1700000000000, JSON.stringify(25));
+      const raw2 = buildRaw('12345', 'temp', 1700000000000, JSON.stringify(99)); // trùng key
+      const raw3 = buildRaw('12345', 'temp', 1700000000001, JSON.stringify(30));
+
+      setupRawRecords([raw1, raw2, raw3]);
+      const managerMock = setupManager();
+
+      await cron.flushTelemetryBatch();
+
+      const inserted = getInsertedRecords(managerMock);
+      expect(inserted).toHaveLength(2);
+      expect(inserted.map((r) => r.timestamp.getTime()).sort()).toEqual([1700000000000, 1700000000001]);
+      expect(inserted.find((r) => r.timestamp.getTime() === 1700000000000)?.valInt).toBe(25);
+    });
+
+    it('should keep only newest record per deviceId+metricName in latest upsert', async () => {
+      const raw1 = buildRaw('12345', 'temp', 1700000000000, JSON.stringify(20));
+      const raw2 = buildRaw('12345', 'temp', 1700000000005, JSON.stringify(25)); // mới hơn
+      const raw3 = buildRaw('12345', 'humidity', 1700000000003, JSON.stringify(60));
+
+      setupRawRecords([raw1, raw2, raw3]);
+      const managerMock = setupManager();
+
+      await cron.flushTelemetryBatch();
+
+      expect(getInsertedRecords(managerMock)).toHaveLength(3);
+
+      const upserted = getUpsertedRecords(managerMock);
+      expect(upserted).toHaveLength(2);
+      expect(upserted.find((r) => r.metricName === 'temp')?.valInt).toBe(25);
+      expect(upserted.find((r) => r.metricName === 'humidity')?.valInt).toBe(60);
+    });
+
+    it('should NOT dedup across different deviceId or metricName', async () => {
+      const raw1 = buildRaw('12345', 'temp', 1700000000000, JSON.stringify(20));
+      const raw2 = buildRaw('99999', 'temp', 1700000000000, JSON.stringify(21)); // khác device
+      const raw3 = buildRaw('12345', 'humidity', 1700000000000, JSON.stringify(60)); // khác metric
+
+      setupRawRecords([raw1, raw2, raw3]);
+      const managerMock = setupManager();
+
+      await cron.flushTelemetryBatch();
+
+      expect(getInsertedRecords(managerMock)).toHaveLength(3);
+      expect(getUpsertedRecords(managerMock)).toHaveLength(3);
+    });
+
+    it('should skip records older than deletedAt', async () => {
+      const deletedAt = new Date(1700000002000);
+      const oldRecord = buildRaw('12345', 'temp', 1700000000000, JSON.stringify(20)); // < deletedAt
+      const freshRecord = buildRaw('12345', 'temp', 1700000005000, JSON.stringify(30)); // > deletedAt
+
+      setupRawRecords([oldRecord, freshRecord], [{ deviceId: '12345', metricName: 'temp', deletedAt }]);
+      const managerMock = setupManager();
+
+      await cron.flushTelemetryBatch();
+
+      expect(getInsertedRecords(managerMock)).toHaveLength(1);
+      expect(getUpsertedRecords(managerMock)).toHaveLength(1);
+      expect(getInsertedRecords(managerMock)[0].timestamp.getTime()).toBe(1700000005000);
+      expect(getUpsertedRecords(managerMock)[0].timestamp.getTime()).toBe(1700000005000);
+    });
+
+    it('should skip record when deletedAt equals record timestamp (deletedDate >= checkingDate)', async () => {
+      const ts = 1700000000000;
+      const record = buildRaw('12345', 'temp', ts, JSON.stringify(20));
+
+      setupRawRecords([record], [{ deviceId: '12345', metricName: 'temp', deletedAt: new Date(ts) }]);
+      const managerMock = setupManager();
+
+      await cron.flushTelemetryBatch();
+
+      expect(dataSource.transaction).not.toHaveBeenCalled();
+      expect(managerMock.insertQb.values).not.toHaveBeenCalled();
+    });
+
+    it('should skip records missing deviceId/metricName/timestamp and log error', async () => {
+      const invalid: [null, unknown] = [
+        null,
+        { deviceId: '', metricName: 'temp', timestamp: 1700000000000, value: '1' },
+      ];
+      const valid: [null, unknown] = [
+        null,
+        { deviceId: '12345', metricName: 'temp', timestamp: 1700000000000, value: '1' },
+      ];
+
+      setupRawRecords([invalid, valid]);
+      const managerMock = setupManager();
+      const loggerSpy = jest
+        .spyOn((cron as unknown as { logger: { error: (m: string) => void } }).logger, 'error')
+        .mockImplementation(() => undefined);
+
+      await cron.flushTelemetryBatch();
+
+      expect(loggerSpy).toHaveBeenCalledWith('logic bug, telemetry rc data is null');
+      expect(getInsertedRecords(managerMock)).toHaveLength(1);
+    });
+
+    it('should still dedup + filter when batch size is 1 (single record)', async () => {
+      const record = buildRaw('12345', 'temp', 1700000000000, JSON.stringify(42));
+
+      setupRawRecords([record]);
+      const managerMock = setupManager();
+
+      await cron.flushTelemetryBatch();
+
+      expect(getInsertedRecords(managerMock)).toHaveLength(1);
+      expect(getUpsertedRecords(managerMock)).toHaveLength(1);
+      expect(getInsertedRecords(managerMock)[0].valInt).toBe(42);
+    });
+  });
+
+  // =========================================================
   // flushTelemetryBatch — save retry
   // =========================================================
   describe('flushTelemetryBatch — save retry', () => {
     function setupSaveSuccess() {
       redisService.lget.mockResolvedValue(['tlqueue:dev-1:temp:123']);
       pipelineMock.exec.mockResolvedValueOnce([mockRawResult]).mockResolvedValueOnce([]);
-      mockQueryBuilder({ getMany: [] }, deviceLatestMetricRepository);
+      mockRepositoryQb({ getMany: [] }, deviceLatestMetricRepository);
     }
 
-    function setupSaveWithManager(managerMock: MockTransactionManager & { insert: jest.Mock }) {
-      dataSource.transaction.mockImplementation(async (cb: (m: MockTransactionManager) => Promise<unknown>) =>
-        cb(managerMock),
-      );
-    }
-
-    it('should retry on DB failure and log error', async () => {
+    it('should retry on DB failure, sleep between attempts, and log error', async () => {
       setupSaveSuccess();
       const loggerSpy = jest
         .spyOn((cron as unknown as { logger: { error: (m: string) => void } }).logger, 'error')
         .mockImplementation(() => undefined);
 
-      const managerMock: MockTransactionManager & { insert: jest.Mock } = {
-        query: jest.fn(),
-        count: jest.fn(),
-        save: jest.fn(),
-        update: jest.fn(),
-        createQueryBuilder: jest.fn(),
-        insert: jest.fn().mockRejectedValue(new Error('db fail')),
-      };
-      setupSaveWithManager(managerMock);
+      const insertExecute = jest.fn<Promise<unknown>, []>().mockRejectedValue(new Error('db fail'));
+      dataSource.transaction.mockImplementation(async (cb: (m: MockTransactionManager) => Promise<unknown>) =>
+        cb(createManagerMock({ insertExecute })),
+      );
 
       await cron.flushTelemetryBatch();
 
-      expect(loggerSpy).toHaveBeenCalled();
-      expect(managerMock.insert).toHaveBeenCalledTimes(3);
+      expect(insertExecute).toHaveBeenCalledTimes(3);
+      expect(mockSleep).toHaveBeenCalledTimes(2);
+      expect(mockSleep).toHaveBeenNthCalledWith(1, 1000);
+      expect(mockSleep).toHaveBeenNthCalledWith(2, 2000);
+      expect(loggerSpy).toHaveBeenCalledTimes(3);
+    });
+
+    it('should not sleep after the final retry attempt', async () => {
+      setupSaveSuccess();
+      const insertExecute = jest.fn<Promise<unknown>, []>().mockRejectedValue(new Error('db fail'));
+      dataSource.transaction.mockImplementation(async (cb: (m: MockTransactionManager) => Promise<unknown>) =>
+        cb(createManagerMock({ insertExecute })),
+      );
+
+      await cron.flushTelemetryBatch();
+
+      expect(mockSleep).toHaveBeenCalledTimes(2);
     });
 
     it('should delete tllm cache keys when all retries fail', async () => {
       setupSaveSuccess();
-      const managerMock: MockTransactionManager & { insert: jest.Mock } = {
-        query: jest.fn(),
-        count: jest.fn(),
-        save: jest.fn(),
-        update: jest.fn(),
-        createQueryBuilder: jest.fn(),
-        insert: jest.fn().mockRejectedValue(new Error('db fail')),
-      };
-      setupSaveWithManager(managerMock);
+      const insertExecute = jest.fn<Promise<unknown>, []>().mockRejectedValue(new Error('db fail'));
+      dataSource.transaction.mockImplementation(async (cb: (m: MockTransactionManager) => Promise<unknown>) =>
+        cb(createManagerMock({ insertExecute })),
+      );
 
       await cron.flushTelemetryBatch();
 
       expect(pipelineMock.del).toHaveBeenCalledWith('tllm:dev-1');
+    });
+
+    it('should still clean tlKeys and decrement counter even when save fails', async () => {
+      setupSaveSuccess();
+      const insertExecute = jest.fn<Promise<unknown>, []>().mockRejectedValue(new Error('db fail'));
+      dataSource.transaction.mockImplementation(async (cb: (m: MockTransactionManager) => Promise<unknown>) =>
+        cb(createManagerMock({ insertExecute })),
+      );
+
+      await cron.flushTelemetryBatch();
+
+      expect(pipelineMock.del).toHaveBeenCalledWith('tlqueue:dev-1:temp:123');
+      expect(pipelineMock.decrby).toHaveBeenCalledWith('telemetry:counter', 1);
     });
   });
 

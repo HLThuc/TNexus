@@ -6,13 +6,14 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AttributeTransportController } from './attribute-transport.controller';
 import { AttributeController } from './attribute.controller';
+import { AttributeInternalController } from './attribute.internal.controller';
 import { AttributeService } from './attribute.service';
 import { Attribute } from './entities/attribute.entity';
 
 @Module({
   imports: [TypeOrmModule.forFeature([Attribute]), UserModule, DeviceModule, RulesModule, RedisModule],
   exports: [AttributeService],
-  controllers: [AttributeController, AttributeTransportController],
+  controllers: [AttributeController, AttributeTransportController, AttributeInternalController],
   providers: [AttributeService],
 })
 export class AttributesModule {}

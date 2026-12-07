@@ -9,8 +9,8 @@ import { TelemetryService } from '@/telemetry/telemetry.service';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Job } from 'bullmq';
-import { QueueNameEnum } from '../constants/rule-queue.data';
-import { RuleQueueService } from './rule-queue.service';
+import { QueueNameEnum } from '../../../queue/constants/rule-queue.data';
+import { RuleQueueService } from '../../../queue/rule-queues/rule-queue.service';
 import { RuleQueueWorker } from './rule-queue.worker';
 
 // ---------------------------------------------------------------

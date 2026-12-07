@@ -119,7 +119,7 @@ export class AttributeController {
               data: {
                 status: {
                   value: 'ok',
-                  timestamp: 1795443234066
+                  timestamp: 1795443234066,
                 },
               },
             },

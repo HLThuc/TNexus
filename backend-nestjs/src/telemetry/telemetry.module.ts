@@ -10,6 +10,7 @@ import { Telemetry } from './entities/telemetry.entity';
 import { TelemetryBatchService } from './telemetry-batch.service';
 import { TelemetryTransportController } from './telemetry-transport.controller';
 import { TelemetryController } from './telemetry.controller';
+import { TelemetryInternalController } from './telemetry.internal.controller';
 import { TelemetryService } from './telemetry.service';
 
 @Module({
@@ -21,7 +22,7 @@ import { TelemetryService } from './telemetry.service';
     RulesModule,
   ],
   exports: [Telemetry, TelemetryService],
-  controllers: [TelemetryController, TelemetryTransportController],
+  controllers: [TelemetryController, TelemetryTransportController, TelemetryInternalController],
   providers: [Telemetry, TelemetryService, TelemetryBatchService, DeviceLatestMetricCacheService],
 })
 export class TelemetryModule {}

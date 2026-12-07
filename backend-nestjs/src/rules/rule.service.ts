@@ -4,6 +4,7 @@ import { DeviceService } from '@/devices/device.service';
 import { RedisService } from '@/redis/redis.service';
 import { ExceptionMessages } from '@/shared/data/common.constant';
 import { TelemetryScopeEnum } from '@/shared/data/common.enum';
+import { RuleSharedService } from '@/shared/rules/rule.shared.service';
 import { compareTelemetryData } from '@/shared/utils/compare.util';
 import { UserService } from '@/users/user.service';
 import {
@@ -12,7 +13,6 @@ import {
   Injectable,
   InternalServerErrorException,
   Logger,
-  NotFoundException,
   OnApplicationBootstrap,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -45,6 +45,7 @@ export class RuleService implements OnApplicationBootstrap {
     private readonly redisService: RedisService,
     private readonly eventEmitter: EventEmitter2,
     private readonly configService: ConfigService,
+    private readonly ruleSharedService: RuleSharedService,
   ) {}
 
   async onApplicationBootstrap() {
@@ -154,31 +155,7 @@ export class RuleService implements OnApplicationBootstrap {
   }
 
   async getRuleById(id: string, currentUser?: JwtPayload): Promise<Rule> {
-    if (currentUser) {
-      await this.validateRuleOwnership(id, currentUser);
-    }
-    const rule = await this.ruleRepository
-      .createQueryBuilder('rule')
-      .leftJoinAndSelect('rule.user', 'user')
-      .select([
-        'rule.id',
-        'rule.userId',
-        'rule.name',
-        'rule.isActive',
-        'rule.condition',
-        'rule.minInterval',
-        'user.id',
-        'user.name',
-        'user.email',
-        'user.role',
-      ])
-      .leftJoinAndSelect('rule.ruleActions', 'actions')
-      .where('rule.id = :id', { id })
-      .getOne();
-    if (!rule) {
-      throw new NotFoundException(ExceptionMessages.RULE_NOT_FOUND);
-    }
-    return rule;
+    return await this.ruleSharedService.getRuleById(id, currentUser);
   }
 
   async getRulesByUserId(userId: string | undefined, currentUser: JwtPayload): Promise<Rule[]> {
@@ -256,21 +233,7 @@ export class RuleService implements OnApplicationBootstrap {
   }
 
   async getActionByRuleIdAndOrder(ruleId: string, executionOrder: number): Promise<RuleAction> {
-    const action = await this.ruleActionRepository.findOne({
-      where: {
-        ruleId,
-        executionOrder,
-      },
-    });
-    if (!action) {
-      throw new InternalServerErrorException(
-        ExceptionMessages.RULE_ACTION_NOT_FOUND.replace('{ruleId}', String(ruleId)).replace(
-          '{executionOrder}',
-          String(executionOrder),
-        ),
-      );
-    }
-    return action;
+    return await this.ruleSharedService.getActionByRuleIdAndOrder(ruleId, executionOrder);
   }
 
   async getTotalActionNumber(ruleId: string): Promise<number> {
@@ -349,36 +312,7 @@ export class RuleService implements OnApplicationBootstrap {
     }
   }
 
-  async disableRule(id: string): Promise<void> {
-    await this.ruleRepository.update({ id }, { isActive: false });
-  }
-
   async validateRuleOwnership(ruleId: string, currentUser: JwtPayload): Promise<Rule> {
-    const rule = await this.ruleRepository.findOne({
-      where: {
-        id: ruleId,
-      },
-    });
-    if (!rule) {
-      throw new ForbiddenException(ExceptionMessages.NO_AUTHORITY_FOR_USER);
-    }
-    await this.userService.validateUserManager(currentUser, rule.userId);
-    return rule;
-  }
-
-  async getRuleRecord(): Promise<Record<string, boolean>> {
-    const totalRules = await this.ruleRepository.count();
-    const result: Record<string, boolean> = {};
-    for (let i = 0; i < totalRules; i += 200) {
-      const rules = await this.ruleRepository.find({
-        take: 200,
-        ...(i && { skip: i }),
-        order: { id: 'ASC' },
-      });
-      for (const rule of rules) {
-        result[rule.id] = true;
-      }
-    }
-    return result;
+    return await this.ruleSharedService.validateRuleOwnership(ruleId, currentUser);
   }
 }

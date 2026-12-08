@@ -1,10 +1,10 @@
 // src/auth/auth.service.ts
-import { EmailForgotPassword, EmailOtp, EmailTemplateTypeEnum } from '@/email/constants/email.data';
 import { EventStatusEnum, EventTypeEnum } from '@/events/constants/event.data';
 import { RateLimitService } from '@/rate-limit/rate-limit.service';
 import { RedisService } from '@/redis/redis.service';
 import { ExceptionMessages } from '@/shared/data/common.constant';
-import { sendEmail } from '@/shared/utils/email.util';
+import { EmailForgotPassword, EmailOtp, EmailTemplateTypeEnum } from '@/shared/email/constants/email.data';
+import { sendEmail } from '@/shared/email/email.util';
 import { EventUtil } from '@/shared/utils/event.util';
 import { CreateUserData, UserRoleEnum, UserStatusEnum } from '@/users/constants/user.data';
 import { UserService } from '@/users/user.service';

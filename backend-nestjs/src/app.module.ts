@@ -8,7 +8,6 @@ import { AuthModule } from './auth/auth.module';
 import { DashboardModule } from './dashboards/dashboard.module';
 import { AppDataSource } from './database/data-source';
 import { DeviceModule } from './devices/device.module';
-import { EmailModule } from './email/email.module';
 import { EventModule } from './events/event.module';
 import { HealthModule } from './health/health.module';
 import { MqttModule } from './mqtt/mqtt.module';
@@ -35,7 +34,6 @@ import { UserModule } from './users/user.module';
       validatePredefined: false,
     }),
     AuthModule,
-    EmailModule,
     EventEmitterModule.forRoot(),
     RedisModule,
     DeviceModule,

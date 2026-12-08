@@ -1,17 +1,18 @@
 import { AttributeScopeEnum, SaveAttributeType } from '@/attributes/constants/attribute.data';
-import { EmailTemplateTypeEnum, EmailThresholdWarning } from '@/email/constants/email.data';
 import { RedisService } from '@/redis/redis.service';
 import { RuleActionType } from '@/rules/constants/rule-action.data';
 import { ChannelNofityEnum, QueuedActionRule, QueuedRule, RuleActionTypeEnum } from '@/rules/constants/rule.data';
 import { bullMqRedisClient } from '@/shared/configs/redis.config';
 import { TelemetryScopeEnum } from '@/shared/data/common.enum';
+import { EmailTemplateTypeEnum, EmailThresholdWarning } from '@/shared/email/constants/email.data';
+import { sendEmail } from '@/shared/email/email.util';
 import { RuleQueueSharedService } from '@/shared/rule-queue/rule-queue.shared.service';
-import { sendEmail } from '@/shared/utils/email.util';
 import { telemetryToAttributeScope } from '@/shared/utils/scope.mapper';
 import { SaveTelemetryType } from '@/telemetry/constants/telemetry.data';
 import { RuleWorkerService } from '@/worker/rules/rule.worker.service';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
+import { Cron } from '@nestjs/schedule';
 import { Job, Worker } from 'bullmq';
 import { QueueNameEnum } from '../../../queue/constants/rule-queue.data';
 
@@ -34,10 +35,6 @@ export class RuleQueueWorker implements OnModuleInit, OnModuleDestroy {
       QueueNameEnum.RULE,
       async (job: Job<QueuedRule>) => {
         this.logger.log(`Triggering Rule Job: ${job.name}`);
-        if (job.id === this.ruleQueueSharedService.cleanJobName) {
-          await this.cleanRules();
-          return;
-        }
         await this.handeRuleExecution(job);
       },
       {
@@ -118,7 +115,8 @@ export class RuleQueueWorker implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-  private async cleanRules(): Promise<void> {
+  @Cron('0 2 * * *')
+  async cleanRules(): Promise<void> {
     const allKeys = await this.scanAllKeys('rule:meta:*');
     const ruleIds: string[] = [];
     const removedIds: string[] = [];

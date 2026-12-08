@@ -85,6 +85,7 @@ npx jest rpc.service.spec.ts --forceExit
 npx jest redis.service.spec.ts --forceExit
 npx jest event.service.spec.ts --forceExit
 npx jest rule.service.spec.ts --forceExit
+npx jest rule.shared.service.spec.ts --forceExit
 npx jest dashboard.service.spec.ts --forceExit
 npx jest email.service.spec.ts
 npx jest common.util.spec.ts
@@ -94,6 +95,7 @@ npx jest clean-database.cron.spec.ts --forceExit
 npx jest flush-telemetry.cron.spec.ts --forceExit
 npx jest websocket.service.spec.ts --forceExit
 npx jest rule-queue.service.spec.ts --forceExit
+npx jest rule-queue.shared.service.spec.ts --forceExit
 npx jest rule-queue.worker.spec.ts --forceExit
 npx jest is-safe-object.decorator.spec.ts
 npx jest common.decorator.spec.ts

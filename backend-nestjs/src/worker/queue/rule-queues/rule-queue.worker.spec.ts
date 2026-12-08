@@ -1,10 +1,10 @@
 import { AttributeService } from '@/attributes/attribute.service';
-import { EmailTemplateTypeEnum } from '@/email/constants/email.data';
 import { RedisService } from '@/redis/redis.service';
 import { RuleActionType } from '@/rules/constants/rule-action.data';
 import { ChannelNofityEnum, QueuedActionRule, QueuedRule, RuleActionTypeEnum } from '@/rules/constants/rule.data';
 import { RuleService } from '@/rules/rule.service';
 import { TelemetryScopeEnum } from '@/shared/data/common.enum';
+import { EmailTemplateTypeEnum } from '@/shared/email/constants/email.data';
 import { TelemetryService } from '@/telemetry/telemetry.service';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Test, TestingModule } from '@nestjs/testing';

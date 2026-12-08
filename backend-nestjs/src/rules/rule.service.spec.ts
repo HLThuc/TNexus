@@ -5,14 +5,10 @@ import { RedisService } from '@/redis/redis.service';
 import { ExceptionMessages } from '@/shared/data/common.constant';
 import { MockTransactionManager } from '@/shared/data/common.data.mock';
 import { CompareOperatorEnum, TelemetryScopeEnum } from '@/shared/data/common.enum';
+import { RuleSharedService } from '@/shared/rules/rule.shared.service';
 import { UserRoleEnum, UserStatusEnum } from '@/users/constants/user.data';
 import { UserService } from '@/users/user.service';
-import {
-  BadRequestException,
-  ForbiddenException,
-  InternalServerErrorException,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, ForbiddenException, InternalServerErrorException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Test, TestingModule } from '@nestjs/testing';
@@ -32,31 +28,25 @@ import { RuleService } from './rule.service';
 // Module-level mocks
 // ---------------------------------------------------------------
 const mockCompareTelemetryData = jest.fn();
-
 jest.mock('@/shared/utils/compare.util', () => ({
   compareTelemetryData: (...args: unknown[]): unknown => mockCompareTelemetryData(...args),
 }));
 
 // ---------------------------------------------------------------
-// Typed helpers (avoid `any` from mock.calls / untyped qb)
+// Typed helpers
 // ---------------------------------------------------------------
 type QbMock = {
-  leftJoinAndSelect: jest.Mock<QbMock, [string, string]>;
   select: jest.Mock<QbMock, [unknown]>;
   where: jest.Mock<QbMock, [string, Record<string, unknown>?]>;
-  getOne: jest.Mock<Promise<unknown>, []>;
   getMany: jest.Mock<Promise<unknown[]>, []>;
 };
 
 function createQb(): QbMock {
   const qb: QbMock = {
-    leftJoinAndSelect: jest.fn<QbMock, [string, string]>(),
     select: jest.fn<QbMock, [unknown]>(),
     where: jest.fn<QbMock, [string, Record<string, unknown>?]>(),
-    getOne: jest.fn<Promise<unknown>, []>(),
     getMany: jest.fn<Promise<unknown[]>, []>(),
   };
-  qb.leftJoinAndSelect.mockReturnValue(qb);
   qb.select.mockReturnValue(qb);
   qb.where.mockReturnValue(qb);
   return qb;
@@ -98,7 +88,7 @@ describe('RuleService', () => {
     count: jest.Mock<Promise<number>, [unknown]>;
   };
   let dataSource: {
-    transaction: jest.Mock<Promise<unknown>, [(m: MockTransactionManager) => Promise<unknown>]>;
+    transaction: jest.Mock<Promise<unknown>, [(m: TransactionManagerMock) => Promise<unknown>]>;
   };
   let deviceService: { validateDeviceOwnership: jest.Mock<Promise<unknown>, [string, JwtPayload]> };
   let userService: { validateUserManager: jest.Mock<Promise<unknown>, [JwtPayload, string]> };
@@ -113,6 +103,11 @@ describe('RuleService', () => {
     emitAsync: jest.Mock<Promise<unknown[]>, [string, unknown]>;
   };
   let configService: { get: jest.Mock<unknown, [string, unknown?]> };
+  let ruleSharedService: {
+    getRuleById: jest.Mock;
+    validateRuleOwnership: jest.Mock;
+    getActionByRuleIdAndOrder: jest.Mock;
+  };
 
   const mockJwtPayload: JwtPayload = {
     id: '1',
@@ -162,7 +157,7 @@ describe('RuleService', () => {
     };
 
     dataSource = {
-      transaction: jest.fn<Promise<unknown>, [(m: MockTransactionManager) => Promise<unknown>]>(),
+      transaction: jest.fn<Promise<unknown>, [(m: TransactionManagerMock) => Promise<unknown>]>(),
     };
 
     deviceService = { validateDeviceOwnership: jest.fn<Promise<unknown>, [string, JwtPayload]>() };
@@ -200,6 +195,12 @@ describe('RuleService', () => {
       }),
     };
 
+    ruleSharedService = {
+      getRuleById: jest.fn(),
+      validateRuleOwnership: jest.fn(),
+      getActionByRuleIdAndOrder: jest.fn(),
+    };
+
     module = await Test.createTestingModule({
       providers: [
         RuleService,
@@ -211,6 +212,7 @@ describe('RuleService', () => {
         { provide: RedisService, useValue: redisService },
         { provide: EventEmitter2, useValue: eventEmitter },
         { provide: ConfigService, useValue: configService },
+        { provide: RuleSharedService, useValue: ruleSharedService },
       ],
     }).compile();
 
@@ -303,7 +305,11 @@ describe('RuleService', () => {
         value: 30,
       },
       ruleActions: [
-        { executionOrder: 0, actionType: RuleActionTypeEnum.SET_DATA, actionConfig: { deviceId: 'dev-2' } },
+        {
+          executionOrder: 0,
+          actionType: RuleActionTypeEnum.SET_DATA,
+          actionConfig: { deviceId: 'dev-2' },
+        },
       ],
       minInterval: 60,
       isActive: true,
@@ -352,7 +358,11 @@ describe('RuleService', () => {
       const badPayload = {
         ...payload,
         ruleActions: [
-          { executionOrder: 1, actionType: RuleActionTypeEnum.SET_DATA, actionConfig: { deviceId: 'dev-2' } },
+          {
+            executionOrder: 1,
+            actionType: RuleActionTypeEnum.SET_DATA,
+            actionConfig: { deviceId: 'dev-2' },
+          },
         ],
       } as unknown as CreateRuleDto;
 
@@ -398,35 +408,16 @@ describe('RuleService', () => {
   });
 
   // =========================================================
-  // getRuleById
+  // getRuleById — delegate
   // =========================================================
   describe('getRuleById', () => {
-    it('should throw NotFoundException when rule not found', async () => {
-      ruleRepository.createQueryBuilder().getOne.mockResolvedValue(null);
+    it('should delegate to RuleSharedService', async () => {
+      ruleSharedService.getRuleById.mockResolvedValue(mockRule);
 
-      await expect(service.getRuleById('missing')).rejects.toBeInstanceOf(NotFoundException);
-    });
+      const result = await service.getRuleById('rule-1', mockJwtPayload);
 
-    it('should validate ownership when currentUser provided', async () => {
-      ruleRepository.createQueryBuilder().getOne.mockResolvedValue(mockRule);
-      ruleRepository.findOne.mockResolvedValue(mockRule);
-
-      await service.getRuleById('rule-1', mockJwtPayload);
-
-      expect(ruleRepository.findOne).toHaveBeenCalledWith({ where: { id: 'rule-1' } });
-      expect(userService.validateUserManager).toHaveBeenCalledWith(mockJwtPayload, '1');
-    });
-
-    it('should return rule with user + actions', async () => {
-      ruleRepository.createQueryBuilder().getOne.mockResolvedValue({
-        ...mockRule,
-        user: { id: '1' },
-        ruleActions: [],
-      });
-
-      const result = await service.getRuleById('rule-1');
-
-      expect(result).toBeDefined();
+      expect(ruleSharedService.getRuleById).toHaveBeenCalledWith('rule-1', mockJwtPayload);
+      expect(result).toBe(mockRule);
     });
   });
 
@@ -474,7 +465,11 @@ describe('RuleService', () => {
         value: 30,
       },
       ruleActions: [
-        { executionOrder: 0, actionType: RuleActionTypeEnum.SET_DATA, actionConfig: { deviceId: 'dev-2' } },
+        {
+          executionOrder: 0,
+          actionType: RuleActionTypeEnum.SET_DATA,
+          actionConfig: { deviceId: 'dev-2' },
+        },
       ],
       minInterval: 60,
       isActive: false,
@@ -502,7 +497,11 @@ describe('RuleService', () => {
       const badPayload = {
         ...payload,
         ruleActions: [
-          { executionOrder: 2, actionType: RuleActionTypeEnum.SET_DATA, actionConfig: { deviceId: 'dev-2' } },
+          {
+            executionOrder: 2,
+            actionType: RuleActionTypeEnum.SET_DATA,
+            actionConfig: { deviceId: 'dev-2' },
+          },
         ],
       } as unknown as UpdateRuleDto;
 
@@ -534,42 +533,40 @@ describe('RuleService', () => {
   // =========================================================
   describe('deleteRule', () => {
     it('should throw ForbiddenException when delete affected 0', async () => {
-      ruleRepository.findOne.mockResolvedValue(mockRule);
+      ruleSharedService.validateRuleOwnership.mockResolvedValue(mockRule);
       ruleRepository.delete.mockResolvedValue({ affected: 0 });
 
       await expect(service.deleteRule('rule-1', mockJwtPayload)).rejects.toBeInstanceOf(ForbiddenException);
     });
 
     it('should validate ownership before delete', async () => {
-      ruleRepository.findOne.mockResolvedValue(mockRule);
+      ruleSharedService.validateRuleOwnership.mockResolvedValue(mockRule);
       ruleRepository.delete.mockResolvedValue({ affected: 1 });
 
       await service.deleteRule('rule-1', mockJwtPayload);
 
-      expect(userService.validateUserManager).toHaveBeenCalledWith(mockJwtPayload, '1');
+      expect(ruleSharedService.validateRuleOwnership).toHaveBeenCalledWith('rule-1', mockJwtPayload);
     });
   });
 
   // =========================================================
-  // getActionByRuleIdAndOrder / getTotalActionNumber
+  // getActionByRuleIdAndOrder — delegate
   // =========================================================
   describe('getActionByRuleIdAndOrder', () => {
-    it('should throw InternalServerErrorException when not found', async () => {
-      ruleActionRepository.findOne.mockResolvedValue(null);
-
-      await expect(service.getActionByRuleIdAndOrder('rule-1', 0)).rejects.toBeInstanceOf(InternalServerErrorException);
-    });
-
-    it('should return action when found', async () => {
+    it('should delegate to RuleSharedService', async () => {
       const action = { ruleId: 'rule-1', executionOrder: 0 } as RuleAction;
-      ruleActionRepository.findOne.mockResolvedValue(action);
+      ruleSharedService.getActionByRuleIdAndOrder.mockResolvedValue(action);
 
       const result = await service.getActionByRuleIdAndOrder('rule-1', 0);
 
+      expect(ruleSharedService.getActionByRuleIdAndOrder).toHaveBeenCalledWith('rule-1', 0);
       expect(result).toBe(action);
     });
   });
 
+  // =========================================================
+  // getTotalActionNumber
+  // =========================================================
   describe('getTotalActionNumber', () => {
     it('should return count from repository', async () => {
       ruleActionRepository.count.mockResolvedValue(3);
@@ -715,61 +712,16 @@ describe('RuleService', () => {
   });
 
   // =========================================================
-  // disableRule
-  // =========================================================
-  describe('disableRule', () => {
-    it('should update rule to isActive=false', async () => {
-      ruleRepository.update.mockResolvedValue({ affected: 1 });
-
-      await service.disableRule('rule-1');
-
-      expect(ruleRepository.update).toHaveBeenCalledWith({ id: 'rule-1' }, { isActive: false });
-    });
-  });
-
-  // =========================================================
-  // validateRuleOwnership
+  // validateRuleOwnership — delegate
   // =========================================================
   describe('validateRuleOwnership', () => {
-    it('should throw ForbiddenException when rule not found', async () => {
-      ruleRepository.findOne.mockResolvedValue(null);
-
-      await expect(service.validateRuleOwnership('rule-1', mockJwtPayload)).rejects.toBeInstanceOf(ForbiddenException);
-    });
-
-    it('should validate manager against rule.userId', async () => {
-      ruleRepository.findOne.mockResolvedValue(mockRule);
+    it('should delegate to RuleSharedService', async () => {
+      ruleSharedService.validateRuleOwnership.mockResolvedValue(mockRule);
 
       const result = await service.validateRuleOwnership('rule-1', mockJwtPayload);
 
-      expect(userService.validateUserManager).toHaveBeenCalledWith(mockJwtPayload, '1');
+      expect(ruleSharedService.validateRuleOwnership).toHaveBeenCalledWith('rule-1', mockJwtPayload);
       expect(result).toBe(mockRule);
-    });
-  });
-
-  // =========================================================
-  // getRuleRecord
-  // =========================================================
-  describe('getRuleRecord', () => {
-    it('should return empty record when no rules', async () => {
-      ruleRepository.count.mockResolvedValue(0);
-
-      const result = await service.getRuleRecord();
-
-      expect(result).toEqual({});
-      expect(ruleRepository.find).not.toHaveBeenCalled();
-    });
-
-    it('should return record keyed by rule id', async () => {
-      ruleRepository.count.mockResolvedValue(2);
-      ruleRepository.find.mockResolvedValue([
-        { ...mockRule, id: 'r1' },
-        { ...mockRule, id: 'r2' },
-      ]);
-
-      const result = await service.getRuleRecord();
-
-      expect(result).toEqual({ r1: true, r2: true });
     });
   });
 });

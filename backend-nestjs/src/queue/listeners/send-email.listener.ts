@@ -1,4 +1,4 @@
-import { SendEmailEvent } from '@/email/events/send-email.event';
+import { SendEmailEvent } from '@/shared/email/events/send-email.event';
 import { Injectable } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { EmailQueueService } from '../email-queues/email-queue.service';

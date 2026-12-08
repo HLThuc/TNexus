@@ -10,6 +10,7 @@ import * as path from 'path';
 import { AttributeWorkerModule } from './attributes/attribute.worker.module';
 import { AuthWorkerModule } from './auth/auth.worker.module';
 import { DeviceWorkerModule } from './devices/device.worker.module';
+import { EmailModule } from './email/email.module';
 import { MqttWorkerModule } from './mqtt/mqtt.worker.module';
 import { QueueWorkerModule } from './queue/queue.worker.module';
 import { RpcWorkerModule } from './rpc/rpc.worker.module';
@@ -43,6 +44,7 @@ if (process.env.ENVIRONMENT === 'development') {
     WebsocketModule,
     AuthWorkerModule,
     AttributeWorkerModule,
+    EmailModule,
   ],
   providers: [],
 })

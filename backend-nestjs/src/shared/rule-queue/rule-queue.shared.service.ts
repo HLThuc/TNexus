@@ -17,12 +17,13 @@ import { validateInstance } from '@/shared/utils/common.util';
 import { EventUtil } from '@/shared/utils/event.util';
 import { telemetryToAttributeScope } from '@/shared/utils/scope.mapper';
 import { TelemetryService } from '@/telemetry/telemetry.service';
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { JobsOptions, Queue } from 'bullmq';
+import { bullMqRedisClient } from '../configs/redis.config';
 
 @Injectable()
-export class RuleQueueSharedService {
+export class RuleQueueSharedService implements OnModuleInit, OnModuleDestroy {
   private logger = new Logger(RuleQueueSharedService.name);
   private ruleQueue!: Queue;
   private ruleActionQueue!: Queue;
@@ -34,6 +35,28 @@ export class RuleQueueSharedService {
     private attributeService: AttributeService,
     private eventEmitter: EventEmitter2,
   ) {}
+
+  onModuleInit() {
+    this.ruleQueue = new Queue(QueueNameEnum.RULE, {
+      connection: bullMqRedisClient,
+    });
+    this.ruleActionQueue = new Queue(QueueNameEnum.RULE_ACTION, {
+      connection: bullMqRedisClient,
+    });
+  }
+
+  async onModuleDestroy() {
+    await this.ruleQueue.close();
+    await this.ruleActionQueue.close();
+  }
+
+  get getRuleQueue(): Queue {
+    return this.ruleQueue;
+  }
+
+  get getRuleActionQueue(): Queue {
+    return this.ruleActionQueue;
+  }
 
   getRuleJobId(ruleId: string): string {
     return `rule-${ruleId}`;
@@ -172,10 +195,5 @@ export class RuleQueueSharedService {
       const key = `threshold-${condition.deviceId}-${condition.scope}-${condition.metricName}`;
       await this.redisService.del(key);
     }
-  }
-
-  async onModuleDestroy() {
-    await this.ruleQueue.close();
-    await this.ruleActionQueue.close();
   }
 }

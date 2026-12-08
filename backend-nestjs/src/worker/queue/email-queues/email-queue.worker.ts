@@ -1,11 +1,11 @@
-import { EMAIL_TEMPLATE_PATH_MAP, EmailQueue } from '@/email/constants/email.data';
-import { EmailService } from '@/email/email.service';
 import { bullMqRedisClient } from '@/shared/configs/redis.config';
 import { ExceptionMessages } from '@/shared/data/common.constant';
+import { EMAIL_TEMPLATE_PATH_MAP, EmailQueue } from '@/shared/email/constants/email.data';
+import { EmailService } from '@/worker/email/email.service';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { Job, Worker } from 'bullmq';
 import { readFile } from 'fs/promises';
-import { QueueNameEnum } from '../constants/rule-queue.data';
+import { QueueNameEnum } from '../../../queue/constants/rule-queue.data';
 
 @Injectable()
 export class EmailQueueWorker implements OnModuleInit, OnModuleDestroy {

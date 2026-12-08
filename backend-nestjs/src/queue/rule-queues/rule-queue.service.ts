@@ -3,16 +3,14 @@ import { RuleActionType } from '@/rules/constants/rule-action.data';
 import { QueuedRule, QueuedRuleThreshold, RuleConditionTypeEnum, RuleMetaData } from '@/rules/constants/rule.data';
 import { Rule } from '@/rules/entities/rule.entity';
 import { RuleService } from '@/rules/rule.service';
-import { bullMqRedisClient } from '@/shared/configs/redis.config';
 import { ExceptionMessages, WEEKDAY_MAP } from '@/shared/data/common.constant';
 import { RuleQueueSharedService } from '@/shared/rule-queue/rule-queue.shared.service';
 import { getLocalTime } from '@/shared/utils/common.util';
-import { Injectable, InternalServerErrorException, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { Injectable, InternalServerErrorException, Logger, OnModuleInit } from '@nestjs/common';
 import { JobsOptions, Queue } from 'bullmq';
-import { QueueNameEnum } from '../constants/rule-queue.data';
 
 @Injectable()
-export class RuleQueueService implements OnModuleInit, OnModuleDestroy {
+export class RuleQueueService implements OnModuleInit {
   private logger = new Logger(RuleQueueService.name);
   private ruleQueue!: Queue;
   private ruleActionQueue!: Queue;
@@ -23,25 +21,9 @@ export class RuleQueueService implements OnModuleInit, OnModuleDestroy {
     private readonly ruleQueueSharedService: RuleQueueSharedService,
   ) {}
 
-  async onModuleInit() {
-    this.ruleQueue = new Queue(QueueNameEnum.RULE, {
-      connection: bullMqRedisClient,
-    });
-    this.ruleActionQueue = new Queue(QueueNameEnum.RULE_ACTION, {
-      connection: bullMqRedisClient,
-    });
-    await this.ruleQueue.upsertJobScheduler(
-      this.cleanJobName,
-      {
-        pattern: '0 2 * * *',
-        tz: 'UTC',
-      },
-      {
-        name: this.cleanJobName,
-        data: null,
-        opts: { removeOnComplete: true, removeOnFail: true },
-      },
-    );
+  onModuleInit() {
+    this.ruleQueue = this.ruleQueueSharedService.getRuleQueue;
+    this.ruleActionQueue = this.ruleQueueSharedService.getRuleActionQueue;
   }
 
   async addRule(ruleId: string, data: Rule): Promise<void> {

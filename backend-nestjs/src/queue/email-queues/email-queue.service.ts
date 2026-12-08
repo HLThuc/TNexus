@@ -1,5 +1,5 @@
-import { EmailQueue } from '@/email/constants/email.data';
 import { bullMqRedisClient } from '@/shared/configs/redis.config';
+import { EmailQueue } from '@/shared/email/constants/email.data';
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { JobsOptions, Queue } from 'bullmq';
 import { QueueNameEnum } from '../constants/rule-queue.data';

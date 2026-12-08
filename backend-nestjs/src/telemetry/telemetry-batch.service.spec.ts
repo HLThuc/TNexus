@@ -1,7 +1,7 @@
 import { RedisPipelineMock, RedisServiceMock } from '@/redis/constants/redis.data.mock';
 import { RedisService } from '@/redis/redis.service';
 import { ExceptionMessages } from '@/shared/data/common.constant';
-import { RedisChannel, RedisKey } from '@/shared/utils/redis.const.util';
+import { RedisKey } from '@/shared/utils/redis.const.util';
 import { HttpException, HttpStatus, InternalServerErrorException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test, TestingModule } from '@nestjs/testing';
@@ -41,7 +41,7 @@ describe('TelemetryBatchService', () => {
   let redisService: RedisServiceMock & {
     redisClient: RedisServiceMock['redisClient'] & {
       call: jest.Mock;
-      decrby: jest.Mock;
+      llen: jest.Mock;
       publish: jest.Mock;
     };
   };
@@ -73,9 +73,9 @@ describe('TelemetryBatchService', () => {
         hset: jest.fn<Promise<unknown>, [string, Record<string, unknown>]>(),
         hgetall: jest.fn<Promise<Record<string, unknown>>, [string]>(),
         expiretime: jest.fn<Promise<number>, [string]>(),
+        llen: jest.fn<Promise<number>, [string]>(),
         pipeline: jest.fn<RedisPipelineMock, []>().mockReturnValue(mockPipeline),
         call: jest.fn<Promise<unknown>, unknown[]>(),
-        decrby: jest.fn<Promise<unknown>, [string, number]>(),
         publish: jest.fn<Promise<unknown>, [string, string]>(),
       },
       publish: jest.fn<Promise<unknown>, [string, string]>(),
@@ -172,6 +172,7 @@ describe('TelemetryBatchService', () => {
   // =========================================================
   // saveData
   // =========================================================
+
   describe('saveData', () => {
     const deviceId = 'dev-1';
     const ts = new Date(1700000000000);
@@ -180,37 +181,99 @@ describe('TelemetryBatchService', () => {
       humidity: 60,
     };
 
+    const redisTimeout = 30 * 2 * 1000;
+
     beforeEach(async () => {
       redisService.redisClient.call.mockResolvedValue('OK');
+      redisService.redisClient.llen.mockResolvedValue(0);
+
+      mockPipeline.exec.mockResolvedValue([
+        [null, 'OK'],
+        [null, 'OK'],
+        [null, 1],
+        [null, 'OK'],
+        [null, 'OK'],
+        [null, 2],
+      ]);
+
       await service.onModuleInit();
-      redisService.redisClient.eval.mockResolvedValue(1); // threshold allowed
     });
 
-    it('should throw 429 when threshold exceeded and shouldThrow=true', async () => {
-      redisService.redisClient.eval.mockResolvedValue(0);
+    it('should return immediately when data is empty', async () => {
+      await expect(service.saveData(deviceId, {}, ts, true)).resolves.toBeUndefined();
 
-      await expect(service.saveData(deviceId, data, ts, true)).rejects.toBeInstanceOf(HttpException);
+      expect(redisService.redisClient.llen).not.toHaveBeenCalled();
+      expect(redisService.redisClient.pipeline).not.toHaveBeenCalled();
+    });
+
+    it('should throw 429 when queue reaches maxBatchSize and shouldThrow=true', async () => {
+      redisService.redisClient.llen.mockResolvedValue(25000);
+
       await expect(service.saveData(deviceId, data, ts, true)).rejects.toThrow(
         new HttpException(
           'System is currently experiencing high load. Please retry later.',
           HttpStatus.TOO_MANY_REQUESTS,
         ),
       );
+
+      expect(redisService.redisClient.pipeline).not.toHaveBeenCalled();
     });
 
-    it('should return silently when threshold exceeded and shouldThrow=false', async () => {
-      redisService.redisClient.eval.mockResolvedValue(0);
+    it('should return silently when queue reaches maxBatchSize and shouldThrow=false', async () => {
+      redisService.redisClient.llen.mockResolvedValue(25000);
 
       await expect(service.saveData(deviceId, data, ts, false)).resolves.toBeUndefined();
-      expect(mockPipeline.hset).not.toHaveBeenCalled();
+
+      expect(redisService.redisClient.pipeline).not.toHaveBeenCalled();
     });
 
-    it('should hset/expire/rpush for each pair and publish when len >= batch size', async () => {
-      const now = ts.getTime();
+    it('should save all telemetry records to Redis pipeline', async () => {
       mockRandomUUID.mockReturnValueOnce('uuid-1').mockReturnValueOnce('uuid-2');
+
+      await service.saveData(deviceId, data, ts, true);
+
+      const expectedKey1 = `tlq:${deviceId}uuid-1`;
+      const expectedKey2 = `tlq:${deviceId}uuid-2`;
+
+      expect(redisService.redisClient.llen).toHaveBeenCalledWith(RedisKey.telemetryQueue);
+      expect(redisService.redisClient.pipeline).toHaveBeenCalledTimes(1);
+
+      expect(mockPipeline.hset).toHaveBeenCalledTimes(2);
+      expect(mockPipeline.expire).toHaveBeenCalledTimes(2);
+      expect(mockPipeline.rpush).toHaveBeenCalledTimes(2);
+
+      expect(mockPipeline.hset).toHaveBeenNthCalledWith(1, expectedKey1, {
+        deviceId,
+        timestamp: ts.getTime(),
+        metricName: 'temp',
+        value: JSON.stringify(25),
+      });
+
+      expect(mockPipeline.hset).toHaveBeenNthCalledWith(2, expectedKey2, {
+        deviceId,
+        timestamp: ts.getTime(),
+        metricName: 'humidity',
+        value: JSON.stringify(60),
+      });
+
+      expect(mockPipeline.expire).toHaveBeenNthCalledWith(1, expectedKey1, redisTimeout);
+
+      expect(mockPipeline.expire).toHaveBeenNthCalledWith(2, expectedKey2, redisTimeout);
+
+      expect(mockPipeline.rpush).toHaveBeenNthCalledWith(1, RedisKey.telemetryQueue, expectedKey1);
+
+      expect(mockPipeline.rpush).toHaveBeenNthCalledWith(2, RedisKey.telemetryQueue, expectedKey2);
+
+      expect(mockPipeline.exec).toHaveBeenCalledTimes(1);
+    });
+
+    it('should publish flush event when queue length reaches flushBatchSize', async () => {
+      redisService.redisClient.llen.mockResolvedValue(498);
 
       mockPipeline.exec.mockResolvedValue([
         [null, 'OK'],
+        [null, 'OK'],
+        [null, 499],
         [null, 'OK'],
         [null, 'OK'],
         [null, 500],
@@ -218,78 +281,66 @@ describe('TelemetryBatchService', () => {
 
       await service.saveData(deviceId, data, ts, true);
 
-      // 2 pairs => 2 hset + 2 expire + 2 rpush
-      expect(mockPipeline.hset).toHaveBeenCalledTimes(2);
-      expect(mockPipeline.expire).toHaveBeenCalledTimes(2);
-      expect(mockPipeline.rpush).toHaveBeenCalledTimes(2);
-
-      // Key format: tlq:${deviceId}${randomUUID()}
-      const expectedKey1 = `tlq:${deviceId}uuid-1`;
-      const expectedKey2 = `tlq:${deviceId}uuid-2`;
-
-      expect(mockPipeline.hset).toHaveBeenNthCalledWith(1, expectedKey1, {
-        deviceId,
-        timestamp: now,
-        metricName: 'temp',
-        value: JSON.stringify(25),
-      });
-      expect(mockPipeline.hset).toHaveBeenNthCalledWith(2, expectedKey2, {
-        deviceId,
-        timestamp: now,
-        metricName: 'humidity',
-        value: JSON.stringify(60),
-      });
-
-      expect(mockPipeline.rpush).toHaveBeenNthCalledWith(1, RedisKey.telemetryQueue, expectedKey1);
-      expect(mockPipeline.rpush).toHaveBeenNthCalledWith(2, RedisKey.telemetryQueue, expectedKey2);
-
-      expect(redisService.redisClient.publish).toHaveBeenCalledWith(RedisChannel.FLUSH_TELEMETRY, 'flush');
+      expect(redisService.redisClient.publish).toHaveBeenCalledWith('flush-telemetry-chanel', 'flush');
     });
 
-    it('should NOT publish when len < flushBatchSize', async () => {
-      mockPipeline.exec.mockResolvedValue([
-        [null, 'OK'],
-        [null, 100],
-      ]);
+    it('should not publish flush event when queue length is below flushBatchSize', async () => {
+      redisService.redisClient.llen.mockResolvedValue(100);
 
       await service.saveData(deviceId, data, ts, true);
 
       expect(redisService.redisClient.publish).not.toHaveBeenCalled();
     });
 
-    it('should throw InternalServerErrorException when len = 0', async () => {
+    it('should throw InternalServerErrorException when pipeline returns zero length', async () => {
       mockPipeline.exec.mockResolvedValue([
+        [null, 'OK'],
         [null, 'OK'],
         [null, 0],
       ]);
 
-      await expect(service.saveData(deviceId, data, ts, true)).rejects.toBeInstanceOf(InternalServerErrorException);
+      await expect(service.saveData(deviceId, data, ts, true)).rejects.toThrow(
+        new InternalServerErrorException(ExceptionMessages.SYSTEM_BUSY_BUFFER_FAILED),
+      );
+    });
+
+    it('should throw InternalServerErrorException when pipeline returns empty result', async () => {
+      mockPipeline.exec.mockResolvedValue([]);
+
       await expect(service.saveData(deviceId, data, ts, true)).rejects.toThrow(
         ExceptionMessages.SYSTEM_BUSY_BUFFER_FAILED,
       );
     });
 
-    it('should decrby counter and throw when pipeline exec returns an error entry', async () => {
-      mockPipeline.exec.mockResolvedValue([
-        [null, 'OK'],
-        [new Error('redis error'), null],
-      ]);
-
-      await expect(service.saveData(deviceId, data, ts, true)).rejects.toBeInstanceOf(InternalServerErrorException);
-
-      expect(redisService.redisClient.decrby).toHaveBeenCalledWith(RedisKey.telemetryHkeyCounter, 2);
-    });
-
-    it('should treat empty exec result as len = 0 and throw', async () => {
-      mockPipeline.exec.mockResolvedValue([]);
-
-      await expect(service.saveData(deviceId, data, ts, true)).rejects.toBeInstanceOf(InternalServerErrorException);
-    });
-
-    it('should handle null exec result as len = 0 and throw', async () => {
+    it('should throw InternalServerErrorException when pipeline returns null', async () => {
       mockPipeline.exec.mockResolvedValue(null);
 
-      await expect(service.saveData(deviceId, data, ts, true)).rejects.toBeInstanceOf(InternalServerErrorException);
+      await expect(service.saveData(deviceId, data, ts, true)).rejects.toThrow(
+        ExceptionMessages.SYSTEM_BUSY_BUFFER_FAILED,
+      );
+    });
+
+    it('should throw InternalServerErrorException when pipeline contains an error', async () => {
+      mockPipeline.exec.mockResolvedValue([
+        [null, 'OK'],
+        [null, 'OK'],
+        [null, 1],
+        [null, 'OK'],
+        [null, 'OK'],
+        [new Error('Redis pipeline error'), null],
+      ]);
+
+      await expect(service.saveData(deviceId, data, ts, true)).rejects.toThrow(
+        ExceptionMessages.SYSTEM_BUSY_BUFFER_FAILED,
+      );
+    });
+
+    it('should throw InternalServerErrorException when pipeline execution rejects', async () => {
+      mockPipeline.exec.mockRejectedValue(new Error('Redis connection error'));
+
+      await expect(service.saveData(deviceId, data, ts, true)).rejects.toThrow(
+        ExceptionMessages.SYSTEM_BUSY_BUFFER_FAILED,
+      );
     });
   });
 

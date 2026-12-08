@@ -1,6 +1,5 @@
 export class RedisKey {
   static readonly telemetryQueue = 'telemetry:queue';
-  static readonly telemetryHkeyCounter = 'telemetry:counter';
   static telemetryLimit(deviceId: string): string {
     return `tllm:${deviceId}`;
   }

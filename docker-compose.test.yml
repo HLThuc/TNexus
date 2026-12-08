@@ -1,0 +1,170 @@
+services:
+  # Backend API Service (NestJS)
+  backend:
+    build:
+      context: ./backend-nestjs
+      dockerfile: Dockerfile
+      target: dev
+    env_file:
+      - .env
+      - ./backend-nestjs/.env
+    depends_on:
+      - postgres
+      - redis
+      - mosquitto
+    deploy:
+      replicas: 3
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3456/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    volumes:
+      - ./backend-nestjs:/app
+      - /app/node_modules
+    command: yarn start:dev
+    networks:
+      - tnexus-network
+
+  worker:
+    build:
+      context: ./backend-nestjs
+      dockerfile: Dockerfile
+      target: dev
+    env_file:
+      - .env
+      - ./backend-nestjs/.env
+    expose:
+      - 3000
+    ports:
+      - "${WEBSOCKET_PORT:-4000}:3001"
+    depends_on:
+      - redis
+      - postgres
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    volumes:
+      - ./backend-nestjs/src:/app/src
+      - ./backend-nestjs/.env:/app/.env
+    command: yarn start:worker:dev
+    networks:
+      - tnexus-network
+
+  # Frontend Service (Vue.js)
+  frontend:
+    build:
+      context: ./frontend-vuejs
+      dockerfile: Dockerfile
+      target: dev
+    ports:
+      - "${FRONTEND_PORT:-8080}:8080"
+    depends_on:
+      - backend
+    volumes:
+      - ./frontend-vuejs:/app
+      - /app/node_modules
+    command: yarn dev -- --host 0.0.0.0 --port 8080
+    networks:
+      - tnexus-network
+
+  # PostgreSQL Database
+  postgres:
+    image: timescale/timescaledb:2.30.1-pg16
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    environment:
+      - POSTGRES_USER=${DB_USER:-postgres}
+      - POSTGRES_PASSWORD=${DB_PASSWORD:-password}
+      - POSTGRES_DB=${DB_NAME:-t_nexus_db}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - tnexus-network
+
+  # Redis Cache
+  redis:
+    image: redis/redis-stack-server:7.4.0-v8
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    environment:
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-redis_password}
+    command: sh -c 'redis-server /etc/redis/redis.conf --requirepass "$$REDIS_PASSWORD"'
+    healthcheck:
+      test: ["CMD-SHELL", 'redis-cli -a "$$REDIS_PASSWORD" ping | grep PONG']
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    volumes:
+      - ./redis/redis.conf:/etc/redis/redis.conf
+      - redis_data:/data
+    networks:
+      - tnexus-network
+
+  # MQTT Broker Eclipse Mosquitto
+  mosquitto:
+    stop_grace_period: 10s
+    build:
+      context: ./mosquitto
+      dockerfile: Dockerfile
+      args:
+        - REBUILD_PLUGIN=${REBUILD_MOSQUITTO_PLUGIN:-false}
+      target: dev
+    environment:
+      - BACKEND_USERNAME=${MQTT_BACKEND_USERNAME:-backendAdmin}
+      - BACKEND_PASSWORD=${MQTT_BACKEND_PASSWORD}
+    ports:
+      - "${MQTT_TCP_PORT:-1883}:1883"
+      - "${MQTT_OVER_WS_PORT:-9001}:9001"
+    volumes:
+      - ./mosquitto/certs:/mosquitto/certs:ro
+      - ./mosquitto/configs/dev/mosquitto.conf:/mosquitto/config/mosquitto.conf
+      - ./mosquitto/data:/mosquitto/data
+      - ./mosquitto/log:/mosquitto/log
+    networks:
+      - tnexus-network
+
+  caddy:
+    image: caddy:2-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp" # For HTTP/3
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s -f http://localhost:2019/config/ || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    volumes:
+      - ./caddy/test/Caddyfile:/etc/caddy/Caddyfile
+      - ./caddy/data:/data
+      - caddy_config:/config
+    networks:
+      - tnexus-network
+
+  autoheal:
+    image: willfarrell/autoheal
+    restart: always
+    environment:
+      - AUTOHEAL_CONTAINER_LABEL=all
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+
+volumes:
+  postgres_data:
+  redis_data:
+  caddy_config:
+
+networks:
+  tnexus-network:
+    driver: bridge

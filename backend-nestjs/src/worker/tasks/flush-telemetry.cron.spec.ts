@@ -139,6 +139,7 @@ type RedisServiceForFlush = {
     subscribe: jest.Mock<Promise<unknown>, [string]>;
     on: jest.Mock<void, [string, OnHandler]>;
     get: jest.Mock<Promise<string | null>, [string]>;
+    llen: jest.Mock<Promise<string | null>, [string]>;
   };
 };
 
@@ -206,6 +207,7 @@ describe('FlushTelemetryCron', () => {
           if (event === 'message') onMessageHandler = handler;
         }),
         get: jest.fn<Promise<string | null>, [string]>(),
+        llen: jest.fn<Promise<string | null>, [string]>(),
       },
     };
 
@@ -340,7 +342,6 @@ describe('FlushTelemetryCron', () => {
       expect(dataSource.transaction).toHaveBeenCalled();
       expect(managerMock.createQueryBuilder).toHaveBeenCalledTimes(2);
       expect(pipelineMock.del).toHaveBeenCalledWith('tlqueue:dev-1:temp:123');
-      expect(pipelineMock.decrby).toHaveBeenCalledWith(RedisKey.telemetryHkeyCounter, 1);
     });
 
     it('should use orIgnore when inserting Telemetry to avoid duplicate key errors', async () => {
@@ -584,7 +585,7 @@ describe('FlushTelemetryCron', () => {
       expect(mockSleep).toHaveBeenCalledTimes(2);
       expect(mockSleep).toHaveBeenNthCalledWith(1, 1000);
       expect(mockSleep).toHaveBeenNthCalledWith(2, 2000);
-      expect(loggerSpy).toHaveBeenCalledTimes(3);
+      expect(loggerSpy).toHaveBeenCalledTimes(4);
     });
 
     it('should not sleep after the final retry attempt', async () => {
@@ -621,7 +622,6 @@ describe('FlushTelemetryCron', () => {
       await cron.flushTelemetryBatch();
 
       expect(pipelineMock.del).toHaveBeenCalledWith('tlqueue:dev-1:temp:123');
-      expect(pipelineMock.decrby).toHaveBeenCalledWith(RedisKey.telemetryHkeyCounter, 1);
     });
   });
 
@@ -631,7 +631,10 @@ describe('FlushTelemetryCron', () => {
   describe('processTelemetryBatch', () => {
     it('should loop while counter >= batch size', async () => {
       const flushSpy = jest.spyOn(cron, 'flushTelemetryBatch').mockResolvedValue(undefined);
-      redisService.redisClient.get.mockResolvedValueOnce('500').mockResolvedValueOnce('500').mockResolvedValueOnce('0');
+      redisService.redisClient.llen
+        .mockResolvedValueOnce('500')
+        .mockResolvedValueOnce('500')
+        .mockResolvedValueOnce('0');
 
       await cron.processTelemetryBatch();
 

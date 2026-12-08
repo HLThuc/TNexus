@@ -1,4 +1,4 @@
-export const BASE_URL = __ENV.BASE_URL || 'http://localhost:3000/api/v1';
+export const BASE_URL = __ENV.BASE_URL || 'http://api.localhost/api/v1';
 
 // MQTT config (dùng cho mqtt-telemetry.js)
 export const MQTT_BROKER = __ENV.MQTT_BROKER || 'localhost:1883';

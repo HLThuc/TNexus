@@ -1,0 +1,23 @@
+http://tnexus.localhost {
+    reverse_proxy frontend:80
+}
+
+http://api.localhost {
+    @internal path /internal/*
+    respond @internal 404
+
+    reverse_proxy backend:3456 {
+        lb_policy round_robin
+        health_uri /health
+        health_interval 10s
+        health_timeout 3s
+    }
+}
+
+http://ws.localhost {
+    reverse_proxy worker:3001
+}
+
+http://mqtt.localhost:9443 {
+    reverse_proxy mosquitto:9001
+}

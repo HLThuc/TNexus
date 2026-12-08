@@ -23,7 +23,6 @@ export class TelemetryBatchService implements OnModuleInit {
   private maxBatchSize: number = 2500;
   private flushIntervalSecond: number = 5;
   private flushRetryTime: number = 0;
-  private thresholdLuaScript: string = '';
   constructor(
     private readonly configService: ConfigService,
     private readonly redisService: RedisService,
@@ -36,23 +35,6 @@ export class TelemetryBatchService implements OnModuleInit {
     if (this.flushRetryTime <= 0) this.flushRetryTime = 1;
 
     this.maxBatchSize = this.flushBatchSize * 50;
-    this.thresholdLuaScript = `
-      local counterKey = '${RedisKey.telemetryHkeyCounter}'
-      local maxLimit = ${this.maxBatchSize}
-      local addCount = tonumber(ARGV[1])
-
-      -- get current counter val
-      local current = tonumber(redis.call('GET', counterKey) or '0')
-
-      -- check threshold
-      if (current + addCount) > maxLimit then
-          return 0 -- exceed
-      end
-
-      -- counterKey += addCount
-      redis.call('INCRBY', counterKey, addCount)
-    return 1 -- success
-    `;
 
     try {
       // prettier-ignore
@@ -164,13 +146,9 @@ export class TelemetryBatchService implements OnModuleInit {
    */
   async saveData(deviceId: string, data: TelemetryBodyData, ts: Date, shouldThrow: boolean): Promise<void> {
     const pairs = Object.entries(data);
-    const dataCount = pairs.length;
-    const isAllowed = await this.redisService.redisClient.eval(
-      this.thresholdLuaScript,
-      0, // numKeys = 0
-      dataCount, // ARGV[1]
-    );
-    if (!isAllowed) {
+    if (!pairs.length) return;
+    const llen = await this.redisService.redisClient.llen(RedisKey.telemetryQueue);
+    if (llen && Number(llen) >= this.maxBatchSize) {
       if (shouldThrow) {
         throw new HttpException(
           'System is currently experiencing high load. Please retry later.',
@@ -208,12 +186,11 @@ export class TelemetryBatchService implements OnModuleInit {
       }
     } catch (err) {
       this.logger.error(`error when saving telemetry data to buffer: ${err}`);
-      await this.redisService.redisClient.decrby(RedisKey.telemetryHkeyCounter, dataCount);
     }
     if (!len) {
       throw new InternalServerErrorException(ExceptionMessages.SYSTEM_BUSY_BUFFER_FAILED);
     }
-    if (len >= this.flushBatchSize) {
+    if (llen + pairs.length >= this.flushBatchSize) {
       await this.redisService.redisClient.publish(this.FLUSH_TELEMTRY_CHANEL, 'flush');
     }
   }

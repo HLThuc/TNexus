@@ -110,6 +110,7 @@ export class FlushTelemetryCron implements OnModuleInit, OnModuleDestroy {
         }
       }
     }
+    if (!success) this.logger.error(`unable to save telemetry, ${records.length} records has been dropped`);
     return success;
   }
 
@@ -233,7 +234,6 @@ export class FlushTelemetryCron implements OnModuleInit, OnModuleDestroy {
     const newPipeline = this.redisService.redisClient.pipeline();
     newPipeline.del(delKeys);
     tlKeys.forEach((tlKey) => newPipeline.del(tlKey));
-    newPipeline.decrby(RedisKey.telemetryHkeyCounter, tlKeys.length);
     await newPipeline.exec();
     this.logger.log(`Complete processed batch of ${records.length} telemetry.`);
   }
@@ -243,10 +243,10 @@ export class FlushTelemetryCron implements OnModuleInit, OnModuleDestroy {
     this.isFlushing = true;
     try {
       await this.flushTelemetryBatch();
-      let len = await this.redisService.redisClient.get(RedisKey.telemetryHkeyCounter);
+      let len = await this.redisService.redisClient.llen(RedisKey.telemetryQueue);
       while (len && Number(len) >= this.flushBatchSize) {
         await this.flushTelemetryBatch();
-        len = await this.redisService.redisClient.get(RedisKey.telemetryHkeyCounter);
+        len = await this.redisService.redisClient.llen(RedisKey.telemetryQueue);
       }
     } catch (err) {
       this.logger.error(`error when processing telemetry: ${err}`);

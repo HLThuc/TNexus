@@ -8,20 +8,18 @@ const DEVICE_IDS = (__ENV.DEVICE_IDS || '1,2,3,4,5,6,7,8,9,10').split(',');
 export const options = {
   scenarios: {
     breaking_point: {
-      // rate-based executor to control exact RPS regardless of latency
       executor: 'ramping-arrival-rate',
-      startRate: 100, // start at 100 req/s
+      startRate: 2500,
       timeUnit: '1s',
-      preAllocatedVUs: 100,
-      maxVUs: 2000,
+      preAllocatedVUs: 300,
+      maxVUs: 3000,
       stages: [
-        { duration: '1m', target: 500 }, // 100 -> 500 req/s
-        { duration: '1m', target: 1000 }, // 500 -> 1000 req/s
-        { duration: '1m', target: 2000 }, // 1000 -> 2000 req/s
-        { duration: '1m', target: 3000 }, // 2000 -> 3000 req/s
-        { duration: '1m', target: 5000 }, // 3000 -> 5000 req/s
-        { duration: '1m', target: 5000 }, // hold 5000 req/s
-        { duration: '30s', target: 0 }, // ramp down
+        { duration: '1m', target: 2500 },
+        { duration: '1m', target: 3500 },
+        { duration: '1m', target: 4500 },
+        { duration: '1m', target: 6000 },
+        { duration: '1m', target: 8000 },
+        { duration: '30s', target: 0 },
       ],
     },
   },

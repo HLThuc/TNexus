@@ -1,4 +1,3 @@
-// src/auth/auth.service.spec.ts
 import { RateLimitService } from '@/rate-limit/rate-limit.service';
 import { RedisPipelineMock, RedisServiceMock } from '@/redis/constants/redis.data.mock';
 import { RedisService } from '@/redis/redis.service';
@@ -30,7 +29,7 @@ jest.mock('@/shared/utils/event.util', () => ({
   },
 }));
 
-jest.mock('@/shared/utils/email.util', () => ({
+jest.mock('@/shared/email/email.util.ts', () => ({
   sendEmail: (...args: unknown[]): unknown => mockSendEmail(...args),
 }));
 

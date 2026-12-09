@@ -9,14 +9,15 @@ import { isEnumGuard, isPlainObject } from '@/shared/utils/common.util';
 import { TelemetryService } from '@/telemetry/telemetry.service';
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { isUUID } from 'class-validator';
 import { connect, MqttClient } from 'mqtt';
 import { MqttScopeEnum } from './constants/mqtt.data';
-import { isUUID } from 'class-validator';
 
 @Injectable()
 export class MqttService implements OnModuleInit {
   private logger = new Logger(MqttService.name);
   private client?: MqttClient;
+
   constructor(
     private readonly configService: ConfigService,
     private readonly deviceService: DeviceService,
@@ -59,6 +60,9 @@ export class MqttService implements OnModuleInit {
       this.logger.log(`Error in connecting to CloudMQTT: ${err}`);
     });
 
+    /**
+     * Handle incoming MQTT messages
+     */
     this.client.on('message', (topic: string, payload: Buffer) => {
       this.handleIncomingMessage(topic, payload).catch((err) =>
         this.logger.error(`error occurred handle incomming mqtt message: ${err}`),
@@ -66,10 +70,18 @@ export class MqttService implements OnModuleInit {
     });
   }
 
+  /**
+   * Publish a message to the MQTT broker
+   */
   async publish(topic: string, payload: string): Promise<void> {
     await this.client?.publishAsync(topic, payload);
   }
 
+  /**
+   * Handle incoming MQTT messages based on topic structure and scope
+   * @param topic - The MQTT topic of the incoming message
+   * @param payload - The raw buffer payload from the message
+   */
   async handleIncomingMessage(topic: string, payload: Buffer): Promise<void> {
     try {
       const splitedTopic = topic.split('/');
@@ -78,48 +90,69 @@ export class MqttService implements OnModuleInit {
         this.logger.error(`invalid topic: ${topic}, ${messageStr}`);
         return;
       }
+
+      // Handle device status response messages
       if (splitedTopic[2] === 'status' && splitedTopic.length > 4) {
         this.deviceService.handleStatusResponse(splitedTopic[4], messageStr);
         return;
       }
+
       const token = splitedTopic[2];
       if (!isUUID(token)) {
         this.logger.error(`device token is not uuid type: ${token}`);
         return;
       }
+
+      // Get device by token from cache
       const device = await this.deviceService.getDeviceCacheByToken(token);
       if (!device) {
+        this.logger.error(`device not found, topic: ${topic}`);
         return;
       }
+
       const scope = splitedTopic[3];
       if (!isEnumGuard(scope, MqttScopeEnum)) {
         this.logger.error(`invalid scope: ${scope}`);
         return;
       }
+
+      // Handle telemetry data
       if (scope === MqttScopeEnum.telemetry) {
         // share group
         const message: unknown = JSON.parse(messageStr);
         if (!isPlainObject(message)) return;
+
+        // Check rate limiting for telemetry
         const isAllowed = await this.rateLimitService.isAllowed(
           `device:${device.id}:${RateLimitExtraKey.SET_TELEMETRY}`,
           RateLimitThreshold.SET_TELEMETRY,
           RateLimitWindowsSec.SET_TELEMETRY,
         );
         if (!isAllowed) return;
+
+        // Save telemetry data
         await this.telemetryService.saveData(device.id, {
           data: message,
         });
-      } else if (scope === MqttScopeEnum.attributes) {
+      }
+      // Handle attribute data
+      else if (scope === MqttScopeEnum.attributes) {
         const message: unknown = JSON.parse(messageStr);
         if (!isPlainObject(message)) return;
+
+        // Check rate limiting for attributes
         const isAllowed = await this.rateLimitService.isAllowed(
           `device:${device.id}:${RateLimitExtraKey.SET_ATTRIBUTES}`,
           RateLimitThreshold.SET_ATTRIBUTES,
           RateLimitWindowsSec.SET_ATTRIBUTES,
         );
         if (!isAllowed) return;
+
+        // Save attribute data
         await this.attributeService.saveAttribute(device.id, AttributeScopeEnum.CLIENT, { data: message });
-      } else if (scope === MqttScopeEnum.rpc && splitedTopic.length === 7) {
+      }
+      // Handle RPC responses
+      else if (scope === MqttScopeEnum.rpc && splitedTopic.length === 7) {
         const rpcId = splitedTopic[6];
         return this.rpcService.handleResponse(rpcId, messageStr);
       }

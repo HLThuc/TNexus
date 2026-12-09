@@ -26,6 +26,9 @@ export class RedisKey {
   static deviceOwner(deviceId: string): string {
     return `dvowner:${deviceId}`;
   }
+  static rateLimit(key: string, windowSec: number): string {
+    return `rlm:${key}:${windowSec}`;
+  }
 }
 
 export const RedisChannel = {

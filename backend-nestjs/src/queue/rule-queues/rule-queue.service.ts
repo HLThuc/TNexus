@@ -15,6 +15,7 @@ export class RuleQueueService implements OnModuleInit {
   private ruleQueue!: Queue;
   private ruleActionQueue!: Queue;
   readonly cleanJobName = 'clean';
+
   constructor(
     private readonly redisService: RedisService,
     private readonly ruleService: RuleService,
@@ -26,6 +27,10 @@ export class RuleQueueService implements OnModuleInit {
     this.ruleActionQueue = this.ruleQueueSharedService.getRuleActionQueue;
   }
 
+  /**
+   * Adds a rule to the queue for execution
+   * Handles different rule types: THRESHOLD, ONCE, SCHEDULE_DAILY, SCHEDULE_WEEKLY, SCHEDULE_MONTHLY
+   */
   async addRule(ruleId: string, data: Rule): Promise<void> {
     const condition = data.condition;
     const ruleJobId = this.ruleQueueSharedService.getRuleJobId(ruleId);
@@ -36,6 +41,7 @@ export class RuleQueueService implements OnModuleInit {
     };
     const redisMetaDataKey = this.ruleQueueSharedService.getMetaDataKey(ruleId);
     await this.redisService.set(redisMetaDataKey, metaData);
+
     // 1. THRESHOLD RULE: Save directly to Redis Key/Hash
     if (condition.type === RuleConditionTypeEnum.THRESHOLD) {
       const key = `threshold-${condition.deviceId}-${condition.scope}-${condition.metricName}`;
@@ -52,6 +58,7 @@ export class RuleQueueService implements OnModuleInit {
       await this.redisService.set(key, queuedData);
       return;
     }
+
     const totalActionNUmber = await this.ruleService.getTotalActionNumber(ruleId);
     const delayRaw = new Date(condition.startTime).getTime() - Date.now();
     const delay = delayRaw < 0 ? 0 : delayRaw;
@@ -72,6 +79,7 @@ export class RuleQueueService implements OnModuleInit {
       await this.ruleQueue.add(ruleJobId, payload, jobOptions);
       return;
     }
+
     const { minute, hour, day, weekday } = getLocalTime(condition.startTime, condition.timeZone);
     let cronPattern = '';
 
@@ -93,6 +101,8 @@ export class RuleQueueService implements OnModuleInit {
     } else {
       throw new InternalServerErrorException(ExceptionMessages.INVALID_RULE_CONDITION_TYPE);
     }
+
+    // Schedule the rule using cron pattern
     await this.ruleQueue.upsertJobScheduler(
       this.ruleQueueSharedService.getScheduleJobId(ruleId),
       {
@@ -107,6 +117,9 @@ export class RuleQueueService implements OnModuleInit {
     );
   }
 
+  /**
+   * Adds a rule action to the queue
+   */
   async addRuleAction(
     ruleId: string,
     executionOrder: number,
@@ -116,6 +129,9 @@ export class RuleQueueService implements OnModuleInit {
     return await this.ruleQueueSharedService.addRuleAction(ruleId, executionOrder, totalActionNumber, firstAction);
   }
 
+  /**
+   * Removes a rule from the queue
+   */
   async removeRule(ruleId: string, data?: Rule): Promise<void> {
     return this.ruleQueueSharedService.removeRule(ruleId, data);
   }

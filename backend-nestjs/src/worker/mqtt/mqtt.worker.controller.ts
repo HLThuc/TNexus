@@ -2,8 +2,8 @@ import { DeviceStatusEnum } from '@/devices/constants/device.data';
 import { DeviceService } from '@/devices/device.service';
 import { ApiV1Prefix, MqttPrefixUrl } from '@/shared/configs/api-prefix.config';
 import { ExceptionMessages } from '@/shared/data/common.constant';
+import { CommonJobName, CommonJobUtil } from '@/shared/utils/common-job.util';
 import {
-    BadRequestException,
   Body,
   Controller,
   HttpCode,
@@ -16,16 +16,9 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ApiExcludeController } from '@nestjs/swagger';
-import type { MqttClientStatusData } from '../../mqtt/constants/mqtt.data';
-import {
-  MqttDeviceAction,
-  MqttScopeEnum,
-  type MqttAclPayload,
-  type MqttAuthPayload,
-} from '../../mqtt/constants/mqtt.data';
+import { MqttDeviceAction, MqttScopeEnum } from '../../mqtt/constants/mqtt.data';
 import { DeviceWorkerService } from '../devices/device.worker.service';
-import { CommonJobEvent } from '../queue/events/common-queue.event';
-import { isUUID } from 'class-validator';
+import { MqttAclDto, MqttAuthDto, MqttClientStatusDto } from './dto/mqtt.dto';
 
 @ApiExcludeController()
 @Controller(`${ApiV1Prefix}/mqtt`)
@@ -50,7 +43,7 @@ export class MqttWorkerController implements OnModuleInit {
    */
   @Post('auth/user')
   @HttpCode(HttpStatus.OK)
-  async authenticateUser(@Body() body: MqttAuthPayload) {
+  async authenticateUser(@Body() body: MqttAuthDto) {
     const { username, password, clientid } = body;
     if (username === this.adminUsername && password === this.adminPassword) {
       return { result: 'ok' };
@@ -58,21 +51,10 @@ export class MqttWorkerController implements OnModuleInit {
     if (username !== clientid) {
       throw new UnauthorizedException(ExceptionMessages.USERNAME_MUST_MATCH_CLIENTID);
     }
-    if (!isUUID(username)) {
-      throw new BadRequestException(ExceptionMessages.INVALID_USERNAME)
-    }
     const device = await this.deviceService.getDeviceCacheByToken(username);
     if (!device) {
       throw new UnauthorizedException(ExceptionMessages.INVALID_DEVICE_TOKEN);
     }
-    this.eventEmitter.emit(
-      CommonJobEvent.EVENT,
-      new CommonJobEvent({
-        name: 'rpc:persistent',
-        data: { deviceId: device.id },
-        opts: { delay: 350, removeOnComplete: true },
-      }),
-    );
   }
 
   /**
@@ -80,14 +62,11 @@ export class MqttWorkerController implements OnModuleInit {
    */
   @Post('auth/acl')
   @HttpCode(HttpStatus.OK)
-  async authorizeAcl(@Body() body: MqttAclPayload) {
+  async authorizeAcl(@Body() body: MqttAclDto) {
     const { acc, topic, username, clientid } = body;
     if (username === this.adminUsername) return { result: 'ok' };
     if (username !== clientid) {
       throw new UnauthorizedException(ExceptionMessages.USERNAME_MUST_MATCH_CLIENTID);
-    }
-    if (!isUUID(username)) {
-      throw new BadRequestException(ExceptionMessages.INVALID_USERNAME)
     }
     const splitedTopic = topic.split('/', 3);
     if (splitedTopic.length < 3) {
@@ -144,8 +123,7 @@ export class MqttWorkerController implements OnModuleInit {
 
   @Post('devices/offline')
   @HttpCode(HttpStatus.OK)
-  async deviceOfflineNotify(@Body() body: MqttClientStatusData) {
-    if (!isUUID(body.clientid)) return;
+  async deviceOfflineNotify(@Body() body: MqttClientStatusDto) {
     const device = await this.deviceService.getDeviceCacheByToken(body.clientid);
     if (device) {
       device.status = DeviceStatusEnum.OFFLINE;
@@ -157,13 +135,18 @@ export class MqttWorkerController implements OnModuleInit {
 
   @Post('devices/online')
   @HttpCode(HttpStatus.OK)
-  async deviceOnlineNotify(@Body() body: MqttClientStatusData) {
-    if (!isUUID(body.clientid)) return;
+  async deviceOnlineNotify(@Body() body: MqttClientStatusDto) {
     const device = await this.deviceService.getDeviceCacheByToken(body.clientid);
     if (!device) return;
     device.status = DeviceStatusEnum.ONLINE;
     this.deviceWorkerService
       .handleDeviceStatusEvent(device)
       .catch((err) => this.logger.error(`hand device status online error: ${err}`));
+    CommonJobUtil.addJob(
+      this.eventEmitter,
+      CommonJobName.RPC_PERSISTENT,
+      { deviceId: device.id },
+      { delay: 350, removeOnComplete: true },
+    );
   }
 }

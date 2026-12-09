@@ -17,6 +17,13 @@ import { Cron } from '@nestjs/schedule';
 import { Job, Worker } from 'bullmq';
 import { QueueNameEnum } from '../../../queue/constants/rule-queue.data';
 
+/**
+ * Rule queue worker service that handles rule execution and action processing
+ *
+ * This worker processes two types of jobs:
+ * 1. RULE - Main rule execution job
+ * 2. RULE_ACTION - Individual action execution within a rule
+ */
 @Injectable()
 export class RuleQueueWorker implements OnModuleInit, OnModuleDestroy {
   private ruleWorker!: Worker;
@@ -30,6 +37,12 @@ export class RuleQueueWorker implements OnModuleInit, OnModuleDestroy {
     private readonly redisService: RedisService,
   ) {}
 
+  /**
+   * Initialize the workers when module is initialized
+   * Creates two BullMQ workers:
+   * - One for processing main rules (RULE queue)
+   * - One for processing individual rule actions (RULE_ACTION queue)
+   */
   onModuleInit() {
     // rule worker
     this.ruleWorker = new Worker(
@@ -55,14 +68,22 @@ export class RuleQueueWorker implements OnModuleInit, OnModuleDestroy {
       },
     );
 
+    // Handle errors for rule jobs
     this.ruleWorker.on('failed', (job, err) => {
       this.logger.error(`Rule Job ${job?.id} failed:`, err.message);
     });
+
+    // Handle errors for action jobs
     this.ruleActionWorker.on('failed', (job, err) => {
       this.logger.error(`Rule action Job ${job?.id} failed:`, err.message);
     });
   }
 
+  /**
+   * Save telemetry data to the device
+   * @param deviceId The ID of the device to save telemetry for
+   * @param payload The telemetry data to save
+   */
   private async saveTelemetry(deviceId: string, payload: SaveTelemetryType): Promise<void> {
     const url = `http://localhost:3000/internal/telemetry/devices/${deviceId}`;
 
@@ -80,6 +101,12 @@ export class RuleQueueWorker implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  /**
+   * Save attribute data to the device
+   * @param deviceId The ID of the device to save attribute for
+   * @param scope The attribute scope (telemetry or attribute)
+   * @param payload The attribute data to save
+   */
   private async saveAttribute(deviceId: string, scope: AttributeScopeEnum, payload: SaveAttributeType): Promise<void> {
     const url = `http://localhost:3000/internal/attributes/${scope}/devices/${deviceId}`;
 
@@ -97,6 +124,10 @@ export class RuleQueueWorker implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  /**
+   * Scan Redis for keys matching a pattern
+   * @param pattern The Redis key pattern to scan for
+   */
   private scanAllKeys(pattern: string): Promise<string[]> {
     return new Promise((resolve, reject) => {
       const stream = this.redisService.redisClient.scanStream({ match: pattern, count: 100 });
@@ -116,9 +147,12 @@ export class RuleQueueWorker implements OnModuleInit, OnModuleDestroy {
     });
   }
 
+  /**
+   * Cron job to clean up stale rules from Redis
+   */
   @Cron('0 2 * * *')
   async cleanRules(): Promise<void> {
-    const allKeys = await this.scanAllKeys('rule:meta:*');
+    const allKeys = await this.scanAllKeys(RedisKey.ruleMetadata('*'));
     const ruleIds: string[] = [];
     const removedIds: string[] = [];
     allKeys.forEach((key) => {
@@ -135,6 +169,10 @@ export class RuleQueueWorker implements OnModuleInit, OnModuleDestroy {
     this.logger.log(`clean redis cronjob done, all removed id: ${JSON.stringify(removedIds)}`);
   }
 
+  /**
+   * Handle execution of a main rule job
+   * @param job The rule job to execute
+   */
   async handeRuleExecution(job: Job<QueuedRule>): Promise<void> {
     if (job.data.disableRuleAtRun) {
       await this.ruleWorkerService.disableRule(job.data.ruleId);
@@ -142,12 +180,17 @@ export class RuleQueueWorker implements OnModuleInit, OnModuleDestroy {
     await this.ruleQueueSharedService.addRuleAction(job.data.ruleId, 0, job.data.totalActionNumber);
   }
 
+  /**
+   * Handle execution of a rule action
+   * @param job The rule action job to execute
+   */
   async handeRuleActionExecution(job: Job<QueuedActionRule>): Promise<void> {
     const { ruleId, executingActionOrder } = job.data;
     const action = (await this.ruleWorkerService.getActionByRuleIdAndOrder(
       ruleId,
       executingActionOrder,
     )) as RuleActionType;
+
     if (action.actionType === RuleActionTypeEnum.SET_DATA) {
       if (action.actionConfig.scope === TelemetryScopeEnum.TELEMETRY) {
         const actionConfig = action.actionConfig;
@@ -184,10 +227,14 @@ export class RuleQueueWorker implements OnModuleInit, OnModuleDestroy {
         sendEmail(this.eventEmitter, emailData);
       }
     }
-    // case delay: has been delay by queue => bypass
-    // case none: bypass
+
+    // Clean up the job reference from Redis
     await this.redisService.redisClient.hdel(RedisKey.ruleJobId(ruleId), job.id!);
+
+    // If this is the last action, don't schedule next action
     if (executingActionOrder >= job.data.totalActionNumber - 1) return;
+
+    // Schedule next action in the rule
     await this.ruleQueueSharedService.addRuleAction(ruleId, executingActionOrder + 1, job.data.totalActionNumber);
   }
 

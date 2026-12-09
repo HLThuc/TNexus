@@ -1,8 +1,8 @@
 import { QueueNameEnum } from '@/queue/constants/rule-queue.data';
 import { bullMqRedisClient } from '@/shared/configs/redis.config';
+import { CommonJobName } from '@/shared/utils/common-job.util';
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { Queue } from 'bullmq';
-import { CommonJobData } from '../constants/queue.data';
+import { JobsOptions, Queue } from 'bullmq';
 
 @Injectable()
 export class CommonQueueService implements OnModuleInit, OnModuleDestroy {
@@ -18,8 +18,12 @@ export class CommonQueueService implements OnModuleInit, OnModuleDestroy {
     await this.commonQueue?.close();
   }
 
-  async addJob(jobData: CommonJobData) {
-    const { data, name, callback, opts } = jobData;
+  async addJob(
+    name: CommonJobName,
+    data: unknown,
+    opts?: JobsOptions,
+    callback?: (queue: Queue) => boolean | Promise<boolean>,
+  ) {
     if (callback && !(await callback(this.commonQueue))) return;
     return await this.commonQueue.add(name, data, opts);
   }

@@ -52,6 +52,9 @@ export class RedisKey {
   static deviceLatestMetric(deviceId: string): string {
     return `dvltm:${deviceId}`;
   }
+  static deviceStatusInterval(deviceId: string): string {
+    return `atti:${deviceId}`;
+  }
 }
 
 export const RedisChannel = {

@@ -8,10 +8,19 @@ import { In, Repository } from 'typeorm';
 @Injectable()
 export class AttributeWorkerService {
   private readonly logger = new Logger(AttributeWorkerService.name);
+
   constructor(
     @InjectRepository(Attribute)
     private readonly attributeRepository: Repository<Attribute>,
   ) {}
+
+  /**
+   * Retrieves a single attribute value by device ID, scope and key
+   * @param deviceId The identifier of the device
+   * @param scope The scope of the attribute (e.g., device, user, etc.)
+   * @param key The attribute key to retrieve
+   * @returns The attribute value or null if not found
+   */
   async getAttribute(deviceId: string, scope: AttributeScopeEnum, key: string): Promise<MetricDataType | null> {
     try {
       const data = await this.attributeRepository.findOne({
@@ -29,6 +38,13 @@ export class AttributeWorkerService {
     return null;
   }
 
+  /**
+   * Retrieves multiple attributes filtered by keys for a specific device and scope
+   * @param deviceId The identifier of the device
+   * @param scope The scope of the attributes (e.g., device, user, etc.)
+   * @param keys Array of attribute keys to retrieve
+   * @returns An object mapping attribute keys to their data (timestamp and value)
+   */
   async getAttributeDataWithFilter(
     deviceId: string,
     scope: AttributeScopeEnum,

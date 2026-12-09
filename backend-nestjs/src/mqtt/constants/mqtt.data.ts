@@ -1,9 +1,3 @@
-export type MqttAuthPayload = {
-  clientid: string;
-  password: string;
-  username: string;
-};
-
 export const MqttDeviceAction = {
   /**
    * @description Read/Subscribe: client wanna listen messages from topic
@@ -25,20 +19,8 @@ export const MqttDeviceAction = {
 
 export type MqttDeviceAction = (typeof MqttDeviceAction)[keyof typeof MqttDeviceAction];
 
-export type MqttAclPayload = {
-  acc: MqttDeviceAction;
-  clientid: string;
-  topic: string;
-  username: string;
-};
-
 export enum MqttScopeEnum {
   telemetry = 'telemetry',
   attributes = 'attributes',
   rpc = 'rpc',
 }
-
-export type MqttClientStatusData = {
-  clientid: string;
-  username: string;
-};

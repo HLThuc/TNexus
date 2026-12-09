@@ -23,12 +23,18 @@ import { JobsOptions, Queue } from 'bullmq';
 import { bullMqRedisClient } from '../configs/redis.config';
 import { RedisKey } from '../utils/redis-key.util';
 
+/**
+ * @description Shared service for managing rule execution queues
+ * This service handles the queuing and processing of rules and their actions,
+ * including time range conditions, threshold checks, and job management.
+ */
 @Injectable()
 export class RuleQueueSharedService implements OnModuleInit, OnModuleDestroy {
   private logger = new Logger(RuleQueueSharedService.name);
   private ruleQueue!: Queue;
   private ruleActionQueue!: Queue;
   readonly cleanJobName = 'clean';
+
   constructor(
     private redisService: RedisService,
     private ruleService: RuleService,
@@ -37,6 +43,9 @@ export class RuleQueueSharedService implements OnModuleInit, OnModuleDestroy {
     private eventEmitter: EventEmitter2,
   ) {}
 
+  /**
+   * @description Initialize the queues when module is initialized
+   */
   onModuleInit() {
     this.ruleQueue = new Queue(QueueNameEnum.RULE, {
       connection: bullMqRedisClient,
@@ -46,22 +55,36 @@ export class RuleQueueSharedService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
+  /**
+   * @description Clean up queues when module is destroyed
+   */
   async onModuleDestroy() {
     await this.ruleQueue.close();
     await this.ruleActionQueue.close();
   }
 
+  /**
+   * @description Get the rule queue instance
+   * @returns The rule queue instance
+   */
   get getRuleQueue(): Queue {
     return this.ruleQueue;
   }
 
+  /**
+   * @description Get the rule action queue instance
+   * @returns The rule action queue instance
+   */
   get getRuleActionQueue(): Queue {
     return this.ruleActionQueue;
   }
 
   /**
-   * @description analize time range condition of the rule action
-   * @returns return true if satisfy the condition, otherwise return false
+   * @description Check if current time satisfies a time range condition
+   * @param from Start time in HH:MM format
+   * @param to End time in HH:MM format  
+   * @param tzOffset Timezone offset in minutes
+   * @returns true if current time is within the specified range, false otherwise
    */
   private checkSubConditionTimeRange(from: string, to: string, tzOffset: number): boolean {
     const [hourFromStr, minuteFromStr] = from.split(':');
@@ -78,6 +101,13 @@ export class RuleQueueSharedService implements OnModuleInit, OnModuleDestroy {
     return false;
   }
 
+  /**
+   * @description Add a rule action to the queue for execution
+   * @param ruleId ID of the rule that owns this action
+   * @param executionOrder Order in which this action should be executed
+   * @param totalActionNumber Total number of actions in this rule
+   * @param firstAction Optional first action to use instead of fetching from service
+   */
   async addRuleAction(
     ruleId: string,
     executionOrder: number,
@@ -164,6 +194,11 @@ export class RuleQueueSharedService implements OnModuleInit, OnModuleDestroy {
     await this.ruleActionQueue.add(QueueNameEnum.RULE_ACTION, payload, jobOptions);
   }
 
+  /**
+   * @description Remove all jobs related to a rule from queues and Redis
+   * @param ruleId ID of the rule to remove
+   * @param data Optional rule data for cleanup purposes
+   */
   async removeRule(ruleId: string, data?: Rule): Promise<void> {
     const metaDataKey = RedisKey.ruleMetadata(ruleId);
     await this.redisService.del(metaDataKey);

@@ -5,6 +5,7 @@ import { EventService } from '@/events/event.service';
 import { QueueNameEnum } from '@/queue/constants/rule-queue.data';
 import { bullMqRedisClient } from '@/shared/configs/redis.config';
 import { DeviceIdDto } from '@/shared/dto/common.dto';
+import { CommonJobName } from '@/shared/utils/common-job.util';
 import { validateInstance } from '@/shared/utils/common.util';
 import { RpcWorkerService } from '@/worker/rpc/rpc.worker.service';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
@@ -26,12 +27,12 @@ export class CommonQueueWorker implements OnModuleInit, OnModuleDestroy {
       async (job: Job) => {
         this.logger.log(`Processing common job: ${job.name}`);
 
-        switch (job.name) {
-          case 'device:status':
+        switch (job.name as CommonJobName) {
+          case CommonJobName.DEVICE_STATUS:
             await this.handleDeviceStatus(job);
             break;
 
-          case 'rpc:persistent':
+          case CommonJobName.RPC_PERSISTENT:
             await this.sendRpcPersistent(job);
             break;
 

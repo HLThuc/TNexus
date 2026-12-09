@@ -2,13 +2,13 @@ import { DeviceData, DeviceStatusEnum } from '@/devices/constants/device.data';
 import { DeviceService } from '@/devices/device.service';
 import { RpcPersistentStatusEnum, RpcPersistentUpdateReturn } from '@/rpc/constants/rpc.data';
 import { RpcPersistent } from '@/rpc/entities/rpc-persistent.entity';
+import { CommonJobName, CommonJobUtil } from '@/shared/utils/common-job.util';
 import { isNullableJsonb } from '@/shared/utils/common.util';
 import { MqttPublish } from '@/shared/utils/mqtt.util';
 import { Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import { MoreThan, Repository } from 'typeorm';
-import { CommonJobEvent } from '../queue/events/common-queue.event';
 
 @Injectable()
 export class RpcWorkerService {
@@ -41,13 +41,11 @@ export class RpcWorkerService {
     // continue next one queued in DB
     const deviceStatus = await this.deviceService.getStatusByToken(device.token);
     if (deviceStatus === DeviceStatusEnum.ONLINE) {
-      this.eventEmitter.emit(
-        CommonJobEvent.EVENT,
-        new CommonJobEvent({
-          name: 'rpc:persistent',
-          data: { deviceId: device.id },
-          opts: { delay: 350, removeOnComplete: true },
-        }),
+      CommonJobUtil.addJob(
+        this.eventEmitter,
+        CommonJobName.RPC_PERSISTENT,
+        { deviceId: device.id },
+        { delay: 350, removeOnComplete: true },
       );
     }
   }
@@ -56,6 +54,7 @@ export class RpcWorkerService {
     if (!deviceId) return;
     const deviceStatus = await this.deviceService.getStatusById(deviceId);
     if (deviceStatus === DeviceStatusEnum.OFFLINE) return;
+    // query next rpc persistent from db and set status to processing
     const queuedRpc: RpcPersistentUpdateReturn = await this.rpcPersistentRepository.query(
       `
       WITH target AS (

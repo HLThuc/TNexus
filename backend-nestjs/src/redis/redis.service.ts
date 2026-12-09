@@ -13,8 +13,14 @@ import { randomUUID } from 'crypto';
 import Redis from 'ioredis';
 import { RedisPubSubOnMsgCb } from './constants/redis.data';
 
+/**
+ * Service for handling Redis operations including pub/sub, hash operations and basic key-value operations
+ */
 @Injectable()
 export class RedisService implements OnModuleInit, OnModuleDestroy {
+  /**
+   * Lua script to get all fields of a hash with TTL expiration
+   */
   private readonly luaHgetAllExp = `
     local hashKey = KEYS[1]
     local data = redis.call('HGETALL', hashKey)
@@ -27,6 +33,10 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     end
     return data
   `;
+
+  /**
+   * Lua script to get a field from a hash with TTL expiration
+   */
   private readonly luaHgetExp = `
     local hashKey = KEYS[1]
     local fieldKey = KEYS[2]
@@ -40,6 +50,10 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     end
     return data
   `;
+
+  /**
+   * Lua script to get and delete a field from a hash
+   */
   private readonly luaHgetDel = `
     local hashKey = KEYS[1]
     local fieldKey = KEYS[2]
@@ -50,18 +64,31 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     redis.call('HDEL', hashKey, fieldKey)
     return data
   `;
+
   private logger = new Logger(RedisService.name);
   private client!: Redis;
   private pubSubClient!: Redis;
+
+  /**
+   * Map to store Pub/Sub message handlers by channel and client ID
+   */
   private mapPubSubOnMsg: Map<string, Map<string, RedisPubSubOnMsgCb>> = new Map<
     string,
     Map<string, RedisPubSubOnMsgCb>
   >();
+
+  /**
+   * Set of callbacks to be called when Redis client is ready
+   */
   private mapOnRedisReady: Set<() => Promise<void>> = new Set<() => Promise<void>>();
+
   private isClientReady: boolean = false;
 
   constructor(private readonly configService: ConfigService) {}
 
+  /**
+   * Initialize Redis clients on module initialization
+   */
   onModuleInit() {
     this.client = new Redis(getRedisConfig());
     this.client.on('ready', () => {
@@ -80,6 +107,9 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     this.pubSubClient.on('error', (err) => this.logger.error(`redis pubsub error: ${err}`));
   }
 
+  /**
+   * Clean up Redis connections when module is destroyed
+   */
   async onModuleDestroy(): Promise<void> {
     try {
       await this.client.quit();
@@ -93,16 +123,25 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  /**
+   * Transform data to string or number for Redis storage
+   */
   transfromData(data: unknown): string | number {
     if (typeof data === 'string' || typeof data === 'number') return data;
     if ((typeof data === 'object' && data !== null) || Array.isArray(data)) return JSON.stringify(data);
     throw new InternalServerErrorException(ExceptionMessages.INVALID_INPUT_DATA_TYPE.replace('{type}', typeof data));
   }
 
+  /**
+   * Get Redis client instance
+   */
   get redisClient(): Redis {
     return this.client;
   }
 
+  /**
+   * Handle incoming Pub/Sub messages
+   */
   private async onMessage(channel: string, message: string): Promise<void> {
     const clients = this.mapPubSubOnMsg.get(channel);
     if (!clients) {
@@ -118,6 +157,9 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  /**
+   * Subscribe to a Redis channel with a message handler
+   */
   async subscribe(channel: string, onMsgCb: RedisPubSubOnMsgCb): Promise<string> {
     const clientId = randomUUID();
     if (!this.mapPubSubOnMsg.get(channel)) {
@@ -135,6 +177,9 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     return clientId;
   }
 
+  /**
+   * Unsubscribe from a Redis channel
+   */
   async unsubscribe(channel: string, clientId: string): Promise<void> {
     const clients = this.mapPubSubOnMsg.get(channel);
     if (!clients || !clients.get(clientId)) return;
@@ -149,19 +194,31 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  /**
+   * Subscribe to Redis ready event
+   */
   async subscribeOnReadyEvent(callback: () => Promise<void>) {
     this.mapOnRedisReady.add(callback);
     if (this.isClientReady) await callback();
   }
 
+  /**
+   * Unsubscribe from Redis ready event
+   */
   unsubscribeOnReadyEvent(callback: () => Promise<void>) {
     this.mapOnRedisReady.delete(callback);
   }
 
+  /**
+   * Publish a message to a Redis channel
+   */
   async publish(channel: string, message: string): Promise<void> {
     await this.pubSubClient.publish(channel, message);
   }
 
+  /**
+   * Set hash field with expiration time
+   */
   async hsetex(hkey: string, fieldKey: string, value: string | number, seconds: number): Promise<void> {
     const result = await this.client
       .pipeline()
@@ -173,18 +230,27 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  /**
+   * Get hash field with expiration time
+   */
   async hgetex(hkey: string, fieldKey: string, seconds: number): Promise<string | number | null> {
     const result = await this.client.eval(this.luaHgetExp, 2, hkey, fieldKey, seconds);
     if (typeof result === 'string' || typeof result === 'number') return result;
     return null;
   }
 
+  /**
+   * Get and delete hash field
+   */
   async hgetdel(hkey: string, fieldKey: string): Promise<string | number | null> {
     const result = await this.client.eval(this.luaHgetDel, 2, hkey, fieldKey);
     if (typeof result === 'string' || typeof result === 'number' || result === null) return result;
     return null;
   }
 
+  /**
+   * Get all fields of a hash with expiration time
+   */
   async hgetallEx(key: string, seconds: number): Promise<Record<string, string>> {
     const result = await this.client.eval(this.luaHgetAllExp, 1, key, seconds);
     if (!result || !Array.isArray(result) || !result.length) return {};
@@ -201,6 +267,9 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     return records;
   }
 
+  /**
+   * Set a key with optional expiration time
+   */
   async set(key: string, value: unknown, seconds?: number): Promise<void> {
     const payload = this.transfromData(value);
     if (seconds) {
@@ -210,10 +279,16 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  /**
+   * Get a key value
+   */
   async get(key: string): Promise<string | null> {
     return await this.client.get(key);
   }
 
+  /**
+   * Delete a key
+   */
   async del(key: string): Promise<number> {
     return await this.client.del(key);
   }

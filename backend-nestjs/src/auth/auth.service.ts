@@ -340,7 +340,7 @@ export class AuthService implements OnModuleInit {
     if (user.status === UserStatusEnum.FORCE_CHANGE) {
       user.status = UserStatusEnum.ACTIVE;
     }
-    const salt = bcrypt.genSaltSync(10);
+    const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(newPassword, salt);
     user.passwordHash = hashedPassword;
     await this.usersService.saveUpdatedUser(user);

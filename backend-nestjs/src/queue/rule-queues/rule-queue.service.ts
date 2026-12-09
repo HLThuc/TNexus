@@ -6,6 +6,7 @@ import { RuleService } from '@/rules/rule.service';
 import { ExceptionMessages, WEEKDAY_MAP } from '@/shared/data/common.constant';
 import { RuleQueueSharedService } from '@/shared/rule-queue/rule-queue.shared.service';
 import { getLocalTime } from '@/shared/utils/common.util';
+import { RedisKey } from '@/shared/utils/redis-key.util';
 import { Injectable, InternalServerErrorException, Logger, OnModuleInit } from '@nestjs/common';
 import { JobsOptions, Queue } from 'bullmq';
 
@@ -33,13 +34,13 @@ export class RuleQueueService implements OnModuleInit {
    */
   async addRule(ruleId: string, data: Rule): Promise<void> {
     const condition = data.condition;
-    const ruleJobId = this.ruleQueueSharedService.getRuleJobId(ruleId);
+    const ruleJobId = RedisKey.ruleJobId(ruleId);
     const metaData: RuleMetaData = {
       ruleId,
       name: data.name,
       userId: data.userId,
     };
-    const redisMetaDataKey = this.ruleQueueSharedService.getMetaDataKey(ruleId);
+    const redisMetaDataKey = RedisKey.ruleMetadata(ruleId);
     await this.redisService.set(redisMetaDataKey, metaData);
 
     // 1. THRESHOLD RULE: Save directly to Redis Key/Hash
@@ -104,7 +105,7 @@ export class RuleQueueService implements OnModuleInit {
 
     // Schedule the rule using cron pattern
     await this.ruleQueue.upsertJobScheduler(
-      this.ruleQueueSharedService.getScheduleJobId(ruleId),
+      RedisKey.ruleScheduleJobId(ruleId),
       {
         pattern: cronPattern,
         tz: condition.timeZone,

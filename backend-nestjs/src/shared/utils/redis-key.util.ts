@@ -1,4 +1,6 @@
 import { AttributeScopeEnum } from '@/attributes/constants/attribute.data';
+import { randomUUID } from 'crypto';
+import { TelemetryScopeEnum } from '../data/common.enum';
 
 export class RedisKey {
   static readonly telemetryQueue = 'telemetry:queue';
@@ -28,6 +30,27 @@ export class RedisKey {
   }
   static rateLimit(key: string, windowSec: number): string {
     return `rlm:${key}:${windowSec}`;
+  }
+  static ruleThreshold(deviceId: string, scope: TelemetryScopeEnum | AttributeScopeEnum, metricName: string): string {
+    return `threshold:${deviceId}:${scope}:${metricName}`;
+  }
+  static ruleJobId(ruleId: string): string {
+    return `rule:${ruleId}`;
+  }
+  static ruleScheduleJobId(ruleId: string): string {
+    return `rule-schedule:${ruleId}`;
+  }
+  static ruleMetadata(ruleId: string): string {
+    return `rule:meta:${ruleId}`;
+  }
+  static genRuleActionJobId(ruleId: string): string {
+    return `ra:${ruleId}:${crypto.randomUUID().substring(0, 8)}`;
+  }
+  static genTelemetryKey(deviceId: string): string {
+    return `tlq:${deviceId}${randomUUID()}`;
+  }
+  static deviceLatestMetric(deviceId: string): string {
+    return `dvltm:${deviceId}`;
   }
 }
 

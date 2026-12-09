@@ -11,10 +11,15 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { randomUUID } from 'crypto';
 import type { ParsedTelemetryResult, TelemetryEntity, TelemetryHistoryData } from './constants/telemetry.data';
 import { TelemetryBodyData } from './constants/telemetry.data';
 
+/**
+ * @description Service for handling batch telemetry data operations
+ * This service manages the queuing and processing of telemetry data in Redis,
+ * including saving data to a queue, searching through queued data, and
+ * managing the flush process.
+ */
 @Injectable()
 export class TelemetryBatchService implements OnModuleInit {
   private readonly FLUSH_TELEMTRY_CHANEL = 'flush-telemetry-chanel';
@@ -23,6 +28,7 @@ export class TelemetryBatchService implements OnModuleInit {
   private maxBatchSize: number = 2500;
   private flushIntervalSecond: number = 5;
   private flushRetryTime: number = 0;
+
   constructor(
     private readonly configService: ConfigService,
     private readonly redisService: RedisService,
@@ -36,6 +42,7 @@ export class TelemetryBatchService implements OnModuleInit {
 
     this.maxBatchSize = this.flushBatchSize * 50;
 
+    // creates a RediSearch index for efficient telemetry data querying.
     try {
       // prettier-ignore
       await this.redisService.redisClient.call(
@@ -60,6 +67,10 @@ export class TelemetryBatchService implements OnModuleInit {
     }
   }
 
+  /**
+   * @description Parse RedisSearch results into structured telemetry data
+   * Converts raw RedisSearch response into a more usable format with total count and items array.
+   */
   private parseSearchResult(result: unknown): ParsedTelemetryResult {
     let total = 0;
     let rawResults: string[][] = [];
@@ -101,6 +112,10 @@ export class TelemetryBatchService implements OnModuleInit {
     return { total, items };
   }
 
+  /**
+   * @description Search for telemetry data in Redis queue
+   * Performs a RediSearch query to find telemetry records matching the given criteria.
+   */
   private async searchFromQueue(
     deviceId: string,
     metricNames: string[],
@@ -115,6 +130,11 @@ export class TelemetryBatchService implements OnModuleInit {
     return this.parseSearchResult(result);
   }
 
+  /**
+   * @description Get telemetry data from queue within specified time range
+   * Retrieves and filters telemetry records based on device ID, metric names,
+   * timestamp range, and deletion status.
+   */
   async getDataInQueue(
     deviceId: string,
     keys: string[],
@@ -140,9 +160,12 @@ export class TelemetryBatchService implements OnModuleInit {
   }
 
   /**
-   * @description save telemetry data to redis queue
-   * @param data record of saving data
-   * @returns number
+   * @description Save telemetry data to Redis queue
+   * Adds telemetry data for a device into the Redis queue with proper structure.
+   * @param deviceId The identifier of the device sending telemetry data
+   * @param data The telemetry data to be saved
+   * @param ts Timestamp when the data was recorded
+   * @param shouldThrow Whether to throw an exception if buffer is full
    */
   async saveData(deviceId: string, data: TelemetryBodyData, ts: Date, shouldThrow: boolean): Promise<void> {
     const pairs = Object.entries(data);
@@ -167,7 +190,7 @@ export class TelemetryBatchService implements OnModuleInit {
         metricName: key,
         value: JSON.stringify(val),
       };
-      const redisKey = `tlq:${deviceId}${randomUUID()}`;
+      const redisKey = RedisKey.genTelemetryKey(deviceId);
       redisPipeline.hset(redisKey, itemData);
       redisPipeline.expire(redisKey, redisTimeout);
       redisPipeline.rpush(RedisKey.telemetryQueue, redisKey);

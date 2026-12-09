@@ -7,6 +7,7 @@ import { TelemetryScopeEnum } from '@/shared/data/common.enum';
 import { EmailTemplateTypeEnum, EmailThresholdWarning } from '@/shared/email/constants/email.data';
 import { sendEmail } from '@/shared/email/email.util';
 import { RuleQueueSharedService } from '@/shared/rule-queue/rule-queue.shared.service';
+import { RedisKey } from '@/shared/utils/redis-key.util';
 import { telemetryToAttributeScope } from '@/shared/utils/scope.mapper';
 import { SaveTelemetryType } from '@/telemetry/constants/telemetry.data';
 import { RuleWorkerService } from '@/worker/rules/rule.worker.service';
@@ -185,7 +186,7 @@ export class RuleQueueWorker implements OnModuleInit, OnModuleDestroy {
     }
     // case delay: has been delay by queue => bypass
     // case none: bypass
-    await this.redisService.redisClient.hdel(this.ruleQueueSharedService.getRuleJobId(ruleId), job.id!);
+    await this.redisService.redisClient.hdel(RedisKey.ruleJobId(ruleId), job.id!);
     if (executingActionOrder >= job.data.totalActionNumber - 1) return;
     await this.ruleQueueSharedService.addRuleAction(ruleId, executingActionOrder + 1, job.data.totalActionNumber);
   }

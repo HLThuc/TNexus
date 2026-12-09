@@ -6,6 +6,7 @@ import { ExceptionMessages } from '@/shared/data/common.constant';
 import { TelemetryScopeEnum } from '@/shared/data/common.enum';
 import { RuleSharedService } from '@/shared/rules/rule.shared.service';
 import { compareTelemetryData } from '@/shared/utils/compare.util';
+import { RedisKey } from '@/shared/utils/redis-key.util';
 import { UserService } from '@/users/user.service';
 import {
   BadRequestException,
@@ -29,10 +30,15 @@ import { RuleDeletedEvent } from './events/rule-deleted.event';
 import { RuleThresholdEvent } from './events/rule-threshold.event';
 import { RuleUpdatedEvent } from './events/rule-updated.event';
 
+/**
+ * Service for managing rules and their actions
+ * Handles rule creation, update, deletion, and threshold checking
+ */
 @Injectable()
 export class RuleService implements OnApplicationBootstrap {
   private logger = new Logger(RuleService.name);
   private maxRulePerUser: number = 10;
+
   constructor(
     @InjectRepository(Rule)
     private readonly ruleRepository: Repository<Rule>,
@@ -48,12 +54,19 @@ export class RuleService implements OnApplicationBootstrap {
     private readonly ruleSharedService: RuleSharedService,
   ) {}
 
+  /**
+   * Initialize service on application bootstrap
+   * Reloads active rules from database to Redis
+   */
   async onApplicationBootstrap() {
     this.logger.log('Server started! Reloading active rules sequentially...');
     this.maxRulePerUser = +this.configService.get<number>('MAX_RULE_PER_USER', 10);
     await this.redisService.subscribeOnReadyEvent(() => this.flushAllAndRecreate());
   }
 
+  /**
+   * Reloads all active rules from database to Redis on startup
+   */
   private async flushAllAndRecreate() {
     const totalRules = await this.ruleRepository.count({
       where: { isActive: true },
@@ -90,6 +103,11 @@ export class RuleService implements OnApplicationBootstrap {
     this.logger.log(`Startup sync finished! Success: ${successCount}, Failed: ${failCount}`);
   }
 
+  /**
+   * Creates a new rule with validation
+   * @param payload CreateRuleDto containing rule data
+   * @param currentUser JwtPayload of the current user
+   */
   async createNewRule(payload: CreateRuleDto, currentUser: JwtPayload): Promise<Rule> {
     const userId = payload.userId || currentUser.id;
     if (payload.userId && payload.userId !== currentUser.id) {
@@ -154,10 +172,20 @@ export class RuleService implements OnApplicationBootstrap {
     });
   }
 
+  /**
+   * Gets a rule by its ID
+   * @param id The rule ID to retrieve
+   * @param currentUser Optional user context for validation
+   */
   async getRuleById(id: string, currentUser?: JwtPayload): Promise<Rule> {
     return await this.ruleSharedService.getRuleById(id, currentUser);
   }
 
+  /**
+   * Gets all rules for a specific user
+   * @param userId The user ID to filter by (optional)
+   * @param currentUser The current user context
+   */
   async getRulesByUserId(userId: string | undefined, currentUser: JwtPayload): Promise<Rule[]> {
     if (userId) {
       await this.userService.validateUserManager(currentUser, userId);
@@ -169,6 +197,12 @@ export class RuleService implements OnApplicationBootstrap {
       .getMany();
   }
 
+  /**
+   * Updates an existing rule
+   * @param id The rule ID to update
+   * @param payload UpdateRuleDto containing updated rule data
+   * @param currentUser JwtPayload of the current user
+   */
   async updateRule(id: string, payload: UpdateRuleDto, currentUser: JwtPayload): Promise<Rule> {
     const userId = payload.userId || currentUser.id;
     if (payload.userId && payload.userId !== currentUser.id) {
@@ -222,6 +256,11 @@ export class RuleService implements OnApplicationBootstrap {
     });
   }
 
+  /**
+   * Deletes a rule by ID
+   * @param ruleId The rule ID to delete
+   * @param currentUser JwtPayload of the current user
+   */
   async deleteRule(ruleId: string, currentUser: JwtPayload): Promise<void> {
     await this.validateRuleOwnership(ruleId, currentUser);
     const res = await this.ruleRepository.delete({
@@ -232,10 +271,19 @@ export class RuleService implements OnApplicationBootstrap {
     }
   }
 
+  /**
+   * Gets a rule action by rule ID and execution order
+   * @param ruleId The rule ID to search for
+   * @param executionOrder The execution order of the action
+   */
   async getActionByRuleIdAndOrder(ruleId: string, executionOrder: number): Promise<RuleAction> {
     return await this.ruleSharedService.getActionByRuleIdAndOrder(ruleId, executionOrder);
   }
 
+  /**
+   * Gets total number of actions for a rule
+   * @param ruleId The rule ID to count actions for
+   */
   async getTotalActionNumber(ruleId: string): Promise<number> {
     return await this.ruleActionRepository.count({
       where: {
@@ -244,9 +292,15 @@ export class RuleService implements OnApplicationBootstrap {
     });
   }
 
+  /**
+   * Checks if threshold rules should be deleted based on device and scope
+   * @param deviceId The device ID to check
+   * @param scope The telemetry or attribute scope
+   * @param metricNames Array of metric names to check
+   */
   async checkDeleteThreshold(deviceId: string, scope: TelemetryScopeEnum | AttributeScopeEnum, metricNames: string[]) {
     for (const metricName of metricNames) {
-      const key = `threshold-${deviceId}-${scope}-${metricName}`;
+      const key = RedisKey.ruleThreshold(deviceId, scope, metricName);
       const existKey = await this.redisService.redisClient.exists(key);
       if (existKey) {
         const rawData = await this.redisService.get(key);
@@ -269,13 +323,20 @@ export class RuleService implements OnApplicationBootstrap {
     }
   }
 
+  /**
+   * Checks threshold conditions and processes actions if met
+   * @param deviceId The device ID to check
+   * @param scope The telemetry or attribute scope
+   * @param metricName The metric name to check
+   * @param newValue The new value for comparison
+   */
   async checkThresholdAndProcess(
     deviceId: string,
     scope: TelemetryScopeEnum | AttributeScopeEnum,
     metricName: string,
     newValue: any,
   ): Promise<void> {
-    const key = `threshold-${deviceId}-${scope}-${metricName}`;
+    const key = RedisKey.ruleThreshold(deviceId, scope, metricName);
     const existKey = await this.redisService.redisClient.exists(key);
     if (existKey) {
       const rawData = await this.redisService.get(key);
@@ -312,6 +373,11 @@ export class RuleService implements OnApplicationBootstrap {
     }
   }
 
+  /**
+   * Validates ownership of a rule for the current user
+   * @param ruleId The rule ID to validate
+   * @param currentUser JwtPayload of the current user
+   */
   async validateRuleOwnership(ruleId: string, currentUser: JwtPayload): Promise<Rule> {
     return await this.ruleSharedService.validateRuleOwnership(ruleId, currentUser);
   }

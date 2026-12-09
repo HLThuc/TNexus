@@ -21,6 +21,7 @@ export class UserService implements OnModuleInit {
   private superAdminId: string | null = null;
   private sadminTokenResetPasswordTtl: number = 0;
   private frontEndUrl: string = '';
+
   constructor(
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
@@ -31,9 +32,14 @@ export class UserService implements OnModuleInit {
 
   onModuleInit() {
     this.frontEndUrl = this.configService.getOrThrow<string>('FRONTEND_URL');
+    if (this.frontEndUrl[this.frontEndUrl.length - 1] !== '/') this.frontEndUrl += '/';
     this.sadminTokenResetPasswordTtl = +this.configService.get<number>('SADMIN_TOKEN_RESET_PASSWORD_TTL', 900);
   }
 
+  /**
+   * Retrieves the ID of the super admin user.
+   * @returns {Promise<string>} The ID of the super admin user.
+   */
   async getSuperAdminId(): Promise<string> {
     if (this.superAdminId) {
       return this.superAdminId;
@@ -51,10 +57,21 @@ export class UserService implements OnModuleInit {
     return this.superAdminId;
   }
 
+  /**
+   * Finds a user by email address.
+   * @param {string} email - The email to search for.
+   * @returns {Promise<User | null>} The found user or null if not found.
+   */
   async findByEmail(email: string): Promise<User | null> {
     return this.userRepository.findOne({ where: { email } });
   }
 
+  /**
+   * Creates a new user with the provided data.
+   * @param {CreateUserData} payload - Data for creating the new user.
+   * @param {JwtPayload | null} currentUser - The current authenticated user, if any.
+   * @returns {Promise<SafeUser>} The created user's safe representation.
+   */
   async createUser(payload: CreateUserData, currentUser: JwtPayload | null): Promise<SafeUser> {
     if (!payload.role) payload.role = UserRoleEnum.USER;
     if (currentUser && UserRoleMap[currentUser.role] >= UserRoleMap[payload.role]) {
@@ -68,7 +85,7 @@ export class UserService implements OnModuleInit {
     if (usedEmailUser) {
       throw new ForbiddenException(ExceptionMessages.EMAIL_ALREADY_USED);
     }
-    const salt = bcrypt.genSaltSync(10);
+    const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(password, salt);
     const newAdmin = this.userRepository.create({
       parentId: parentId,
@@ -100,19 +117,32 @@ export class UserService implements OnModuleInit {
     };
   }
 
+  /**
+   * Finds a user by ID.
+   * @param {string} id - The ID of the user to find.
+   * @returns {Promise<SafeUser | null>} The found user or null if not found.
+   */
   async findById(id: string): Promise<SafeUser | null> {
-    return this.userRepository
+    return await this.userRepository
       .createQueryBuilder('u')
       .select(['u.id', 'u.email', 'u.name', 'u.role', 'u.status', 'u.parentId', 'u.createdAt'])
       .where('id = :id', { id })
       .getOne();
   }
 
+  /**
+   * Renames a user.
+   * @param {string} id - The ID of the user to rename.
+   * @param {string} newName - The new name for the user.
+   * @param {UserRoleEnum} currentRole - The role of the current user performing the action.
+   * @returns {Promise<SafeUser>} The updated user's safe representation.
+   */
   async rename(id: string, newName: string, currentRole: UserRoleEnum): Promise<SafeUser> {
     const user = await this.findById(id);
     if (!user) {
       throw new NotFoundException(ExceptionMessages.USER_ID_AVAILABLE);
     }
+    // Check if the current role has sufficient authority to perform the action.
     if (UserRoleMap[currentRole] > UserRoleMap[user.role]) {
       throw new ForbiddenException(
         `The '${currentRole}' role account does not have sufficient authority to rename the account with the '${user.role}' role.`,
@@ -126,19 +156,37 @@ export class UserService implements OnModuleInit {
     return user;
   }
 
+  /**
+   * Gets detailed information about a user.
+   * @param {string} id - The ID of the user to retrieve info for.
+   * @param {JwtPayload | undefined} currentUser - Optional current authenticated user context.
+   * @returns {Promise<SafeUser>} The safe representation of the user's information.
+   */
   async getUserInfo(id: string, currentUser?: JwtPayload): Promise<SafeUser> {
     function thr() {
       throw new ForbiddenException(ExceptionMessages.NO_AUTHORITY_FOR_USER);
     }
+    // If there is a current user and they are not the target user,
+    // check if they have sufficient permissions.
     if (currentUser && currentUser.id !== id && currentUser.role !== UserRoleEnum.SUPER_ADMIN) {
       if (currentUser.role === UserRoleEnum.USER) thr();
       const user = await this.validateAndGetUser(id);
       if (user.parentId !== currentUser.id) thr();
       return user;
     }
+    // Otherwise, validate and get the user directly.
     return await this.validateAndGetUser(id);
   }
 
+  /**
+   * Retrieves a list of users with pagination based on offset.
+   * @param {JwtPayload} currentUser - The current authenticated user context.
+   * @param {number} page - Page number for pagination (1-based).
+   * @param {number} limit - Number of items per page.
+   * @param {string | undefined} keyword - Optional search keyword to filter by email or name.
+   * @param {UserRoleEnum | undefined} role - Optional role filter.
+   * @returns {Promise<{ data: SafeUser[]; pagination: PaginationResponse }>} Paginated list of users and pagination info.
+   */
   private async getUserOffsetBased(
     currentUser: JwtPayload,
     page: number,
@@ -149,16 +197,17 @@ export class UserService implements OnModuleInit {
     const query = this.userRepository
       .createQueryBuilder('u')
       .select(['u.id', 'u.email', 'u.name', 'u.role', 'u.status', 'u.parentId', 'u.createdAt']);
-    // if admin or user, add query parentId
+    // If the current user is not a super admin, filter by their ID or parent ID.
     if (currentUser.role !== UserRoleEnum.SUPER_ADMIN) {
       query.where('u.id = :currentUserId', { currentUserId: currentUser.id }).orWhere('u.parent_id = :currentUserId', {
         currentUserId: currentUser.id,
       });
     }
+    // Apply role filter if provided.
     if (role) {
       query.andWhere('u.role = :role', { role });
     }
-    // search keyword email, name
+    // Search keyword for email or name matching.
     if (keyword) {
       query.andWhere('(u.email ILIKE :keyword OR u.name ILIKE :keyword)', {
         keyword: `%${keyword}%`,
@@ -199,6 +248,15 @@ export class UserService implements OnModuleInit {
     };
   }
 
+  /**
+   * Retrieves a list of users with cursor-based pagination.
+   * @param {JwtPayload} currentUser - The current authenticated user context.
+   * @param {string} lastId - ID of the last item from previous page to start next query.
+   * @param {number} limit - Number of items per page.
+   * @param {string | undefined} keyword - Optional search keyword to filter by email or name.
+   * @param {UserRoleEnum | undefined} role - Optional role filter.
+   * @returns {Promise<{ data: SafeUser[]; pagination: CursorBasedPagiResponse }>} Paginated list of users and cursor info.
+   */
   private async getUserCursorBased(
     currentUser: JwtPayload,
     lastId: string,
@@ -210,22 +268,29 @@ export class UserService implements OnModuleInit {
       .createQueryBuilder('u')
       .select(['u.id', 'u.email', 'u.name', 'u.role', 'u.status', 'u.parentId', 'u.createdAt'])
       .where('u.id > :lastId', { lastId });
+
+    // Apply filtering based on user role (super admin can see all, others only their own or children)
     if (currentUser.role !== UserRoleEnum.SUPER_ADMIN) {
       query.andWhere('u.parent_id = :currentUserId OR u.id = :currentUserId', { currentUserId: currentUser.id });
     }
+
+    // Apply role filter if provided.
     if (role) {
       query.andWhere('u.role = :role', { role });
     }
-    // search keyword email, name
+    // Search keyword for email or name matching.
     if (keyword) {
       query.andWhere('(u.email ILIKE :keyword OR u.name ILIKE :keyword)', {
         keyword: `%${keyword}%`,
       });
     }
+
     const users = await query
       .take(limit + 1)
       .orderBy('u.id', 'ASC')
       .getMany();
+
+    // Handle pagination cursor logic
     if (users.length === limit + 1) {
       return {
         data: users.slice(0, users.length - 1),
@@ -236,6 +301,7 @@ export class UserService implements OnModuleInit {
         },
       };
     }
+
     return {
       data: users,
       pagination: {
@@ -246,6 +312,16 @@ export class UserService implements OnModuleInit {
     };
   }
 
+  /**
+   * Gets a list of users, either using offset-based or cursor-based pagination.
+   * @param {JwtPayload} currentUser - The current authenticated user context.
+   * @param {number | undefined} page - Page number for offset-based pagination (1-based).
+   * @param {string | undefined} lastId - ID to start from for cursor-based pagination.
+   * @param {number} limit - Number of items per page.
+   * @param {string | undefined} keyword - Optional search keyword to filter by email or name.
+   * @param {UserRoleEnum | undefined} role - Optional role filter.
+   * @returns {Promise<{ data: SafeUser[]; pagination: PaginationResponse | CursorBasedPagiResponse }>} Paginated list of users and pagination info.
+   */
   async getUsers(
     currentUser: JwtPayload,
     page: number | undefined,
@@ -260,20 +336,32 @@ export class UserService implements OnModuleInit {
     return await this.getUserCursorBased(currentUser, lastId || '0', limit, keyword, role);
   }
 
+  /**
+   * Deletes a user by ID.
+   * @param {string} id - The ID of the user to delete.
+   * @param {JwtPayload} currentUser - The current authenticated user context.
+   * @returns {Promise<boolean>} True if deletion was successful.
+   */
   async deleteUser(id: string, currentUser: JwtPayload): Promise<boolean> {
     const deletingUser = await this.findById(id);
     if (!deletingUser) {
       throw new NotFoundException(ExceptionMessages.USER_ID_NOT_AVAILABLE);
     }
+
+    // Check permissions for user deletion
     if (UserRoleMap[currentUser.role] > UserRoleMap[deletingUser.role]) {
       throw new ForbiddenException(ExceptionMessages.NO_PERMISSION);
     }
+
     const res = await this.userRepository.softDelete(id);
     if (res.affected === 0) {
       throw new BadRequestException(ExceptionMessages.DELETE_USER_FAILED);
     }
+
+    // Clean up related data
     await this.redisService.redisClient.hdel('user-deleted', id);
     await deleteWeboskcetTopic(this.redisService, id);
+
     EventUtil.pushEvent(
       this.eventEmitter,
       {
@@ -287,6 +375,13 @@ export class UserService implements OnModuleInit {
     return true;
   }
 
+  /**
+   * Changes the password for a specified user.
+   * @param {string} id - The ID of the user whose password is to be changed.
+   * @param {string} oldPassword - The current password of the user.
+   * @param {string} newPassword - The new password to set.
+   * @returns {Promise<boolean>} True if the password change was successful.
+   */
   async changePassword(id: string, oldPassword: string, newPassword: string): Promise<boolean> {
     const user = await this.userRepository
       .createQueryBuilder('u')
@@ -302,17 +397,27 @@ export class UserService implements OnModuleInit {
     if (!bcrypt.compareSync(oldPassword, user.passwordHash)) {
       throw new ForbiddenException(ExceptionMessages.WRONG_OLD_PASSWORD);
     }
-    const salt = bcrypt.genSaltSync(10);
+    const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(newPassword, salt);
     user.passwordHash = hashedPassword;
     await this.userRepository.save(user);
     return true;
   }
 
+  /**
+   * Saves an updated User entity to the database.
+   * @param {User} user - The User entity with updates to be saved.
+   * @returns {Promise<User>} The saved User entity.
+   */
   async saveUpdatedUser(user: User): Promise<User> {
     return await this.userRepository.save(user);
   }
 
+  /**
+   * Generates a URL for resetting the password of a user.
+   * @param {string} id - The ID of the user whose password is to be reset.
+   * @returns {Promise<string>} A URL that includes a token and email for password reset.
+   */
   async generateResetPasswordUrl(id: string): Promise<string> {
     const user = await this.validateAndGetUser(id);
     if (!user) {
@@ -321,9 +426,15 @@ export class UserService implements OnModuleInit {
     const redisKey = `token:${user.email}`;
     const token = randomBytes(32).toString('hex');
     await this.redisService.set(redisKey, token, this.sadminTokenResetPasswordTtl);
-    return `${this.frontEndUrl}/reset-password?token=${token}&email=${user.email}`;
+    return `${this.frontEndUrl}reset-password?token=${token}&email=${user.email}`;
   }
 
+  /**
+   * Validates and retrieves a user by ID.
+   * @param {string} id - The ID of the user to retrieve.
+   * @param {boolean} includeDeleted - Whether to include soft-deleted users in the result.
+   * @returns {Promise<SafeUser>} The retrieved SafeUser object.
+   */
   async validateAndGetUser(id: string, includeDeleted: boolean = false): Promise<SafeUser> {
     const query = this.userRepository
       .createQueryBuilder('u')
@@ -337,6 +448,11 @@ export class UserService implements OnModuleInit {
     return user;
   }
 
+  /**
+   * Checks if a user with the given ID exists.
+   * @param {string} id - The ID of the user to check for existence.
+   * @returns {Promise<boolean>} True if the user exists, false otherwise.
+   */
   async isExistUser(id: string): Promise<boolean> {
     return await this.userRepository.exists({
       where: {
@@ -345,16 +461,31 @@ export class UserService implements OnModuleInit {
     });
   }
 
+  /**
+   * Validates that the current user has authority to manage a specific user.
+   * @param {JwtPayload} currentUser - The current authenticated user context.
+   * @param {string} validatingUserId - The ID of the user being validated for management rights.
+   * @returns {Promise<void>} Throws an exception if validation fails, otherwise returns nothing.
+   */
   async validateUserManager(currentUser: JwtPayload, validatingUserId: string): Promise<void> {
     function thr() {
       throw new ForbiddenException(ExceptionMessages.NO_AUTHORITY_FOR_USER);
     }
+    // Allow super admin or self
     if (currentUser.id === validatingUserId || currentUser.role === UserRoleEnum.SUPER_ADMIN) return;
+    // User role is not allowed to manage other users
     if (currentUser.role === UserRoleEnum.USER) thr();
     const validatingUser = await this.validateAndGetUser(validatingUserId);
+    // Check if the current user has permission via parent ID relationship
     if (validatingUser.parentId !== currentUser.id) thr();
   }
 
+  /**
+   * Retrieves a list of IDs for a given user and its managers.
+   * @param {string} id - The ID of the user to get manager IDs for.
+   * @param {boolean} includeDeleted - Whether to include soft-deleted users in the result.
+   * @returns {Promise<string[]>} A list of IDs including super admin, parent (if applicable), and self.
+   */
   async getIdAndManagerIds(id: string, includeDeleted: boolean = false): Promise<string[]> {
     const user = await this.validateAndGetUser(id, includeDeleted);
     const superAdminId = await this.getSuperAdminId();
@@ -367,6 +498,11 @@ export class UserService implements OnModuleInit {
     return [superAdminId, user.parentId, user.id];
   }
 
+  /**
+   * Gets the IDs of direct child users for a given parent ID.
+   * @param {string} id - The ID of the parent user to find children for.
+   * @returns {Promise<string[]>} A list of IDs representing direct child users.
+   */
   async getDirectChildIds(id: string): Promise<string[]> {
     const users = await this.userRepository
       .createQueryBuilder('u')
@@ -376,6 +512,11 @@ export class UserService implements OnModuleInit {
     return users.map((u) => u.id);
   }
 
+  /**
+   * Checks if a user with the given ID is soft-deleted.
+   * @param {string} id - The ID of the user to check for deletion status.
+   * @returns {Promise<boolean>} True if the user is deleted, false otherwise.
+   */
   async isDeleted(id: string): Promise<boolean> {
     const hkey = 'user-deleted';
     const ttl = 3 * 60 * 60;

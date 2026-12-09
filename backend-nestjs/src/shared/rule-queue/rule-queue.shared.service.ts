@@ -21,6 +21,7 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { JobsOptions, Queue } from 'bullmq';
 import { bullMqRedisClient } from '../configs/redis.config';
+import { RedisKey } from '../utils/redis-key.util';
 
 @Injectable()
 export class RuleQueueSharedService implements OnModuleInit, OnModuleDestroy {
@@ -58,22 +59,6 @@ export class RuleQueueSharedService implements OnModuleInit, OnModuleDestroy {
     return this.ruleActionQueue;
   }
 
-  getRuleJobId(ruleId: string): string {
-    return `rule-${ruleId}`;
-  }
-
-  getScheduleJobId(ruleId: string): string {
-    return `rule-schedule-${ruleId}`;
-  }
-
-  getMetaDataKey(ruleId: string): string {
-    return `rule:meta:${ruleId}`;
-  }
-
-  genRuleActionJobId(ruleId: string): string {
-    return `rule-action-${ruleId}-${crypto.randomUUID().substring(0, 8)}`;
-  }
-
   /**
    * @description analize time range condition of the rule action
    * @returns return true if satisfy the condition, otherwise return false
@@ -102,7 +87,7 @@ export class RuleQueueSharedService implements OnModuleInit, OnModuleDestroy {
     const action =
       firstAction || ((await this.ruleService.getActionByRuleIdAndOrder(ruleId, executionOrder)) as RuleActionType);
     if (executionOrder === 0) {
-      const metaDataKey = this.getMetaDataKey(ruleId);
+      const metaDataKey = RedisKey.ruleMetadata(ruleId);
       const res = await this.redisService.get(metaDataKey);
       if (res) {
         try {
@@ -158,7 +143,7 @@ export class RuleQueueSharedService implements OnModuleInit, OnModuleDestroy {
     if (action.actionType === RuleActionTypeEnum.DELAY) {
       delay = action.actionConfig.delayTime * 1000;
     }
-    const jobId = this.genRuleActionJobId(ruleId);
+    const jobId = RedisKey.genRuleActionJobId(ruleId);
     const payload: QueuedActionRule = {
       ruleId: ruleId,
       executingActionOrder: executionOrder,
@@ -175,20 +160,20 @@ export class RuleQueueSharedService implements OnModuleInit, OnModuleDestroy {
       time: new Date(),
     });
     // save rule action job id to remove later
-    await this.redisService.redisClient.hset(this.getRuleJobId(ruleId), { [jobId]: hsetData });
+    await this.redisService.redisClient.hset(RedisKey.ruleJobId(ruleId), { [jobId]: hsetData });
     await this.ruleActionQueue.add(QueueNameEnum.RULE_ACTION, payload, jobOptions);
   }
 
   async removeRule(ruleId: string, data?: Rule): Promise<void> {
-    const metaDataKey = this.getMetaDataKey(ruleId);
+    const metaDataKey = RedisKey.ruleMetadata(ruleId);
     await this.redisService.del(metaDataKey);
-    const jobId = this.getRuleJobId(ruleId);
+    const jobId = RedisKey.ruleJobId(ruleId);
     const actionJobIds = await this.redisService.redisClient.hgetall(jobId);
     for (const actionJobId of Object.keys(actionJobIds)) {
       await this.ruleQueue.remove(actionJobId);
     }
     await this.ruleQueue.remove(jobId);
-    await this.ruleQueue.removeJobScheduler(this.getScheduleJobId(ruleId));
+    await this.ruleQueue.removeJobScheduler(RedisKey.ruleScheduleJobId(ruleId));
     await this.redisService.del(jobId);
     if (data && data.condition.type === RuleConditionTypeEnum.THRESHOLD) {
       const condition = data.condition;

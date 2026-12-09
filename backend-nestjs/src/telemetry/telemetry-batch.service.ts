@@ -1,7 +1,7 @@
 import { RedisService } from '@/redis/redis.service';
 import { ExceptionMessages } from '@/shared/data/common.constant';
 import { MetricDataType } from '@/shared/data/common.data';
-import { RedisKey } from '@/shared/utils/redis.const.util';
+import { RedisKey } from '@/shared/utils/redis-key.util';
 import {
   HttpException,
   HttpStatus,

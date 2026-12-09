@@ -1,4 +1,3 @@
-// src/auth/auth.service.ts
 import { EventStatusEnum, EventTypeEnum } from '@/events/constants/event.data';
 import { RateLimitService } from '@/rate-limit/rate-limit.service';
 import { RedisService } from '@/redis/redis.service';
@@ -6,6 +5,7 @@ import { ExceptionMessages } from '@/shared/data/common.constant';
 import { EmailForgotPassword, EmailOtp, EmailTemplateTypeEnum } from '@/shared/email/constants/email.data';
 import { sendEmail } from '@/shared/email/email.util';
 import { EventUtil } from '@/shared/utils/event.util';
+import { RedisKey } from '@/shared/utils/redis-key.util';
 import { CreateUserData, UserRoleEnum, UserStatusEnum } from '@/users/constants/user.data';
 import { UserService } from '@/users/user.service';
 import {
@@ -28,6 +28,10 @@ import { LoginResponse, SafeUser } from './dto/auth.dto';
 
 @Injectable()
 export class AuthService implements OnModuleInit {
+  /**
+   * Lua script to conditionally save data in Redis only if the key exists
+   * This is used for updating OTP retry counts without overwriting existing keys
+   */
   private readonly luaSaveIfAlive = `
     if redis.call('EXISTS', KEYS[1]) == 1 then
       return redis.call('HSET', KEYS[1], ARGV[1], ARG[2])
@@ -53,14 +57,23 @@ export class AuthService implements OnModuleInit {
     this.jwtRefreshSecret = this.configService.getOrThrow<string>('JWT_REFRESH_SECRET');
     this.jwtRefreshExpiresIn = +this.configService.getOrThrow<number>('JWT_REFRESH_EXPIRES_IN');
     this.frontEndUrl = this.configService.getOrThrow<string>('FRONTEND_URL');
+    if (this.frontEndUrl[this.frontEndUrl.length - 1] !== '/') this.frontEndUrl += '/';
     this.registerOtpTtl = +this.configService.get<number>('RESISTER_OTP_TTL', 900);
     this.emailTokenResetPasswordTtl = +this.configService.get<number>('EMAIL_TOKEN_RESET_PASSWORD_TTL', 1800);
   }
 
+  /**
+   * Generates a random 6-digit OTP for user verification
+   */
   private generateOtp(): string {
     return Math.floor(100000 + Math.random() * 900000).toString();
   }
 
+  /**
+   * Verifies JWT token and checks if the user has been deleted
+   * @param jwt - The JWT token to verify
+   * @returns JwtFullData object or null if invalid
+   */
   async verifyJwt(jwt: string): Promise<JwtFullData | null> {
     try {
       const payload: JwtFullData = await this.jwtService.verifyAsync(jwt);
@@ -74,6 +87,12 @@ export class AuthService implements OnModuleInit {
     }
   }
 
+  /**
+   * Handles user login with email and password
+   * @param email - User's email address
+   * @param password - Plain text password
+   * @returns LoginResponse containing access/refresh tokens and user data
+   */
   async login(email: string, password: string): Promise<LoginResponse> {
     if (password.length > 64) {
       throw new HttpException(ExceptionMessages.WRONG_EMAIL_PASSWORD, HttpStatus.UNAUTHORIZED);
@@ -100,7 +119,7 @@ export class AuthService implements OnModuleInit {
         secret: this.jwtRefreshSecret,
         expiresIn: this.jwtRefreshExpiresIn,
       });
-      await this.redisService.set(`refresh:${refreshPayload.jti}`, user.id, this.jwtRefreshExpiresIn);
+      await this.redisService.set(RedisKey.refreshToken(refreshPayload.jti), user.id, this.jwtRefreshExpiresIn);
       const accessToken = this.jwtService.sign(payload);
       const safeUser: SafeUser = {
         id: user.id,
@@ -119,6 +138,11 @@ export class AuthService implements OnModuleInit {
     throw new UnauthorizedException(ExceptionMessages.WRONG_EMAIL_PASSWORD);
   }
 
+  /**
+   * Refreshes access token using refresh token
+   * @param refreshToken - The refresh token to use for getting a new access token
+   * @returns Object containing new access and refresh tokens
+   */
   async refresh(refreshToken: string): Promise<{ accessToken: string; refreshToken: string }> {
     let payload: RefreshPayload;
     try {
@@ -128,8 +152,8 @@ export class AuthService implements OnModuleInit {
     } catch {
       throw new UnauthorizedException(ExceptionMessages.INVALID_REFRESH_TOKEN);
     }
-
-    const userId = await this.redisService.get(`refresh:${payload.jti}`);
+    const redisRefreshKey = RedisKey.refreshToken(payload.jti);
+    const userId = await this.redisService.get(redisRefreshKey);
     if (!userId || userId !== payload.id) {
       throw new UnauthorizedException(ExceptionMessages.REFRESH_TOKEN_REVOKED);
     }
@@ -138,7 +162,7 @@ export class AuthService implements OnModuleInit {
       throw new HttpException(ExceptionMessages.TOO_MANY_REQUESTS, HttpStatus.TOO_MANY_REQUESTS);
     }
 
-    await this.redisService.del(`refresh:${payload.jti}`);
+    await this.redisService.del(redisRefreshKey);
     const user = await this.usersService.findById(userId);
     if (!user) throw new UnauthorizedException(ExceptionMessages.USER_NOT_FOUND);
 
@@ -152,25 +176,33 @@ export class AuthService implements OnModuleInit {
       secret: this.jwtRefreshSecret,
       expiresIn: this.jwtRefreshExpiresIn,
     });
-    await this.redisService.set(`refresh:${refreshPayload.jti}`, user.id, this.jwtRefreshExpiresIn);
+    await this.redisService.set(RedisKey.refreshToken(refreshPayload.jti), user.id, this.jwtRefreshExpiresIn);
 
     return { accessToken, refreshToken: newRefreshToken };
   }
 
+  /**
+   * Logs out a user
+   * @param refreshToken - The refresh token to invalidate
+   */
   async logout(refreshToken: string): Promise<void> {
     try {
       const payload = await this.jwtService.verifyAsync<RefreshPayload>(refreshToken, {
         secret: this.jwtRefreshSecret,
       });
-      await this.redisService.del(`refresh:${payload.jti}`);
+      await this.redisService.del(RedisKey.refreshToken(payload.jti));
     } catch {
       //
     }
   }
 
+  /**
+   * Sends OTP to user's email for verification
+   * @param email - User's email address
+   */
   async sendOtp(email: string): Promise<void> {
     const ttlSecond = this.registerOtpTtl;
-    const redisKey = `otp:${email}`;
+    const redisKey = RedisKey.registerEmailOtp(email);
     const expiredAt = await this.redisService.redisClient.expiretime(redisKey);
     const elapsedTime = expiredAt - Date.now() / 1000;
     if (elapsedTime > 0 && ttlSecond - elapsedTime < 60) {
@@ -201,8 +233,13 @@ export class AuthService implements OnModuleInit {
     sendEmail(this.eventEmitter, emailData);
   }
 
+  /**
+   * Registers a new user using OTP verification
+   * @param data - Registration data including email, password and OTP
+   * @returns SafeUser object with registered user details
+   */
   async register(data: RegisterUserData): Promise<SafeUser> {
-    const redisKey = `otp:${data.email}`;
+    const redisKey = RedisKey.registerEmailOtp(data.email);
     // Get OTP saving in Redis
     const savedOtp = await this.redisService.redisClient.hgetall(redisKey);
     // if key not found -> OTP has expired or has not been sent
@@ -244,9 +281,13 @@ export class AuthService implements OnModuleInit {
     };
   }
 
+  /**
+   * Sends password reset token to user's email
+   * @param email - User's email address
+   */
   async forgotPassword(email: string): Promise<void> {
     const ttlSecond = this.emailTokenResetPasswordTtl;
-    const redisKey = `token:${email}`;
+    const redisKey = RedisKey.forgotPasswordToken(email);
     const user = await this.usersService.findByEmail(email);
     if (!user) {
       throw new NotFoundException(ExceptionMessages.EMAIL_NOT_FOUND);
@@ -266,7 +307,7 @@ export class AuthService implements OnModuleInit {
     }
     const token = randomBytes(32).toString('hex');
     await this.redisService.set(redisKey, token, ttlSecond);
-    const resetUrl = `${this.frontEndUrl}/reset-password?token=${token}&email=${email}`;
+    const resetUrl = `${this.frontEndUrl}reset-password?token=${token}&email=${email}`;
     const emailData: EmailForgotPassword = {
       subject: 'Password Reset Request',
       templateContext: { resetUrl },
@@ -276,12 +317,19 @@ export class AuthService implements OnModuleInit {
     sendEmail(this.eventEmitter, emailData);
   }
 
+  /**
+   * Resets user password using token from forgot password flow
+   * @param email - User's email address
+   * @param newPassword - New password to set
+   * @param token - Reset token from email
+   * @returns Boolean indicating success
+   */
   async resetPassword(email: string, newPassword: string, token: string): Promise<boolean> {
     const user = await this.usersService.findByEmail(email);
     if (!user) {
       throw new NotFoundException(ExceptionMessages.EMAIL_NOT_FOUND);
     }
-    const redisKey = `token:${email}`;
+    const redisKey = RedisKey.forgotPasswordToken(email);
     const savedToken = await this.redisService.get(redisKey);
     if (!savedToken) {
       throw new BadRequestException(ExceptionMessages.TOKEN_EXPIRED);

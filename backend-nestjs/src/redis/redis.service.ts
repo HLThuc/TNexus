@@ -95,7 +95,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
 
   transfromData(data: unknown): string | number {
     if (typeof data === 'string' || typeof data === 'number') return data;
-    if (typeof data === 'object' && data !== null) return JSON.stringify(data);
+    if ((typeof data === 'object' && data !== null) || Array.isArray(data)) return JSON.stringify(data);
     throw new InternalServerErrorException(ExceptionMessages.INVALID_INPUT_DATA_TYPE.replace('{type}', typeof data));
   }
 

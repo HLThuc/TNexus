@@ -2,7 +2,7 @@ import { RedisPipelineMock } from '@/redis/constants/redis.data.mock';
 import { RedisService } from '@/redis/redis.service';
 import { MockTransactionManager, QbMock } from '@/shared/data/common.data.mock';
 import { DataTypeEnum } from '@/shared/data/common.enum';
-import { RedisKey } from '@/shared/utils/redis.const.util';
+import { RedisKey } from '@/shared/utils/redis-key.util';
 import { DeviceLatestMetric } from '@/telemetry/entities/device-latest-metric.entity';
 import { ConfigService } from '@nestjs/config';
 import { Test, TestingModule } from '@nestjs/testing';

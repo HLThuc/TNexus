@@ -4,7 +4,6 @@ import { publishWebsocketMessage } from '@/shared/utils/websocket.ultil';
 import { UserService } from '@/users/user.service';
 import { RedisWebsocketData } from '@/worker/websockets/constants/websocket.data';
 import { Injectable } from '@nestjs/common';
-import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import { MoreThan, Repository } from 'typeorm';
 import { EventData, EventFilterEnum, GetEvent, GetEventResponse, GetEventResponseData } from './constants/event.data';
@@ -22,10 +21,15 @@ export class EventService {
     @InjectRepository(UserEventPointer)
     private readonly userEventPointerRepo: Repository<UserEventPointer>,
     private readonly userService: UserService,
-    private readonly eventEmitter: EventEmitter2,
     private readonly redisService: RedisService,
   ) {}
 
+  /**
+   * Get all events for a user
+   * @param userId The ID of the user whose events to fetch
+   * @param lastId The event ID to start fetching from (for pagination)
+   * @param limit Maximum number of events to return
+   */
   private async getAllEventOfUsers(userId: string, lastId: string, limit: number): Promise<GetEventResponse> {
     const { count, pointer } = await this.getEventCountOfUser(userId, EventFilterEnum.IS_READ);
     if (!count) return { data: [], count: 0, finalEventId: null };
@@ -61,6 +65,12 @@ export class EventService {
     };
   }
 
+  /**
+   * Get read events for a user
+   * @param userId The ID of the user whose events to fetch
+   * @param lastId The event ID to start fetching from (for pagination)
+   * @param limit Maximum number of events to return
+   */
   private async getReadEventOfUsers(userId: string, lastId: string, limit: number): Promise<GetEventResponse> {
     const { count, pointer } = await this.getEventCountOfUser(userId, EventFilterEnum.IS_READ);
     if (!count) return { data: [], count: 0, finalEventId: null };
@@ -96,6 +106,12 @@ export class EventService {
     };
   }
 
+  /**
+   * Get unread events for a user
+   * @param userId The ID of the user whose events to fetch
+   * @param lastId The event ID to start fetching from (for pagination)
+   * @param limit Maximum number of events to return
+   */
   private async getNotReadEventOfUsers(userId: string, lastId: string, limit: number): Promise<GetEventResponse> {
     const { count, pointer } = await this.getEventCountOfUser(userId, EventFilterEnum.NOT_READ);
     if (Number(pointer) > Number(lastId)) lastId = pointer;
@@ -133,6 +149,11 @@ export class EventService {
     };
   }
 
+  /**
+   * Get events for a user based on filter criteria
+   * @param queryData Query parameters including limit, filter type and last event ID
+   * @param userId The ID of the user whose events to fetch
+   */
   async getEventsOfUser(queryData: GetEvent, userId: string): Promise<GetEventResponse> {
     const limit = queryData.limit || 30;
     const filter: EventFilterEnum = queryData.filter || EventFilterEnum.ALL;
@@ -145,6 +166,11 @@ export class EventService {
     return this.getAllEventOfUsers(userId, lastId, limit);
   }
 
+  /**
+   * Get count of events for a user based on filter criteria
+   * @param userId The ID of the user whose event count to fetch
+   * @param filter Filter type (ALL, IS_READ, NOT_READ)
+   */
   async getEventCountOfUser(userId: string, filter: EventFilterEnum): Promise<{ pointer: string; count: number }> {
     let isReadSql = '';
     const eventPointer = await this.userEventPointerRepo.findOne({
@@ -166,6 +192,11 @@ export class EventService {
     return { pointer, count: Number(countRaw[0].count) };
   }
 
+  /**
+   * Mark an event as read for a user
+   * @param userId The ID of the user
+   * @param eventId The ID of the event to mark as read
+   */
   async setEventToRead(userId: string, eventId: string): Promise<boolean> {
     const result = await this.userEventRepository.update(
       {
@@ -183,6 +214,11 @@ export class EventService {
     return false;
   }
 
+  /**
+   * Push a new event to the user's timeline
+   * @param event The event data to push
+   * @param userId The ID of the user who triggered this event
+   */
   async pushEvent(event: EventData, userId: string): Promise<void> {
     const savedEvent = await this.eventRepository.save(event);
     const userIds = await this.userService.getIdAndManagerIds(userId, true);
@@ -202,14 +238,29 @@ export class EventService {
     await publishWebsocketMessage(this.redisService, 'EVENT', wsMessage);
   }
 
+  /**
+   * Mark all events up to a certain ID as read for the current user
+   * @param currentUser The JWT payload of the current user
+   * @param uptoId The event ID up to which to mark events as read
+   */
   async markAllAsRead(currentUser: JwtPayload, uptoId: string): Promise<void> {
-    await this.userEventPointerRepo.query(
-      `INSERT INTO "user_event_pointers" ("user_id", "last_event_id")
-      VALUES ($1, $2)
-      ON CONFLICT ("user_id") DO UPDATE
-      SET "last_event_id" = EXCLUDED."last_event_id"
-      WHERE EXCLUDED.last_event_id > user_event_pointers.last_event_id`,
-      [currentUser.id, uptoId],
-    );
+    await this.userEventPointerRepo
+      .createQueryBuilder('uep')
+      .insert()
+      .values({ userId: currentUser.id, lastEventId: uptoId })
+      .orUpdate(['last_event_id'], ['user_id'], {
+        overwriteCondition: {
+          where: `EXCLUDED.last_event_id > uep.last_event_id`,
+        },
+      })
+      .execute();
+    // await this.userEventPointerRepo.query(
+    //   `INSERT INTO "user_event_pointers" ("user_id", "last_event_id")
+    //   VALUES ($1, $2)
+    //   ON CONFLICT ("user_id") DO UPDATE
+    //   SET "last_event_id" = EXCLUDED."last_event_id"
+    //   WHERE EXCLUDED.last_event_id > user_event_pointers.last_event_id`,
+    //   [currentUser.id, uptoId],
+    // );
   }
 }

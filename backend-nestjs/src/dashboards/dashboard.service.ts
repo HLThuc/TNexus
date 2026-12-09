@@ -38,12 +38,19 @@ export class DashboardService implements OnModuleInit {
     this.maxDashboardPerUser = +this.configService.get<number>('MAX_DASHBOARD_PER_USER', 2);
   }
 
+  /**
+   * Creates a new dashboard with optional custom HTML or preset configuration
+   * @param payload - The data for creating the dashboard
+   * @param currentUser - The user attempting to create the dashboard
+   * @returns The created dashboard entity
+   */
   async createDashboard(payload: CreateDashboardData, currentUser: JwtPayload): Promise<Dashboard> {
     const { isCustom, isDefault, name, customHtml, presetConfig } = payload;
     let userId = payload.userId;
     if (userId) await this.userService.validateUserManager(currentUser, userId);
     else userId = currentUser.id;
     return await this.dataSource.transaction(async (manager) => {
+      // For regular users, check dashboard limit and acquire lock for concurrency control
       if (currentUser.role === UserRoleEnum.USER) {
         await manager.query(`SELECT pg_advisory_xact_lock(hashtextextended('dashboards:' || $1, 0))`, [userId]);
         const dashboardCount = await manager.count(Dashboard, { where: { userId } });
@@ -51,6 +58,7 @@ export class DashboardService implements OnModuleInit {
           throw new BadRequestException(ExceptionMessages.MAX_DASHBOARDS_REACHED);
         }
       }
+      // If setting as default, unset the current default for that user
       if (isDefault) {
         await manager.update(Dashboard, { userId }, { isDefault: false });
       }
@@ -63,6 +71,7 @@ export class DashboardService implements OnModuleInit {
           isDefault,
         }),
       );
+      // Save custom HTML configuration if provided
       if (customHtml) {
         await manager.save(
           CustomDashboard,
@@ -72,6 +81,7 @@ export class DashboardService implements OnModuleInit {
           }),
         );
       }
+      // Save preset configuration if provided
       if (presetConfig) {
         await manager.save(
           PresetDashboard,
@@ -85,6 +95,12 @@ export class DashboardService implements OnModuleInit {
     });
   }
 
+  /**
+   * Lists dashboards with optional filtering and pagination
+   * @param queryParams - The query parameters for listing dashboards
+   * @param currentUser - The user requesting the list
+   * @returns A paginated list of dashboards
+   */
   async listDashboard(
     queryParams: ListDashboardData,
     currentUser: JwtPayload,
@@ -94,6 +110,8 @@ export class DashboardService implements OnModuleInit {
     const query = this.dashboardRepository
       .createQueryBuilder('db')
       .select(['db.id', 'db.userId', 'db.name', 'db.isDefault']);
+
+    // User role-based access control
     if (currentUser.role === UserRoleEnum.USER) {
       query.where('db.userId = :userId', { userId: currentUser.id });
     } else if (currentUser.role === UserRoleEnum.ADMIN) {
@@ -101,17 +119,21 @@ export class DashboardService implements OnModuleInit {
       childUsers.push(currentUser.id);
       query.where('db.userId IN (:...userIds)', { userIds: childUsers });
     }
+
+    // Apply filters
     if (keyword) {
       query.andWhere('db.name ILIKE :keyword', { keyword: `%${keyword}%` });
     }
     if (lastId !== undefined) {
       query.andWhere('db.id > :lastId', { lastId });
     }
+
     const take = limit || 5;
     const data = await query
       .take(take + 1)
       .orderBy('db.id', 'ASC')
       .getMany();
+
     if (!data.length) {
       return {
         data: [],
@@ -122,6 +144,8 @@ export class DashboardService implements OnModuleInit {
         },
       };
     }
+
+    // Handle cursor-based pagination
     return {
       data: data.length === take + 1 ? data.slice(0, data.length - 1) : data,
       pagination: {
@@ -132,28 +156,41 @@ export class DashboardService implements OnModuleInit {
     };
   }
 
+  /**
+   * Updates an existing dashboard with new values
+   * @param id - The ID of the dashboard to update
+   * @param payload - The updated dashboard data
+   * @param currentUser - The user attempting to update the dashboard
+   */
   async updateDashboard(id: string, payload: UpdateDashboardData, currentUser: JwtPayload): Promise<void> {
     const { isCustom, isDefault, name, customHtml, presetConfig, userId: newUserId } = payload;
     const dashboard = await this.dashboardRepository.findOne({ where: { id } });
     if (!dashboard) throw new NotFoundException(ExceptionMessages.DASHBOARD_NOT_FOUND);
     const now = new Date();
+
+    // Validate user permissions for changing ownership
     if (newUserId && newUserId !== currentUser.id) {
       await this.userService.validateAndGetUser(newUserId);
       if (currentUser.role === UserRoleEnum.USER) {
         throw new ForbiddenException(ExceptionMessages.NO_PERMISSION);
       }
     }
+
+    // Admin permission validation - ensure the admin can only modify dashboards of their subordinates
     if (currentUser.role === UserRoleEnum.ADMIN) {
       const childUsers = await this.userService.getDirectChildIds(currentUser.id);
       if ((newUserId && !childUsers.includes(newUserId)) || !childUsers.includes(dashboard.userId)) {
         throw new ForbiddenException(ExceptionMessages.NO_PERMISSION);
       }
     }
+
     const userId = newUserId || currentUser.id;
     await this.dataSource.transaction(async (manager) => {
+      // If setting as default, unset the current default for that user
       if (isDefault && !dashboard.isDefault) {
         await manager.update(Dashboard, { userId }, { isDefault: false });
       }
+
       await manager.update(
         Dashboard,
         { id },
@@ -164,6 +201,8 @@ export class DashboardService implements OnModuleInit {
           isDefault,
         },
       );
+
+      // Update custom HTML if provided
       if (customHtml) {
         await manager
           .createQueryBuilder()
@@ -177,6 +216,8 @@ export class DashboardService implements OnModuleInit {
           .orUpdate(['custom_html', 'updated_at'], ['dashboard_id'])
           .execute();
       }
+
+      // Update preset configuration if provided
       if (presetConfig) {
         await manager
           .createQueryBuilder()
@@ -193,6 +234,12 @@ export class DashboardService implements OnModuleInit {
     });
   }
 
+  /**
+   * Retrieves a specific dashboard with its associated data
+   * @param id - The ID of the dashboard to retrieve
+   * @param currentUser - The user requesting the dashboard
+   * @returns The complete dashboard data including custom HTML and preset configuration
+   */
   async getDashboard(id: string, currentUser: JwtPayload): Promise<GetDashboardData> {
     const dashboard = await this.dashboardRepository
       .createQueryBuilder('db')
@@ -204,9 +251,12 @@ export class DashboardService implements OnModuleInit {
       .getOne();
     if (!dashboard) throw new NotFoundException(ExceptionMessages.DASHBOARD_NOT_FOUND);
     const { userId, name, isDefault, isCustom, presetDashboard, customDashboard, user } = dashboard;
+
+    // Validate that the requesting user has permission to access this dashboard
     if (userId !== currentUser.id) {
       await this.userService.validateUserManager(currentUser, dashboard.userId);
     }
+
     return {
       id,
       userId,
@@ -219,13 +269,22 @@ export class DashboardService implements OnModuleInit {
     };
   }
 
+  /**
+   * Deletes a dashboard
+   * @param id - The ID of the dashboard to delete
+   * @param currentUser - The user attempting to delete the dashboard
+   * @returns A boolean indicating whether deletion was successful
+   */
   async deleteDashboard(id: string, currentUser: JwtPayload): Promise<boolean> {
     const dashboard = await this.dashboardRepository.findOne({ where: { id } });
     if (!dashboard) throw new NotFoundException(ExceptionMessages.DASHBOARD_NOT_FOUND);
     const { userId } = dashboard;
+
+    // Validate that the requesting user has permission to delete this dashboard
     if (userId !== currentUser.id) {
       await this.userService.validateUserManager(currentUser, dashboard.userId);
     }
+
     const res = await this.dashboardRepository.delete({ id });
     return res.affected !== 0;
   }

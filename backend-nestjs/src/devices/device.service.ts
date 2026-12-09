@@ -4,6 +4,7 @@ import { ExceptionMessages } from '@/shared/data/common.constant';
 import { PaginationResponse } from '@/shared/dto/pagination.dto';
 import { isPlainObject, validateInstance } from '@/shared/utils/common.util';
 import { MqttPublish } from '@/shared/utils/mqtt.util';
+import { RedisKey } from '@/shared/utils/redis-key.util';
 import { UserRoleEnum } from '@/users/constants/user.data';
 import { UserService } from '@/users/user.service';
 import {
@@ -39,6 +40,11 @@ export class DeviceService implements OnModuleInit {
   private deviceStatusMap = new Map<number, DeviceStatusRq>();
   private rqtatusId: number = 0;
   private readonly deviceCacheTimeout = 300; //second
+  /**
+   * Lua script to retrieve device data by token from Redis.
+   * This script fetches the hash key using the token and retrieves all fields of the device data.
+   * It also updates TTL for both keys if a valid TTL is provided.
+   */
   private readonly luaGetdeviceByToken = `
     local hashKey = redis.call('GET', KEYS[1])
     if not hashKey then
@@ -75,8 +81,13 @@ export class DeviceService implements OnModuleInit {
     this.userMaxDevice = +this.configService.get<number>('NORMAL_USER_MAX_DEVICE', 2);
   }
 
+  /**
+   * Creates a new device for the user.
+   * Validates ownership and checks if max devices limit is reached for normal users.
+   */
   async createDevice(payload: CreateDeviceData, currentUser: JwtPayload): Promise<DeviceData> {
-    // if userId in query param and this userId different to current user id
+    // If userId in payload exists and differs from current user id,
+    // validate that the current user can manage that user
     if (payload.userId && payload.userId !== currentUser.id) {
       await this.userService.validateUserManager(currentUser, payload.userId);
     }
@@ -87,6 +98,7 @@ export class DeviceService implements OnModuleInit {
     });
     const res = await this.dataSource.transaction(async (manager) => {
       if (userId === currentUser.id && currentUser.role === UserRoleEnum.USER) {
+        // Acquire advisory lock to prevent race conditions during device count check
         await manager.query(`SELECT pg_advisory_xact_lock(hashtextextended('devices:' || $1, 0))`, [userId]);
         const deviceCount = await manager.count(Device, {
           where: { userId: userId },
@@ -104,6 +116,11 @@ export class DeviceService implements OnModuleInit {
     return { id, name, status, token, userId };
   }
 
+  /**
+   * Retrieves devices for a given user ID with pagination.
+   * Handles permissions and checks if the current user can access the specified user's devices.
+   * Also fetches device statuses to determine online/offline state.
+   */
   async getDeviceFromUserId(
     userId: string | undefined,
     currentUser: JwtPayload,
@@ -113,12 +130,16 @@ export class DeviceService implements OnModuleInit {
     data: DeviceData[];
     pagination: PaginationResponse;
   }> {
+    // Validate if the user has permission to access devices of another user
     if (userId && currentUser.id !== userId) {
       await this.userService.validateUserManager(currentUser, userId);
     }
     userId = userId || currentUser.id;
-    // if superadmin wanna retrieve their own devices then findAll
+
+    // Determine whether to fetch all devices (for super admin)
     const findAll = currentUser.role === UserRoleEnum.SUPER_ADMIN && userId === currentUser.id;
+
+    // Count total devices based on query type
     const total = findAll
       ? await this.deviceRepository.count()
       : await this.deviceRepository
@@ -127,7 +148,10 @@ export class DeviceService implements OnModuleInit {
           .where('user.id = :userId', { userId })
           .orWhere('user.parent_id = :userId', { userId })
           .getCount();
+
+    // Calculate pagination info
     const totalPage = Math.ceil(total / limit);
+
     if (!total || page > totalPage) {
       return {
         data: [],
@@ -142,11 +166,14 @@ export class DeviceService implements OnModuleInit {
       };
     }
     const offset = (page - 1) * limit;
+    // Validate that the requested page is within range
     if (offset >= total) {
       throw new BadRequestException(
         ExceptionMessages.PAGE_OUT_OF_RANGE.replace('{page}', String(page)).replace('{totalPage}', String(totalPage)),
       );
     }
+
+    // Fetch devices based on query type
     const devices = findAll
       ? await this.deviceRepository
           .createQueryBuilder('d')
@@ -165,7 +192,11 @@ export class DeviceService implements OnModuleInit {
           .skip(offset)
           .orderBy('d.id', 'ASC')
           .getMany();
+
+    // Fetch statuses for all devices
     const deviceStatus = await this.getStatusMultiDevices(devices.map((dv) => dv.token));
+
+    // Update each device's status based on fetched data
     devices.forEach((dv) => (dv.status = deviceStatus[dv.token] ? DeviceStatusEnum.ONLINE : DeviceStatusEnum.OFFLINE));
     return {
       data: devices,
@@ -180,6 +211,10 @@ export class DeviceService implements OnModuleInit {
     };
   }
 
+  /**
+   * Retrieves a device by its ID, ensuring proper ownership validation.
+   * Also fetches the current status of the device from external service.
+   */
   async getDeviceById(id: string, currentUser: JwtPayload): Promise<DeviceData> {
     const device = await this.deviceRepository
       .createQueryBuilder('d')
@@ -201,43 +236,69 @@ export class DeviceService implements OnModuleInit {
       .where({ id })
       .getOne();
     if (!device || !device.user) throw new NotFoundException(ExceptionMessages.DEVICE_NOT_FOUND);
+    // Validate ownership for USER role
     if (currentUser.role === UserRoleEnum.USER && device.userId !== currentUser.id) {
       throw new ForbiddenException(ExceptionMessages.ROLE_NO_PERMISSION_FOR_OTHERS);
     }
+    // Validate ownership for ADMIN role
     if (currentUser.role === UserRoleEnum.ADMIN && device.user.parentId !== currentUser.id) {
       throw new ForbiddenException(ExceptionMessages.NO_AUTHORITY_FOR_USER);
     }
+    // Fetch and update the status of the device
     device.status = await this.getStatusByToken(device.token);
     return device;
   }
 
+  /**
+   * Deletes cached data for a given device from Redis.
+   */
   async deleteCache(device: DeviceData): Promise<void> {
-    await this.redisService.redisClient.pipeline().del(`dvid:${device.id}`).del(`dvtk:${device.token}`).exec();
+    await this.redisService.redisClient
+      .pipeline()
+      .del(RedisKey.cacheDeviceById(device.id))
+      .del(RedisKey.cacheDeviceByToken(device.token))
+      .exec();
   }
 
+  /**
+   * Updates the properties of an existing device, ensuring ownership validation.
+   * Also clears cache after update to reflect changes.
+   */
   async updateDevice(id: string, payload: UpdateDeviceDto, currentUser: JwtPayload): Promise<DeviceData> {
     if (!payload || !Object.keys(payload).length) {
       throw new BadRequestException(ExceptionMessages.UPDATE_FIELDS_REQUIRED);
     }
     const device = await this.validateDeviceOwnership(id, currentUser);
+    // Apply updates to the device
     device.name = payload.name || device.name;
     device.userId = payload.userId || device.userId;
     await this.deviceRepository.save(device);
+    // Clear cache after update
     await this.deleteCache(device);
     return device;
   }
 
+  /**
+   * Deletes a device by ID, ensuring ownership validation.
+   * Also clears associated cached data from Redis.
+   */
   async deleteDevice(currentUser: JwtPayload, id: string): Promise<void> {
     const device = await this.validateDeviceOwnership(id, currentUser);
+    // Soft-delete the device
     const res = await this.deviceRepository.softDelete({
       id: id,
     });
     if (res.affected === 0) {
       throw new BadRequestException(ExceptionMessages.DELETE_DEVICE_FAILED);
     }
+    // Clear cache after deletion
     await this.deleteCache(device);
   }
 
+  /**
+   * Retrieves device data from Redis cache or database by ID.
+   * If not found in cache, fetches it from DB and caches the result.
+   */
   async validateAndGetDevice(deviceId: string): Promise<DeviceData> {
     const device = await this.getDeviceCacheById(deviceId);
     const deviceData: DeviceData = {
@@ -251,7 +312,8 @@ export class DeviceService implements OnModuleInit {
   }
 
   /**
-   * validate Effective owner
+   * Validates ownership of a device based on current user role and permissions.
+   * Ensures the user can access or manage the specified device.
    */
   async validateDeviceOwnership(deviceId: string, currentUser: JwtPayload | JwtFullData): Promise<DeviceData> {
     const device = await this.validateAndGetDevice(deviceId);
@@ -268,31 +330,36 @@ export class DeviceService implements OnModuleInit {
   }
 
   /**
-   * check direct ownership
+   * Guard helper: checks that the device ID is directly managed by the current user
+   * (role pre-validation). Managed device IDs are cached in Redis to save DB round-trips.
    */
   async isDeviceOwner(deviceId: string, currentUser: JwtPayload): Promise<boolean> {
-    const redisHkey = `dvowner:${currentUser.id}`;
-    const cachedDevices = await this.redisService.hgetallEx(redisHkey, 3600);
-    if (!Object.keys(cachedDevices).length) {
+    const redisHkey = RedisKey.deviceOwner(currentUser.id);
+    const cachedDevices = await this.redisService.redisClient.getex(redisHkey, 'EX', 3600);
+    if (!cachedDevices) {
       const devices = await this.deviceRepository
         .createQueryBuilder('d')
         .select('d.id')
         .where('d.userId = :userId', { userId: currentUser.id })
         .getMany();
-      const record: Record<string, string> = {};
-      devices.forEach((d) => (record[d.id] = 't'));
-      await this.redisService.redisClient
-        .pipeline()
-        .hset(redisHkey, record)
-        .hexpire(redisHkey, 3600, 'FIELDS', devices.length, ...Object.keys(record))
-        .exec();
-      if (record[deviceId]) return true;
+      const deviceIds = devices.map((d) => d.id);
+      await this.redisService.set(redisHkey, deviceIds, 3600);
+      if (deviceIds.includes(deviceId)) return true;
       return false;
     }
-    if (cachedDevices[deviceId]) return true;
+    try {
+      const parsed: unknown = JSON.parse(cachedDevices);
+      if (Array.isArray(parsed) && parsed.includes(deviceId)) return true;
+    } catch (err) {
+      this.logger.error(`unable to parse device owner: ${err}`);
+    }
     return false;
   }
 
+  /**
+   * Caches device data in Redis for fast retrieval.
+   * Stores both by ID and token to allow lookups from either key.
+   */
   async cacheDeviceById(id: string): Promise<DeviceData> {
     const device = await this.deviceRepository.findOne({
       where: {
@@ -309,8 +376,8 @@ export class DeviceService implements OnModuleInit {
       status: device.status,
       token: device.token,
     };
-    const hkey = `dvid:${id}`;
-    const token2idKey = `dvtk:${device.token}`;
+    const hkey = RedisKey.cacheDeviceById(id);
+    const token2idKey = RedisKey.cacheDeviceByToken(device.token);
     await this.redisService.redisClient
       .pipeline()
       .hset(hkey, deviceData)
@@ -320,6 +387,10 @@ export class DeviceService implements OnModuleInit {
     return deviceData;
   }
 
+  /**
+   * Caches device data in Redis using the token as key.
+   * This allows for fast retrieval of device information by its unique token.
+   */
   async cacheDeviceByToken(token: string): Promise<DeviceData> {
     const device = await this.deviceRepository.findOne({
       where: {
@@ -334,8 +405,8 @@ export class DeviceService implements OnModuleInit {
       name: device.name,
       status: device.status,
     };
-    const hkey = `dvid:${device.id}`;
-    const token2idKey = `dvtk:${token}`;
+    const hkey = RedisKey.cacheDeviceById(device.id);
+    const token2idKey = RedisKey.cacheDeviceByToken(device.token);
     await this.redisService.redisClient
       .pipeline()
       .hset(hkey, deviceData)
@@ -345,8 +416,12 @@ export class DeviceService implements OnModuleInit {
     return deviceData;
   }
 
+  /**
+   * Retrieves a device from Redis cache using its token.
+   * If not found in cache, fetches it from DB and caches the result.
+   */
   async getDeviceCacheByToken(token: string): Promise<DeviceData> {
-    const redisKey = `dvtk:${token}`;
+    const redisKey = RedisKey.cacheDeviceByToken(token);
     const result = await this.redisService.redisClient.eval(
       this.luaGetdeviceByToken,
       1,
@@ -370,11 +445,16 @@ export class DeviceService implements OnModuleInit {
       }
       return validateInstance(DeviceDataDto, data);
     }
+    // If cache miss, fallback to DB and cache the result
     return this.cacheDeviceByToken(token);
   }
 
+  /**
+   * Retrieves a device from Redis cache using its ID.
+   * If not found in cache, fetches it from DB and caches the result.
+   */
   async getDeviceCacheById(id: string): Promise<DeviceData> {
-    const redisKey = `dvid:${id}`;
+    const redisKey = RedisKey.cacheDeviceById(id);
     const result = await this.redisService.hgetallEx(redisKey, this.deviceCacheTimeout);
     if (!result || !Object.keys(result).length) {
       return this.cacheDeviceById(id);
@@ -382,6 +462,10 @@ export class DeviceService implements OnModuleInit {
     return validateInstance(DeviceDataDto, result);
   }
 
+  /**
+   * Fetches the status of multiple devices using MQTT.
+   * Uses a request ID to track and resolve promises for each device token.
+   */
   async getStatusMultiDevices(deviceTokens: string[]): Promise<DeviceStatusRp> {
     const currentRqId = this.rqtatusId;
     this.rqtatusId = (this.rqtatusId % 65535) + 1;
@@ -396,6 +480,10 @@ export class DeviceService implements OnModuleInit {
     return isPlainObject(result) ? result : {};
   }
 
+  /**
+   * Fetches the status of a single device using MQTT.
+   * Uses a request ID to track and resolve promises for the device token.
+   */
   async getStatusByToken(token: string): Promise<DeviceStatusEnum> {
     const currentRqId = this.rqtatusId;
     this.rqtatusId = (this.rqtatusId % 65535) + 1;
@@ -413,11 +501,19 @@ export class DeviceService implements OnModuleInit {
     return DeviceStatusEnum.OFFLINE;
   }
 
+  /**
+   * Fetches the status of a device by its ID.
+   * First retrieves the device from cache, then fetches its status using token.
+   */
   async getStatusById(deviceId: string): Promise<DeviceStatusEnum> {
     const device = await this.getDeviceCacheById(deviceId);
     return await this.getStatusByToken(device.token);
   }
 
+  /**
+   * Handles the response from MQTT for device status requests.
+   * Parses the payload and resolves or rejects the corresponding promise based on request ID.
+   */
   handleStatusResponse(requestId: string, strPayload: string): void {
     const statusData = this.deviceStatusMap.get(Number(requestId));
     if (statusData) {
@@ -432,6 +528,10 @@ export class DeviceService implements OnModuleInit {
     }
   }
 
+  /**
+   * Retrieves the list of owners for a given device ID.
+   * Fetches user data from cache or DB and determines ownership hierarchy.
+   */
   async getDeviceOwners(id: string): Promise<string[]> {
     const device = await this.getDeviceCacheById(id);
     if (!device.userRole) {
@@ -442,7 +542,7 @@ export class DeviceService implements OnModuleInit {
         userParentId: user.parentId,
         userRole: user.role,
       };
-      await this.redisService.redisClient.hset(`dvid:${id}`, newData);
+      await this.redisService.redisClient.hset(RedisKey.cacheDeviceById(id), newData);
     }
     const superAdminId = await this.userService.getSuperAdminId();
     if (!device.userParentId) {

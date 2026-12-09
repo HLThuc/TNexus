@@ -8,7 +8,7 @@ import { CompareOperatorEnum, OrderByEnum, TelemetryScopeEnum } from '@/shared/d
 import { compareTelemetryData } from '@/shared/utils/compare.util';
 import { singleFlightLock } from '@/shared/utils/distributed-lock.util';
 import { processTelemetryRawData } from '@/shared/utils/process-telemetry-data.util';
-import { RedisKey } from '@/shared/utils/redis.const.util';
+import { RedisKey } from '@/shared/utils/redis-key.util';
 import { publishWebsocketMessage } from '@/shared/utils/websocket.ultil';
 import { RedisWebsocketData } from '@/worker/websockets/constants/websocket.data';
 import { BadRequestException, ForbiddenException, Injectable, Logger } from '@nestjs/common';

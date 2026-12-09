@@ -10,6 +10,7 @@ import { getDataType } from '@/shared/utils/common.util';
 import { compareTelemetryData } from '@/shared/utils/compare.util';
 import { singleFlightLock } from '@/shared/utils/distributed-lock.util';
 import { MqttPublish } from '@/shared/utils/mqtt.util';
+import { RedisKey } from '@/shared/utils/redis-key.util';
 import { publishWebsocketMessage } from '@/shared/utils/websocket.ultil';
 import { RedisWebsocketData } from '@/worker/websockets/constants/websocket.data';
 import { BadGatewayException, BadRequestException, Injectable, Logger } from '@nestjs/common';
@@ -26,6 +27,20 @@ export class AttributeService {
   private logger = new Logger(AttributeService.name);
   private readonly maxFieldNumber = 30;
   private readonly cacheFieldTimeout = 3600;
+  /**
+   * Redis Lua script for checking field limits in attribute storage.
+   * This script ensures that the number of fields in a device's attribute scope
+   * doesn't exceed the maximum allowed (maxFieldNumber).
+   *
+   * The script:
+   * 1. Checks if there are already more than maxFieldNumber fields cached
+   * 2. If not, checks whether adding new fields would exceed the limit
+   * 3. Updates Redis hash with new fields if within limits
+   * 4. Returns status codes:
+   *    - 0: Would exceed field limit
+   *    - 1: Successfully added fields (or already existed)
+   *    - 2: No existing data, need to initialize from DB
+   */
   private readonly luaCheckLimit = `
     local hkey = KEYS[1]
     local limit = ${this.maxFieldNumber}
@@ -69,10 +84,16 @@ export class AttributeService {
     private readonly redisService: RedisService,
   ) {}
 
-  private genLimitHkey(deviceId: string, scope: AttributeScopeEnum): string {
-    return `attlm:${deviceId}:${scope}`;
-  }
-
+  /**
+   * Checks if adding new attributes would exceed the maximum allowed fields.
+   * Uses a Redis-based distributed lock to handle concurrent access safely.
+   *
+   * @param deviceId - The device ID
+   * @param scope - The attribute scope (CLIENT, SERVER, etc.)
+   * @param payload - The attribute data being saved
+   * @param retry - Retry counter (recursion only)
+   * @returns boolean indicating if the operation is allowed
+   */
   async checkFieldLimitNumber(
     deviceId: string,
     scope: AttributeScopeEnum,
@@ -81,7 +102,7 @@ export class AttributeService {
   ): Promise<boolean> {
     if (retry > 3) throw new BadRequestException(ExceptionMessages.CHECK_FIELD_LIMIT_FAILED);
     const { data } = payload;
-    const hashKey = this.genLimitHkey(deviceId, scope);
+    const hashKey = RedisKey.attributeLimit(deviceId, scope);
     const redisClient = this.redisService.redisClient;
     const newMetricNames = Object.keys(data);
     const cachedStatus = await this.redisService.redisClient.eval(this.luaCheckLimit, 1, hashKey, ...newMetricNames);
@@ -126,11 +147,13 @@ export class AttributeService {
     return cachedStatus === 1;
   }
 
-  async deleteCacheMetrics(deviceId: string, scope: AttributeScopeEnum): Promise<void> {
-    const hashKey = `att-limit-${deviceId}-${scope}`;
-    await this.redisService.del(hashKey);
-  }
-
+  /**
+   * Saves attributes to database with transaction support.
+   * Also handles:
+   * - Websocket notifications for real-time updates
+   * - MQTT publishing for shared attributes  
+   * - Rule engine threshold checking
+   */
   async saveAttribute(
     deviceId: string,
     scope: AttributeScopeEnum,
@@ -190,7 +213,7 @@ export class AttributeService {
           .execute();
       });
     } catch (err) {
-      await this.redisService.del(this.genLimitHkey(deviceId, scope));
+      await this.redisService.del(RedisKey.attributeLimit(deviceId, scope));
       throw new BadGatewayException(ExceptionMessages.SAVE_ATTRIBUTE_FAILED.replace('{err}', String(err)));
     }
     const wsData: TelemetryActionData = {
@@ -205,10 +228,13 @@ export class AttributeService {
       topics: owners,
       payload: JSON.stringify(wsData),
     };
+    // Publish websocket message to notify real-time updates
     await publishWebsocketMessage(this.redisService, AttributeScopeToWsChanel[scope], wsMessage);
     if (scope === AttributeScopeEnum.SHARED) {
+      // Send MQTT update for shared attributes
       MqttPublish.updateSharedAttributes(this.eventEmitter, device.token, data);
     }
+    // Check threshold rules for each attribute being saved
     for (const [key, value] of dataPairs) {
       try {
         await this.ruleService.checkThresholdAndProcess(deviceId, scope, key, value);
@@ -218,6 +244,9 @@ export class AttributeService {
     }
   }
 
+  /**
+   * Retrieves attributes for a device with optional filtering by metric names.
+   */
   async getAttribute(
     deviceId: string,
     metricNames: string[],
@@ -243,6 +272,9 @@ export class AttributeService {
     }, initData);
   }
 
+  /**
+   * Deletes attributes from database and sends notifications.
+   */
   async deleteAttribute(
     query: DeleteAttributeDto,
     currentUser: JwtPayload,
@@ -279,9 +311,11 @@ export class AttributeService {
         topics: owners,
         payload: JSON.stringify(wsData),
       };
+      // Publish websocket message to notify real-time updates
       await publishWebsocketMessage(this.redisService, AttributeScopeToWsChanel[scope], wsMessage);
+      // Check and process threshold rules for deleted attributes
       await this.ruleService.checkDeleteThreshold(deviceId, scope, keys);
-      await this.deleteCacheMetrics(deviceId, scope);
+      await this.redisService.del(RedisKey.attributeLimit(deviceId, scope));
       return true;
     }
     return false;

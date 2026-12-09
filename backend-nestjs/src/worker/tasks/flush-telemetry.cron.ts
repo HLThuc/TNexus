@@ -3,7 +3,7 @@ import { ExceptionMessages } from '@/shared/data/common.constant';
 import { MetricDataType } from '@/shared/data/common.data';
 import { DataTypeEnum } from '@/shared/data/common.enum';
 import { getDataType, sleep, validateInstance } from '@/shared/utils/common.util';
-import { RedisChannel, RedisKey } from '@/shared/utils/redis.const.util';
+import { RedisChannel, RedisKey } from '@/shared/utils/redis-key.util';
 import { TelemetryMetricObjType } from '@/telemetry/constants/telemetry.data';
 import { TelemetryBufferDto } from '@/telemetry/dto/telemetry.dto';
 import { DeviceLatestMetric } from '@/telemetry/entities/device-latest-metric.entity';

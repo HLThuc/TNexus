@@ -34,7 +34,17 @@ describe('DeviceService', () => {
     softDelete: jest.Mock;
     count: jest.Mock;
   };
-  let redisService: RedisServiceMock;
+  let redisService: RedisServiceMock & {
+    redisClient: {
+      hdel: jest.Mock<Promise<unknown>, [string, ...string[]]>;
+      eval: jest.Mock<Promise<unknown>, [string, number, ...unknown[]]>;
+      hset: jest.Mock<Promise<unknown>, [string, Record<string, unknown>]>;
+      getex: jest.Mock<Promise<unknown>, [string, string, number]>;
+      hgetall: jest.Mock<Promise<Record<string, unknown>>, [string]>;
+      expiretime: jest.Mock<Promise<number>, [string]>;
+      pipeline: jest.Mock<RedisPipelineMock, []>;
+    };
+  };
   let configService: { get: jest.Mock; getOrThrow: jest.Mock };
   let eventEmitter: { emit: jest.Mock };
   let userService: {
@@ -103,6 +113,7 @@ describe('DeviceService', () => {
         hdel: jest.fn<Promise<unknown>, [string, ...string[]]>(),
         eval: jest.fn<Promise<unknown>, [string, number, ...unknown[]]>(),
         hset: jest.fn<Promise<unknown>, [string, Record<string, unknown>]>(),
+        getex: jest.fn<Promise<unknown>, [string, string, number]>(),
         hgetall: jest.fn<Promise<Record<string, unknown>>, [string]>(),
         expiretime: jest.fn<Promise<number>, [string]>(),
         pipeline: jest.fn<RedisPipelineMock, []>().mockReturnValue(pipelineMock),
@@ -443,22 +454,35 @@ describe('DeviceService', () => {
 
   describe('isDeviceOwner', () => {
     it('should return true when cached', async () => {
-      redisService.hgetallEx.mockResolvedValue({ 'dev-1': 't' });
+      // Service uses redisClient.getex, not hgetallEx
+      redisService.redisClient.getex.mockResolvedValue(JSON.stringify(['dev-1']));
       const result = await service.isDeviceOwner('dev-1', mockJwtPayload);
       expect(result).toBe(true);
+      expect(redisService.redisClient.getex).toHaveBeenCalledWith(expect.any(String), 'EX', 3600);
     });
 
     it('should fetch from db and cache when not cached', async () => {
-      redisService.hgetallEx.mockResolvedValue({});
-      mockQueryBuilder({ getMany: [{ id: 'dev-1' }] });
+      redisService.redisClient.getex.mockResolvedValue(null); // cache miss
+      const chain = mockQueryBuilder({ getMany: [{ id: 'dev-1' }] });
+      redisService.set.mockResolvedValue('OK');
+
       const result = await service.isDeviceOwner('dev-1', mockJwtPayload);
+
       expect(result).toBe(true);
-      expect(redisService.redisClient.pipeline).toHaveBeenCalled();
+      // Verify DB query builder was used
+      expect(chain.select).toHaveBeenCalledWith('d.id');
+      expect(chain.where).toHaveBeenCalledWith('d.userId = :userId', {
+        userId: mockJwtPayload.id,
+      });
+      // Verify cache write via redisService.set (not pipeline)
+      expect(redisService.set).toHaveBeenCalledWith(expect.any(String), ['dev-1'], 3600);
     });
 
     it('should return false when device not owned', async () => {
-      redisService.hgetallEx.mockResolvedValue({});
+      redisService.redisClient.getex.mockResolvedValue(null);
       mockQueryBuilder({ getMany: [{ id: 'dev-2' }] });
+      redisService.set.mockResolvedValue('OK');
+
       const result = await service.isDeviceOwner('dev-1', mockJwtPayload);
       expect(result).toBe(false);
     });

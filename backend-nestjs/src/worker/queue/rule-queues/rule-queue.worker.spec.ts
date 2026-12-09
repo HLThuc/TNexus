@@ -4,6 +4,7 @@ import { ChannelNofityEnum, QueuedActionRule, QueuedRule, RuleActionTypeEnum } f
 import { TelemetryScopeEnum } from '@/shared/data/common.enum';
 import { EmailTemplateTypeEnum } from '@/shared/email/constants/email.data';
 import { RuleQueueSharedService } from '@/shared/rule-queue/rule-queue.shared.service';
+import { RedisKey } from '@/shared/utils/redis-key.util';
 import { telemetryToAttributeScope } from '@/shared/utils/scope.mapper';
 import { RuleWorkerService } from '@/worker/rules/rule.worker.service';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -317,7 +318,7 @@ describe('RuleQueueWorker', () => {
           body: JSON.stringify({ data: { temp: 5 } }),
         }),
       );
-      expect(redisService.redisClient.hdel).toHaveBeenCalledWith('rule-rule-1', 'job-1');
+      expect(redisService.redisClient.hdel).toHaveBeenCalledWith(RedisKey.ruleJobId('rule-1'), 'job-1');
       expect(ruleQueueSharedService.addRuleAction).toHaveBeenCalledWith('rule-1', 1, 3);
     });
 

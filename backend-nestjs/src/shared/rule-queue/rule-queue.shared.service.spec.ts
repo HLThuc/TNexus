@@ -11,6 +11,7 @@ import { telemetryToAttributeScope } from '@/shared/utils/scope.mapper';
 import { TelemetryService } from '@/telemetry/telemetry.service';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Test, TestingModule } from '@nestjs/testing';
+import { RedisKey } from '../utils/redis-key.util';
 import { RuleQueueSharedService } from './rule-queue.shared.service';
 
 // ---------------------------------------------------------------
@@ -144,25 +145,6 @@ describe('RuleQueueSharedService', () => {
 
       expect(ruleQueueMock.close).toHaveBeenCalled();
       expect(ruleActionQueueMock.close).toHaveBeenCalled();
-    });
-  });
-
-  // =========================================================
-  // id helpers
-  // =========================================================
-  describe('id helpers', () => {
-    it('getRuleJobId should prefix rule-', () => {
-      expect(service.getRuleJobId('r1')).toBe('rule-r1');
-    });
-    it('getScheduleJobId should prefix rule-schedule-', () => {
-      expect(service.getScheduleJobId('r1')).toBe('rule-schedule-r1');
-    });
-    it('getMetaDataKey should prefix rule:meta:', () => {
-      expect(service.getMetaDataKey('r1')).toBe('rule:meta:r1');
-    });
-    it('genRuleActionJobId should generate unique id with 8-char suffix', () => {
-      const id = service.genRuleActionJobId('r1');
-      expect(id).toMatch(/^rule-action-r1-[a-f0-9]{8}$/);
     });
   });
 
@@ -301,9 +283,9 @@ describe('RuleQueueSharedService', () => {
       expect(redisService.del).toHaveBeenCalledWith('rule:meta:rule-1');
       expect(ruleQueueMock.remove).toHaveBeenCalledWith('job-1');
       expect(ruleQueueMock.remove).toHaveBeenCalledWith('job-2');
-      expect(ruleQueueMock.remove).toHaveBeenCalledWith('rule-rule-1');
-      expect(ruleQueueMock.removeJobScheduler).toHaveBeenCalledWith('rule-schedule-rule-1');
-      expect(redisService.del).toHaveBeenCalledWith('rule-rule-1');
+      expect(ruleQueueMock.remove).toHaveBeenCalledWith(RedisKey.ruleJobId('rule-1'));
+      expect(ruleQueueMock.removeJobScheduler).toHaveBeenCalledWith(RedisKey.ruleScheduleJobId('rule-1'));
+      expect(redisService.del).toHaveBeenCalledWith(RedisKey.ruleJobId('rule-1'));
     });
 
     it('should delete threshold key when data is THRESHOLD', async () => {

@@ -5,6 +5,7 @@ import { Rule } from '@/rules/entities/rule.entity';
 import { RuleService } from '@/rules/rule.service';
 import { ExceptionMessages } from '@/shared/data/common.constant';
 import { RuleQueueSharedService } from '@/shared/rule-queue/rule-queue.shared.service';
+import { RedisKey } from '@/shared/utils/redis-key.util';
 import { Test, TestingModule } from '@nestjs/testing';
 import { RuleQueueService } from './rule-queue.service';
 
@@ -161,13 +162,13 @@ describe('RuleQueueService', () => {
       await service.addRule('rule-1', onceRule);
 
       expect(ruleQueueMock.add).toHaveBeenCalledWith(
-        'rule-rule-1',
+        RedisKey.ruleJobId('rule-1'),
         expect.objectContaining({
           ruleId: 'rule-1',
           disableRuleAtRun: true,
           totalActionNumber: 3,
         }),
-        expect.objectContaining({ jobId: 'rule-rule-1' }),
+        expect.objectContaining({ jobId: RedisKey.ruleJobId('rule-1') }),
       );
     });
   });
@@ -186,7 +187,7 @@ describe('RuleQueueService', () => {
       await service.addRule('rule-1', dailyRule);
 
       expect(ruleQueueMock.upsertJobScheduler).toHaveBeenCalledWith(
-        'rule-schedule-rule-1',
+        RedisKey.ruleScheduleJobId('rule-1'),
         expect.objectContaining({ pattern: '30 9 * * *', tz: 'UTC' }),
         expect.anything(),
       );
@@ -212,7 +213,7 @@ describe('RuleQueueService', () => {
 
       expect(ruleQueueMock.add).toHaveBeenCalled(); // immediate run
       expect(ruleQueueMock.upsertJobScheduler).toHaveBeenCalledWith(
-        'rule-schedule-rule-1',
+        RedisKey.ruleScheduleJobId('rule-1'),
         expect.objectContaining({ pattern: '0 9 * * 1' }), // WEEKDAY_MAP['MONDAY'] === '1'
         expect.anything(),
       );
@@ -233,7 +234,7 @@ describe('RuleQueueService', () => {
 
       expect(ruleQueueMock.add).not.toHaveBeenCalled();
       expect(ruleQueueMock.upsertJobScheduler).toHaveBeenCalledWith(
-        'rule-schedule-rule-1',
+        RedisKey.ruleScheduleJobId('rule-1'),
         expect.objectContaining({ pattern: '0 9 * * 1' }), // WEEKDAY_MAP['MONDAY'] === '1'
         expect.anything(),
       );
@@ -259,7 +260,7 @@ describe('RuleQueueService', () => {
 
       expect(ruleQueueMock.add).toHaveBeenCalled();
       expect(ruleQueueMock.upsertJobScheduler).toHaveBeenCalledWith(
-        'rule-schedule-rule-1',
+        RedisKey.ruleScheduleJobId('rule-1'),
         expect.objectContaining({ pattern: '0 9 1,15 * *' }),
         expect.anything(),
       );

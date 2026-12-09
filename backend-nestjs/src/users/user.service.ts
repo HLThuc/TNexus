@@ -5,6 +5,7 @@ import { RedisService } from '@/redis/redis.service';
 import { ExceptionMessages } from '@/shared/data/common.constant';
 import { CursorBasedPagiResponse, PaginationResponse } from '@/shared/dto/pagination.dto';
 import { EventUtil } from '@/shared/utils/event.util';
+import { RedisKey } from '@/shared/utils/redis-key.util';
 import { deleteWeboskcetTopic } from '@/shared/utils/websocket.ultil';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -423,7 +424,7 @@ export class UserService implements OnModuleInit {
     if (!user) {
       throw new NotFoundException(ExceptionMessages.EMAIL_NOT_FOUND);
     }
-    const redisKey = `token:${user.email}`;
+    const redisKey = RedisKey.forgotPasswordToken(user.email);
     const token = randomBytes(32).toString('hex');
     await this.redisService.set(redisKey, token, this.sadminTokenResetPasswordTtl);
     return `${this.frontEndUrl}reset-password?token=${token}&email=${user.email}`;

@@ -1,5 +1,6 @@
 import { JwtPayload } from '@/auth/constants/auth.data';
 import { RedisService } from '@/redis/redis.service';
+import { RedisKey } from '@/shared/utils/redis-key.util';
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -33,6 +34,10 @@ describe('UserService', () => {
   let configService: { get: jest.Mock; getOrThrow: jest.Mock };
   let eventEmitter: { emit: jest.Mock };
   let module: TestingModule;
+
+  // Fixed config values used across all tests
+  const MOCK_FRONTEND_URL = 'http://localhost:3000';
+  const MOCK_RESET_PASSWORD_TTL = 900;
 
   const mockJwtPayload: JwtPayload = {
     id: '1',
@@ -72,9 +77,16 @@ describe('UserService', () => {
       publish: jest.fn(),
     };
 
+    // Explicitly mock config per key
     configService = {
-      get: jest.fn().mockReturnValue(900),
-      getOrThrow: jest.fn().mockReturnValue('http://localhost:3000'),
+      get: jest.fn((key: string, defaultValue?: unknown) => {
+        if (key === 'SADMIN_TOKEN_RESET_PASSWORD_TTL') return MOCK_RESET_PASSWORD_TTL;
+        return defaultValue;
+      }),
+      getOrThrow: jest.fn((key: string) => {
+        if (key === 'FRONTEND_URL') return MOCK_FRONTEND_URL;
+        throw new Error(`Missing config: ${key}`);
+      }),
     };
 
     eventEmitter = { emit: jest.fn() };
@@ -90,10 +102,14 @@ describe('UserService', () => {
     }).compile();
 
     service = module.get<UserService>(UserService);
+
+    // Call onModuleInit so config (frontEndUrl, ttl) is loaded for every test
+    service.onModuleInit();
   });
 
   afterEach(async () => {
     await module.close();
+    jest.clearAllMocks();
   });
 
   function mockQueryBuilder(overrides: { getRawOne?: any; getOne?: any; getMany?: any; getCount?: any }) {
@@ -121,6 +137,7 @@ describe('UserService', () => {
 
   describe('onModuleInit', () => {
     it('should load config values', () => {
+      // onModuleInit already runs in beforeEach; call again to assert explicitly
       service.onModuleInit();
       expect(configService.getOrThrow).toHaveBeenCalledWith('FRONTEND_URL');
       expect(configService.get).toHaveBeenCalledWith('SADMIN_TOKEN_RESET_PASSWORD_TTL', 900);
@@ -201,6 +218,7 @@ describe('UserService', () => {
 
       const result = await service.createUser(userData, mockJwtPayload);
 
+      // Assert the mocked data is passed correctly
       expect(userRepository.create).toHaveBeenCalledWith(
         expect.objectContaining({
           parentId: '1',
@@ -220,14 +238,32 @@ describe('UserService', () => {
     });
 
     it('should create user without current user (no event emitted)', async () => {
+      const createdUser = {
+        id: '2',
+        parentId: null,
+        email: userData.email,
+        name: userData.name,
+        passwordHash: 'abc',
+        role: userData.role,
+        status: UserStatusEnum.ACTIVE,
+      };
       userRepository.exists.mockResolvedValue(false);
-      userRepository.create.mockReturnValue({ ...mockSafeUser });
-      userRepository.save.mockResolvedValue({ ...mockSafeUser });
+      userRepository.create.mockReturnValue(createdUser);
+      userRepository.save.mockResolvedValue(createdUser);
 
-      await service.createUser(userData, null);
+      const result = await service.createUser(userData, null);
 
       expect(userRepository.create).toHaveBeenCalledWith(expect.objectContaining({ parentId: null }));
       expect(eventEmitter.emit).not.toHaveBeenCalled();
+      // Result must include the newly mocked data
+      expect(result).toEqual({
+        id: createdUser.id,
+        email: createdUser.email,
+        name: createdUser.name,
+        parentId: createdUser.parentId,
+        role: createdUser.role,
+        status: createdUser.status,
+      });
     });
   });
 
@@ -405,11 +441,11 @@ describe('UserService', () => {
       const result = await service.generateResetPasswordUrl('2');
 
       expect(redisService.set).toHaveBeenCalledWith(
-        `token:${mockSafeUser.email}`,
+        RedisKey.forgotPasswordToken(mockSafeUser.email),
         expect.any(String),
         expect.any(Number),
       );
-      expect(result).toContain('/reset-password?token=');
+      expect(result).toContain(`${MOCK_FRONTEND_URL}/reset-password?token=`);
       expect(result).toContain(`email=${mockSafeUser.email}`);
     });
 

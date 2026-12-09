@@ -1,5 +1,6 @@
 import { RedisPipelineMock, RedisServiceMock } from '@/redis/constants/redis.data.mock';
 import { RedisService } from '@/redis/redis.service';
+import { RedisKey } from '@/shared/utils/redis-key.util';
 import { ConfigService } from '@nestjs/config';
 import { Test, TestingModule } from '@nestjs/testing';
 import { TelemetryLatestData } from './constants/telemetry.data';
@@ -152,7 +153,7 @@ describe('DeviceLatestMetricCacheService', () => {
 
       await service.saveMulti(deviceId, data);
 
-      const hKey = `dvltmetric-cache-${deviceId}`;
+      const hKey = RedisKey.deviceLatestMetric(deviceId);
       expect(mockPipeline.hset).toHaveBeenCalledWith(hKey, {
         temp: JSON.stringify({ timestamp: 1000, value: 25 }),
         humidity: JSON.stringify({ timestamp: 2000, value: 60 }),
@@ -203,7 +204,7 @@ describe('DeviceLatestMetricCacheService', () => {
 
       await service.saveMultiEntity(entities);
 
-      const hKey = `dvltmetric-cache-${deviceId}`;
+      const hKey = RedisKey.deviceLatestMetric(deviceId);
       expect(mockProcessTelemetryRawData).toHaveBeenCalledTimes(2);
       expect(mockPipeline.hset).toHaveBeenCalledWith(hKey, {
         temp: JSON.stringify({ timestamp: now.getTime(), value: 25 }),
@@ -283,7 +284,7 @@ describe('DeviceLatestMetricCacheService', () => {
 
       await service.getMulti(deviceId, ['temp']);
 
-      expect(redisService.redisClient.hgetall).toHaveBeenCalledWith(`dvltmetric-cache-${deviceId}`);
+      expect(redisService.redisClient.hgetall).toHaveBeenCalledWith(RedisKey.deviceLatestMetric(deviceId));
     });
   });
 
@@ -300,7 +301,11 @@ describe('DeviceLatestMetricCacheService', () => {
     it('should hdel with hKey and all keys', async () => {
       await service.deleteMulti(deviceId, ['temp', 'humidity']);
 
-      expect(redisService.redisClient.hdel).toHaveBeenCalledWith(`dvltmetric-cache-${deviceId}`, 'temp', 'humidity');
+      expect(redisService.redisClient.hdel).toHaveBeenCalledWith(
+        RedisKey.deviceLatestMetric(deviceId),
+        'temp',
+        'humidity',
+      );
     });
   });
 });

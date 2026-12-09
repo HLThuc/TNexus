@@ -36,6 +36,7 @@ describe('EventService', () => {
   let userEventPointerRepo: {
     findOne: jest.Mock;
     query: jest.Mock;
+    createQueryBuilder: jest.Mock;
   };
   let userService: { getIdAndManagerIds: jest.Mock };
   let eventEmitter: { emit: jest.Mock };
@@ -97,6 +98,7 @@ describe('EventService', () => {
     userEventPointerRepo = {
       findOne: jest.fn(),
       query: jest.fn(),
+      createQueryBuilder: jest.fn(),
     };
 
     userService = { getIdAndManagerIds: jest.fn() };
@@ -428,15 +430,30 @@ describe('EventService', () => {
   // markAllAsRead
   // =========================================================
   describe('markAllAsRead', () => {
-    it('should upsert pointer with currentUser id and uptoId', async () => {
-      userEventPointerRepo.query.mockResolvedValue(undefined);
+    it('should upsert pointer via query builder with currentUser id and uptoId', async () => {
+      const execute = jest.fn().mockResolvedValue(undefined);
+      const qb = {
+        insert: jest.fn().mockReturnThis(),
+        values: jest.fn().mockReturnThis(),
+        orUpdate: jest.fn().mockReturnThis(),
+        execute,
+      };
+      userEventPointerRepo.createQueryBuilder = jest.fn().mockReturnValue(qb);
 
       await service.markAllAsRead(mockJwtPayload, '99');
 
-      expect(userEventPointerRepo.query).toHaveBeenCalledWith(
-        expect.stringContaining('INSERT INTO "user_event_pointers"'),
-        [mockJwtPayload.id, '99'],
-      );
+      expect(userEventPointerRepo.createQueryBuilder).toHaveBeenCalledWith('uep');
+      expect(qb.insert).toHaveBeenCalled();
+      expect(qb.values).toHaveBeenCalledWith({
+        userId: mockJwtPayload.id,
+        lastEventId: '99',
+      });
+      expect(qb.orUpdate).toHaveBeenCalledWith(['last_event_id'], ['user_id'], {
+        overwriteCondition: {
+          where: `EXCLUDED.last_event_id > uep.last_event_id`,
+        },
+      });
+      expect(execute).toHaveBeenCalled();
     });
   });
 });

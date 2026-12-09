@@ -8,6 +8,7 @@ import { ExceptionMessages } from '@/shared/data/common.constant';
 import { AttributeScopeToWsChanel } from '@/shared/data/common.data';
 import { MockTransactionManager } from '@/shared/data/common.data.mock';
 import { CompareOperatorEnum } from '@/shared/data/common.enum';
+import { RedisKey } from '@/shared/utils/redis-key.util';
 import { UserRoleEnum, UserStatusEnum } from '@/users/constants/user.data';
 import { BadGatewayException, BadRequestException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -276,16 +277,6 @@ describe('AttributeService', () => {
   });
 
   // =========================================================
-  // deleteCacheMetrics
-  // =========================================================
-  describe('deleteCacheMetrics', () => {
-    it('should call redis del with correct key', async () => {
-      await service.deleteCacheMetrics(deviceId, scope);
-      expect(redisService.del).toHaveBeenCalledWith(`att-limit-${deviceId}-${scope}`);
-    });
-  });
-
-  // =========================================================
   // saveAttribute
   // =========================================================
   describe('saveAttribute', () => {
@@ -461,7 +452,7 @@ describe('AttributeService', () => {
       });
       expect(mockPublishWebsocketMessage).toHaveBeenCalled();
       expect(ruleService.checkDeleteThreshold).toHaveBeenCalledWith(deviceId, scope, query.metricName);
-      expect(redisService.del).toHaveBeenCalledWith(`att-limit-${deviceId}-${scope}`);
+      expect(redisService.del).toHaveBeenCalledWith(RedisKey.attributeLimit(deviceId, scope));
     });
 
     it('should return false when delete affected 0 rows', async () => {

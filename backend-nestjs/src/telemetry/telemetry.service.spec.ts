@@ -6,6 +6,7 @@ import { RuleService } from '@/rules/rule.service';
 import { ExceptionMessages } from '@/shared/data/common.constant';
 import { MockTransactionManager } from '@/shared/data/common.data.mock';
 import { CompareOperatorEnum, OrderByEnum, TelemetryScopeEnum } from '@/shared/data/common.enum';
+import { RedisKey } from '@/shared/utils/redis-key.util';
 import { UserRoleEnum, UserStatusEnum } from '@/users/constants/user.data';
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -293,7 +294,7 @@ describe('TelemetryService', () => {
   describe('deleteCacheMetrics', () => {
     it('should call redis del with correct key', async () => {
       await service.deleteCacheMetrics(deviceId);
-      expect(redisService.del).toHaveBeenCalledWith(`tl-limit-${deviceId}`);
+      expect(redisService.del).toHaveBeenCalledWith(RedisKey.telemetryLimit(deviceId));
     });
   });
 
@@ -585,7 +586,7 @@ describe('TelemetryService', () => {
 
       await service.deleteTelemetryData(mockJwtPayload, deviceId, metricNames);
 
-      expect(redisService.del).toHaveBeenCalledWith(`tl-limit-${deviceId}`);
+      expect(redisService.del).toHaveBeenCalledWith(RedisKey.telemetryLimit(deviceId));
     });
 
     it('should update old metrics and insert new deleted metrics in transaction', async () => {

@@ -1,119 +1,166 @@
-# TNexus Project
+# TNexus
 
-## App/System versions
+TNexus is an IoT platform for managing devices, attributes, telemetry, events, dashboards, MQTT communication, and rule-based automation.
 
-| name       | description    | version   |
-| ---------- | -------------- | --------- |
-| mosquitto  | mqtt broker    | 2.0.18    |
-| node       | backend        | 22.23.3   |
-| redis      | cache, pub/sub | 7.4.7     |
-| postgreSQL | database       | 16.15     |
-| docker     |                | 29.9.1    |
-| ubuntu     | host OS        | 24.04 LTS |
+## Highlights
 
-## Docker Images
+- JWT authentication, authorization, account management, and password recovery
+- Device ownership, status tracking, attributes, and telemetry
+- Real-time events, dashboards, and WebSocket updates
+- MQTT device communication, RPC, rules, and queued background work
+- Redis-backed caching, queues, pub/sub, distributed coordination, and rate limiting
+- PostgreSQL with TimescaleDB, Caddy routing, Docker Compose deployment, and health checks
 
-| service   | image                                            |
-| --------- | ------------------------------------------------ |
-| backend   | node:22-alpine                                   |
-| worker    | node:22-alpine                                   |
-| caddy     | caddy:2-alpine                                   |
-| mosquitto | iegomez/mosquitto-go-auth:3.0.0-mosquitto_2.0.18 |
-| redis     | redis/redis-stack-server:7.4.0-v8                |
-| postgres  | timescale/timescaledb:2.30.1-pg16                |
+## Technology
 
-## How to deploy
+| Area             | Technology                                     |
+| ---------------- | ---------------------------------------------- |
+| Frontend         | Vue 3.5, Vite 8, TypeScript, Pinia, Vue Router |
+| Backend          | NestJS 11, TypeScript, Node.js 22              |
+| Database         | PostgreSQL 16 with TimescaleDB                 |
+| Cache and queues | Redis 7.4, BullMQ                              |
+| Messaging        | Eclipse Mosquitto MQTT broker                  |
+| Web access       | Caddy, REST API, Swagger, WebSockets           |
+| Runtime          | Docker Compose                                 |
 
-- Clone this repository to the host:
+## Architecture
 
-```bash
-  git clone https://github.com/HLThuc/TNexus.git
+```mermaid
+flowchart LR
+    Browser[Vue 3 frontend]
+    Caddy[Caddy]
+    API[NestJS API]
+    Worker[NestJS worker]
+    PG[(PostgreSQL / TimescaleDB)]
+    Redis[(Redis)]
+    MQTT[MQTT broker]
+    Device[IoT device]
+
+    Browser -->|HTTP /api/v1| Caddy --> API
+    Browser <-->|WebSocket /ws/v1| Worker
+    Device -->|Telemetry, attributes, RPC| MQTT --> Worker
+    API --> PG
+    Worker --> PG
+    API <--> Redis
+    Worker <--> Redis
 ```
 
-- In the host terminal, run the following script to create the necessary files for running:
+The API process serves REST endpoints and Swagger. The worker process handles MQTT callbacks, WebSockets, queues, scheduled tasks, email, and RPC. See [Architecture](docs/architecture.md) for the request flows and process responsibilities.
+
+## Local Setup
+
+Requirements:
+
+- Docker Engine with Docker Compose
+- Git
+
+From the project root, create local environment files:
 
 ```bash
-  bash scripts/sync-config.sh
+cp .env.example .env
+cp backend-nestjs/.env.example backend-nestjs/.env
+cp frontend-vuejs/.env.example frontend-vuejs/.env
 ```
 
-- Generate JWT_ACCESS_SECRET and JWT_REFRESH_SECRET for the `/opt/TNexus/backend-nestjs/.env` file:
+Replace the example credentials and secrets before using the application. Docker builds and development volumes install dependencies inside the containers, so package installation on the host is not required.
+
+Start the complete stack:
 
 ```bash
-  bash scripts/gen-secret.sh
+docker compose up -d --build
 ```
 
-- Edit the environment variables in `/opt/TNexus/.env` and `/opt/TNexus/backend-nestjs/.env`.
-- Run the following script to set up the deployer user for GitHub Actions (CI/CD):
+Local endpoints:
+
+| Service        | Default address                  |
+| -------------- | -------------------------------- |
+| Frontend       | `http://localhost:8080`          |
+| REST API       | `http://localhost:3000/api/v1`   |
+| Swagger        | `http://localhost:3000/api-docs` |
+| WebSocket      | `ws://localhost:4000/ws/v1`      |
+| PostgreSQL     | `localhost:5432`                 |
+| Redis          | `localhost:6379`                 |
+| MQTT TCP       | `localhost:1883`                 |
+| MQTT WebSocket | `localhost:9001`                 |
+
+Ports can be changed with the variables in `.env`.
+
+## Development Commands
 
 ```bash
-  bash scripts/deploy.sh
+docker compose logs -f backend worker frontend
 ```
-
-- After it runs successfully, some necessary variables will be printed in the terminal. Create these variables in `Repository secrets`:
-  - Go to the GitHub repository -> Settings -> Secrets and variables -> New repository secret, and add these variables.
-- Go to GitHub user -> Settings -> Personal access tokens -> Tokens (classic) -> Generate new token -> Generate new token (classic) -> Use this token to create a variable with the key name `GHCR_PAT` in `Repository secrets`.
-
-- Create a commit and push to trigger GitHub Actions.
-- After GitHub Actions finishes, return to the host terminal and run:
 
 ```bash
-  crontab -e
+docker compose exec worker yarn migration:run
 ```
 
-- Then add `0 * * * * /opt/TNexus/scripts/sync-cert.sh` to the cron configuration.
-
-- Update the Mosquitto certificate:
+To run the backend unit suite from the host:
 
 ```bash
-  sudo bash /opt/TNexus/scripts/sync-cert.sh
+cd backend-nestjs
+npx jest --forceExit --ci --silent --testPathIgnorePatterns='/test/'
 ```
 
-# Test
+## Testing
 
-- unit test
+The backend Jest suite discovers `*.spec.ts` files under `backend-nestjs/src`. The repository also includes optional k6 smoke, IoT workload, fixed-rate, and stress scripts. Unit tests and k6 commands are documented in [Testing](docs/testing.md).
 
-```bash
-npx jest user.service.spec.ts --forceExit
-npx jest device.service.spec.ts
-npx jest auth.service.spec.ts --forceExit
-npx jest attribute.service.spec.ts --forceExit
-npx jest telemetry.service.spec.ts --forceExit
-npx jest telemetry-batch.service.spec.ts --forceExit
-npx jest device-latest-metric-cache.service.spec.ts --forceExit
-npx jest mqtt.service.spec.ts --forceExit
-npx jest rpc.service.spec.ts --forceExit
-npx jest redis.service.spec.ts --forceExit
-npx jest event.service.spec.ts --forceExit
-npx jest rule.service.spec.ts --forceExit
-npx jest rule.shared.service.spec.ts --forceExit
-npx jest dashboard.service.spec.ts --forceExit
-npx jest email.service.spec.ts
-npx jest common.util.spec.ts
-npx jest distributed-lock.util.spec.ts
-npx jest mqtt.worker.service.spec.ts --forceExit
-npx jest clean-database.cron.spec.ts --forceExit
-npx jest flush-telemetry.cron.spec.ts --forceExit
-npx jest websocket.service.spec.ts --forceExit
-npx jest rule-queue.service.spec.ts --forceExit
-npx jest rule-queue.shared.service.spec.ts --forceExit
-npx jest rule-queue.worker.spec.ts --forceExit
-npx jest is-safe-object.decorator.spec.ts
-npx jest common.decorator.spec.ts
-npx jest is-future.decorator.spec.ts
-npx jest is-timezone.decorator.spec.ts
-npx jest attribute.dto.spec.ts
-npx jest dashboard.dto.spec.ts
-npx jest device.dto.spec.ts
-npx jest event.dto.spec.ts
-npx jest rpc.dto.spec.ts
-npx jest rule.dto.spec.ts
-npx jest telemetry.dto.spec.ts
-npx jest user.dto.spec.ts
-```
+Do not use production credentials or run stress profiles against production without an approved test plan.
 
-- **Stress test with k6**: [View README →](backend-nestjs/test/k6/README.md)
+## Production Deployment
 
-## TODO
+Production deployment uses `.github/workflows/deploy.yml`, `docker-compose.prod.yml`, Docker images in GHCR, and a restricted SSH deploy user.
 
-- check redis search performance
-- refactor const like rediskey, redis channel, ...
+The workflow:
+
+1. Runs backend unit tests.
+2. Builds and pushes backend, frontend, and Mosquitto images.
+3. Copies the production configuration to `/opt/TNexus`.
+4. Logs in to GHCR and pulls the images.
+5. Recreates changed Compose containers.
+6. Waits for PostgreSQL and runs `migration:run:prod`.
+7. Prunes unused images and prints Compose status.
+
+Required GitHub Actions secrets are listed in [Operations](docs/operations.md):
+
+- `VPS_HOST`
+- `VPS_PORT`
+- `VPS_USER`
+- `VPS_SSH_KEY`
+- `GHCR_PAT`
+
+For production hosts, configure `/opt/TNexus/.env`, `/opt/TNexus/backend-nestjs/.env`, and `/opt/TNexus/frontend-vuejs/.env`. Do not commit real secrets.
+
+## Documentation
+
+| Topic                       | Link                                                           |
+| --------------------------- | -------------------------------------------------------------- |
+| Documentation index         | [docs/README.md](docs/README.md)                               |
+| Architecture                | [docs/architecture.md](docs/architecture.md)                   |
+| Features                    | [docs/features.md](docs/features.md)                           |
+| Operations                  | [docs/operations.md](docs/operations.md)                       |
+| Testing                     | [docs/testing.md](docs/testing.md)                             |
+| Backend conventions         | [docs/CONVENTIONS.md](docs/CONVENTIONS.md)                     |
+| WebSocket protocol          | [docs/websocket.md](docs/websocket.md)                         |
+| Entity relationship diagram | [docs/ERD.drawio](docs/ERD.drawio)                             |
+| Dashboard custom HTML       | [docs/dashboard-custom-html.md](docs/dashboard-custom-html.md) |
+
+## Backend Modules
+
+| Module         | Documentation                                            |
+| -------------- | -------------------------------------------------------- |
+| Attributes     | [docs/backend/Attributes.md](docs/backend/Attributes.md) |
+| Authentication | [docs/backend/Auth.md](docs/backend/Auth.md)             |
+| Dashboards     | [docs/backend/Dashboard.md](docs/backend/Dashboard.md)   |
+| Devices        | [docs/backend/Devices.md](docs/backend/Devices.md)       |
+| Events         | [docs/backend/Events.md](docs/backend/Events.md)         |
+| MQTT           | [docs/backend/Mqtt.md](docs/backend/Mqtt.md)             |
+| Queue          | [docs/backend/Queue.md](docs/backend/Queue.md)           |
+| Rate limiting  | [docs/backend/RateLimit.md](docs/backend/RateLimit.md)   |
+| Redis          | [docs/backend/Redis.md](docs/backend/Redis.md)           |
+| RPC            | [docs/backend/Rpc.md](docs/backend/Rpc.md)               |
+| Rules          | [docs/backend/Rules.md](docs/backend/Rules.md)           |
+| Telemetry      | [docs/backend/Telemetry.md](docs/backend/Telemetry.md)   |
+| Users          | [docs/backend/Users.md](docs/backend/Users.md)           |
+| Worker         | [docs/backend/Worker.md](docs/backend/Worker.md)         |

@@ -67,6 +67,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   private logger = new Logger(RedisService.name);
   private client!: Redis;
   private pubSubClient!: Redis;
+  private unsubscribeSet: Set<string> = new Set<string>();
 
   /**
    * Map to store Pub/Sub message handlers by channel and client ID
@@ -100,6 +101,11 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     this.pubSubClient.on('message', (c, m) => {
       this.onMessage(c, m).catch((reason) => this.logger.error(`redis on message error: ${reason}`));
     });
+    this.pubSubClient.on('ready', () => {
+      this.onPubsubClientReady().catch((err) =>
+        this.logger.error(`error when handling on pubsub ready callback: ${err}`),
+      );
+    });
     this.pubSubClient.on('error', (err) => this.logger.error(`redis pubsub error: ${err}`));
   }
 
@@ -116,6 +122,17 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
       await this.pubSubClient.quit();
     } catch (err) {
       this.logger.error(err);
+    }
+  }
+
+  private async onPubsubClientReady() {
+    for (const channel of this.unsubscribeSet.values()) {
+      try {
+        await this.pubSubClient.unsubscribe(channel);
+        this.unsubscribeSet.delete(channel);
+      } catch (err) {
+        this.logger.error(`failed to unsub from channel ${channel} with error: ${err}`);
+      }
     }
   }
 
@@ -169,6 +186,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
       }
     }
     this.mapPubSubOnMsg.get(channel)?.add(onMsgCb);
+    this.unsubscribeSet.delete(channel);
     return {
       channel,
       unsubscribe: async () => {
@@ -189,6 +207,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
       try {
         await this.pubSubClient.unsubscribe(channel);
       } catch (err) {
+        this.unsubscribeSet.add(channel);
         this.logger.error(`unsubscribe ${channel} failed: ${err}`);
       }
     }
@@ -283,7 +302,12 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
    * Get a key value
    */
   async get(key: string): Promise<string | null> {
-    return await this.client.get(key);
+    try {
+      return await this.client.get(key);
+    } catch (err) {
+      this.logger.error(`unable to call redis get: ${err}`);
+      return null;
+    }
   }
 
   /**

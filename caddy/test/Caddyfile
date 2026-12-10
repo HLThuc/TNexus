@@ -8,7 +8,7 @@ http://api.localhost {
 
     reverse_proxy backend:3456 {
         lb_policy round_robin
-        health_uri /health
+        health_uri /internal/health/ready
         health_interval 10s
         health_timeout 3s
     }

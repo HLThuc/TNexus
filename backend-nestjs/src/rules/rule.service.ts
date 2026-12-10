@@ -262,13 +262,14 @@ export class RuleService implements OnApplicationBootstrap {
    * @param currentUser JwtPayload of the current user
    */
   async deleteRule(ruleId: string, currentUser: JwtPayload): Promise<void> {
-    await this.validateRuleOwnership(ruleId, currentUser);
+    const rule = await this.validateRuleOwnership(ruleId, currentUser);
     const res = await this.ruleRepository.delete({
       id: ruleId,
     });
     if (res.affected === 0) {
       throw new ForbiddenException(ExceptionMessages.DELETE_RULE_FAILED);
     }
+    this.eventEmitter.emit(RuleDeletedEvent.EVENT, new RuleDeletedEvent(rule));
   }
 
   /**

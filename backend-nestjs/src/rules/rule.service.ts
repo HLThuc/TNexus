@@ -14,7 +14,8 @@ import {
   Injectable,
   InternalServerErrorException,
   Logger,
-  OnApplicationBootstrap,
+  OnModuleDestroy,
+  OnModuleInit,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -35,9 +36,10 @@ import { RuleUpdatedEvent } from './events/rule-updated.event';
  * Handles rule creation, update, deletion, and threshold checking
  */
 @Injectable()
-export class RuleService implements OnApplicationBootstrap {
+export class RuleService implements OnModuleInit, OnModuleDestroy {
   private logger = new Logger(RuleService.name);
   private maxRulePerUser: number = 10;
+  private flushAndRecreCb = () => this.flushAllAndRecreate();
 
   constructor(
     @InjectRepository(Rule)
@@ -58,10 +60,14 @@ export class RuleService implements OnApplicationBootstrap {
    * Initialize service on application bootstrap
    * Reloads active rules from database to Redis
    */
-  async onApplicationBootstrap() {
+  async onModuleInit() {
     this.logger.log('Server started! Reloading active rules sequentially...');
     this.maxRulePerUser = +this.configService.get<number>('MAX_RULE_PER_USER', 10);
-    await this.redisService.subscribeOnReadyEvent(() => this.flushAllAndRecreate());
+    await this.redisService.subscribeOnReadyEvent(this.flushAndRecreCb);
+  }
+
+  onModuleDestroy() {
+    this.redisService.unsubscribeOnReadyEvent(this.flushAndRecreCb);
   }
 
   /**

@@ -8,6 +8,7 @@ import {
   Injectable,
   InternalServerErrorException,
   Logger,
+  OnModuleDestroy,
   OnModuleInit,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -21,13 +22,16 @@ import { TelemetryBodyData } from './constants/telemetry.data';
  * managing the flush process.
  */
 @Injectable()
-export class TelemetryBatchService implements OnModuleInit {
+export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
   private readonly FLUSH_TELEMTRY_CHANEL = 'flush-telemetry-chanel';
   private logger = new Logger(TelemetryBatchService.name);
   private flushBatchSize: number = 500;
   private maxBatchSize: number = 2500;
   private flushIntervalSecond: number = 5;
   private flushRetryTime: number = 0;
+  private idxExecutionCb = async () => {
+    await this.indexTelemetryHash();
+  };
 
   constructor(
     private readonly configService: ConfigService,
@@ -41,8 +45,15 @@ export class TelemetryBatchService implements OnModuleInit {
     if (this.flushRetryTime <= 0) this.flushRetryTime = 1;
 
     this.maxBatchSize = this.flushBatchSize * 50;
+    await this.redisService.subscribeOnReadyEvent(this.idxExecutionCb);
+  }
 
-    // creates a RediSearch index for efficient telemetry data querying.
+  onModuleDestroy() {
+    this.redisService.unsubscribeOnReadyEvent(this.idxExecutionCb);
+  }
+
+  // creates a RediSearch index for efficient telemetry data querying.
+  private async indexTelemetryHash(): Promise<void> {
     try {
       // prettier-ignore
       await this.redisService.redisClient.call(
@@ -65,6 +76,7 @@ export class TelemetryBatchService implements OnModuleInit {
         this.logger.error('Error creating index:', err);
       }
     }
+    this.logger.log('telemetry data has been indexed');
   }
 
   /**

@@ -34,17 +34,8 @@ export class RedisKey {
   static ruleThreshold(deviceId: string, scope: TelemetryScopeEnum | AttributeScopeEnum, metricName: string): string {
     return `threshold:${deviceId}:${scope}:${metricName}`;
   }
-  static ruleJobId(ruleId: string): string {
-    return `rule:${ruleId}`;
-  }
-  static ruleScheduleJobId(ruleId: string): string {
-    return `rule-schedule:${ruleId}`;
-  }
   static ruleMetadata(ruleId: string): string {
     return `rule:meta:${ruleId}`;
-  }
-  static genRuleActionJobId(ruleId: string): string {
-    return `ra:${ruleId}:${crypto.randomUUID().substring(0, 8)}`;
   }
   static genTelemetryKey(deviceId: string): string {
     return `tlq:${deviceId}${randomUUID()}`;
@@ -54,6 +45,16 @@ export class RedisKey {
   }
   static deviceStatusInterval(deviceId: string): string {
     return `atti:${deviceId}`;
+  }
+  // bullmq jobid
+  static ruleJobId(ruleId: string): string {
+    return `rule-${ruleId}`;
+  }
+  static ruleScheduleJobId(ruleId: string): string {
+    return `rulesch-${ruleId}`;
+  }
+  static genRuleActionJobId(ruleId: string): string {
+    return `ra:${ruleId}-${crypto.randomUUID().substring(0, 8)}`;
   }
 }
 

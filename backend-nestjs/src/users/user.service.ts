@@ -7,7 +7,14 @@ import { CursorBasedPagiResponse, PaginationResponse } from '@/shared/dto/pagina
 import { EventUtil } from '@/shared/utils/event.util';
 import { RedisKey } from '@/shared/utils/redis-key.util';
 import { deleteWeboskcetTopic } from '@/shared/utils/websocket.ultil';
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  OnModuleInit,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -19,6 +26,7 @@ import { User } from './entities/user.entity';
 
 @Injectable()
 export class UserService implements OnModuleInit {
+  private readonly logger = new Logger(UserService.name);
   private superAdminId: string | null = null;
   private sadminTokenResetPasswordTtl: number = 0;
   private frontEndUrl: string = '';
@@ -76,9 +84,7 @@ export class UserService implements OnModuleInit {
   async createUser(payload: CreateUserData, currentUser: JwtPayload | null): Promise<SafeUser> {
     if (!payload.role) payload.role = UserRoleEnum.USER;
     if (currentUser && UserRoleMap[currentUser.role] >= UserRoleMap[payload.role]) {
-      throw new ForbiddenException(
-        `The '${currentUser.role}' role account does not have sufficient authority to create an account with the '${payload.role}' role.`,
-      );
+      throw new ForbiddenException(ExceptionMessages.NO_PERMISSION);
     }
     const { email, name, password, role } = payload;
     const parentId = currentUser ? currentUser.id : null;
@@ -138,17 +144,8 @@ export class UserService implements OnModuleInit {
    * @param {UserRoleEnum} currentRole - The role of the current user performing the action.
    * @returns {Promise<SafeUser>} The updated user's safe representation.
    */
-  async rename(id: string, newName: string, currentRole: UserRoleEnum): Promise<SafeUser> {
-    const user = await this.findById(id);
-    if (!user) {
-      throw new NotFoundException(ExceptionMessages.USER_ID_AVAILABLE);
-    }
-    // Check if the current role has sufficient authority to perform the action.
-    if (UserRoleMap[currentRole] > UserRoleMap[user.role]) {
-      throw new ForbiddenException(
-        `The '${currentRole}' role account does not have sufficient authority to rename the account with the '${user.role}' role.`,
-      );
-    }
+  async rename(id: string, newName: string, currentUser: JwtPayload): Promise<SafeUser> {
+    const user = await this.validateManagerAndGet(currentUser, id);
     const res = await this.userRepository.update(id, { name: newName });
     if (res.affected === 0) {
       throw new BadRequestException(ExceptionMessages.UPDATE_USER_NAME_FAILED);
@@ -163,20 +160,8 @@ export class UserService implements OnModuleInit {
    * @param {JwtPayload | undefined} currentUser - Optional current authenticated user context.
    * @returns {Promise<SafeUser>} The safe representation of the user's information.
    */
-  async getUserInfo(id: string, currentUser?: JwtPayload): Promise<SafeUser> {
-    function thr() {
-      throw new ForbiddenException(ExceptionMessages.NO_AUTHORITY_FOR_USER);
-    }
-    // If there is a current user and they are not the target user,
-    // check if they have sufficient permissions.
-    if (currentUser && currentUser.id !== id && currentUser.role !== UserRoleEnum.SUPER_ADMIN) {
-      if (currentUser.role === UserRoleEnum.USER) thr();
-      const user = await this.validateAndGetUser(id);
-      if (user.parentId !== currentUser.id) thr();
-      return user;
-    }
-    // Otherwise, validate and get the user directly.
-    return await this.validateAndGetUser(id);
+  async getUserInfo(id: string, currentUser: JwtPayload): Promise<SafeUser> {
+    return await this.validateManagerAndGet(currentUser, id);
   }
 
   /**
@@ -344,15 +329,7 @@ export class UserService implements OnModuleInit {
    * @returns {Promise<boolean>} True if deletion was successful.
    */
   async deleteUser(id: string, currentUser: JwtPayload): Promise<boolean> {
-    const deletingUser = await this.findById(id);
-    if (!deletingUser) {
-      throw new NotFoundException(ExceptionMessages.USER_ID_NOT_AVAILABLE);
-    }
-
-    // Check permissions for user deletion
-    if (UserRoleMap[currentUser.role] > UserRoleMap[deletingUser.role]) {
-      throw new ForbiddenException(ExceptionMessages.NO_PERMISSION);
-    }
+    const deletingUser = await this.validateManagerAndGet(currentUser, id);
 
     const res = await this.userRepository.softDelete(id);
     if (res.affected === 0) {
@@ -360,7 +337,11 @@ export class UserService implements OnModuleInit {
     }
 
     // Clean up related data
-    await this.redisService.redisClient.hdel('user-deleted', id);
+    try {
+      await this.redisService.redisClient.hdel('user-deleted', id);
+    } catch (err) {
+      this.logger.error(`error when hset user delete to redis: ${err}`);
+    }
     await deleteWeboskcetTopic(this.redisService, id);
 
     EventUtil.pushEvent(
@@ -479,6 +460,28 @@ export class UserService implements OnModuleInit {
     const validatingUser = await this.validateAndGetUser(validatingUserId);
     // Check if the current user has permission via parent ID relationship
     if (validatingUser.parentId !== currentUser.id) thr();
+  }
+
+  /**
+   * Validates that the current user has authority to manage a specific user and return validating user.
+   * @param {JwtPayload} currentUser - The current authenticated user context.
+   * @param {string} validatingUserId - The ID of the user being validated for management rights.
+   * @returns {Promise<void>} Throws an exception if validation fails, otherwise returns validating user.
+   */
+  async validateManagerAndGet(currentUser: JwtPayload, validatingUserId: string): Promise<SafeUser> {
+    function thr() {
+      throw new ForbiddenException(ExceptionMessages.NO_AUTHORITY_FOR_USER);
+    }
+    const validatingUser = await this.validateAndGetUser(validatingUserId);
+    // Allow super admin or self
+    if (currentUser.id === validatingUserId || currentUser.role === UserRoleEnum.SUPER_ADMIN) {
+      return validatingUser;
+    }
+    // User role is not allowed to manage other users
+    if (currentUser.role === UserRoleEnum.USER) thr();
+    // Check if the current user has permission via parent ID relationship
+    if (validatingUser.parentId !== currentUser.id) thr();
+    return validatingUser;
   }
 
   /**

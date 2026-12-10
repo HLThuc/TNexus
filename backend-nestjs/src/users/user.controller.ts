@@ -86,7 +86,7 @@ export class UserController {
     },
   })
   async getCurrentUserInfo(@CurrentUser() currentUser: CurrentUserDto): Promise<{ success: boolean; data: SafeUser }> {
-    const userInfo = await this.userService.getUserInfo(currentUser.id);
+    const userInfo = await this.userService.getUserInfo(currentUser.id, currentUser);
     return {
       success: true,
       data: userInfo,
@@ -299,7 +299,7 @@ export class UserController {
     @Body() newName: RenameDto,
     @CurrentUser() currentUser: CurrentUserDto,
   ): Promise<{ success: boolean; data: SafeUser }> {
-    const updatedUser = await this.userService.rename(param.id, newName.name, currentUser.role);
+    const updatedUser = await this.userService.rename(param.id, newName.name, currentUser);
     return {
       success: true,
       data: updatedUser,

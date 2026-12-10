@@ -4,8 +4,6 @@ import WebSocket from 'ws';
 const WS_URL = 'ws://localhost:4000/ws/v1';
 const ws = new WebSocket(WS_URL);
 
-const TARGET_DEVICE_ID = '1';
-
 ws.on('open', () => {
   console.log('✅ Connected to WebSocket Gateway!');
   test();
@@ -33,7 +31,6 @@ async function test() {
     event: 'unsubscribe',
     data: {
       channel: 'CLIENT-ATTRIBUTE',
-      topic: TARGET_DEVICE_ID,
     },
   };
 
@@ -51,7 +48,7 @@ async function test() {
   //   return new setTimeout(() => resolve('ok'), 5_000);
   // });
   // ws.send(JSON.stringify(refreshPayload));
-  console.log(`📤 Sent subscribe request for device: ${TARGET_DEVICE_ID}`);
+  console.log(`📤 Sent subscribe request`);
 }
 
 ws.on('message', (data: WebSocket.Data) => {

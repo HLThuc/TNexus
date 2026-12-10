@@ -6,6 +6,7 @@ export interface WebsocketClient extends WebSocket {
   isAlive?: boolean;
   authTimer?: NodeJS.Timeout;
   verified?: boolean;
+  userId?: string;
 }
 
 export type WsRefreshPayload = {
@@ -20,7 +21,6 @@ export type WsSubscribePayload = {
 
 export type wsUnsubscribePayload = {
   channel?: string;
-  topic?: string;
 };
 
 export interface BaseWsBoardcastBody {

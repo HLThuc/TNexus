@@ -167,6 +167,7 @@ export class WebsocketService implements OnGatewayConnection, OnGatewayDisconnec
       client.authTimer = undefined;
       client.authTimer = setTimeout(() => client.close(4001, 'Token Expired'), safeTimeoutMs);
       client.verified = true;
+      client.userId = parsedJwt.id;
     }
     const clientId = this.getClientId(channel, topic);
     if (!this.clientSubscriptions.has(clientId)) {
@@ -179,9 +180,14 @@ export class WebsocketService implements OnGatewayConnection, OnGatewayDisconnec
 
   @SubscribeMessage('unsubscribe')
   async handleUnsubscribe(client: WebsocketClient, payload: wsUnsubscribePayload): Promise<void> {
-    const { channel, topic } = payload;
-    if (!channel || !topic) return;
-    const clientId = this.getClientId(channel, topic);
+    const { channel } = payload;
+    if (!channel || !client.userId) {
+      client.send(
+        JSON.stringify({ event: 'unsubscription-failed', message: 'missing channel field or unverified client' }),
+      );
+      return;
+    }
+    const clientId = this.getClientId(channel, client.userId);
     const clients = this.clientSubscriptions.get(clientId);
     if (clients) {
       clients.delete(client);

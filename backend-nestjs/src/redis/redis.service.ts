@@ -98,7 +98,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
       }
     });
     this.client.on('close', () => {
-      this.isClientReady = true;
+      this.isClientReady = false;
     });
     this.pubSubClient = new Redis(getRedisConfig());
     this.pubSubClient.on('message', (c, m) => {

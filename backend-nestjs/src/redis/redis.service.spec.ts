@@ -3,6 +3,7 @@ import { BadGatewayException, InternalServerErrorException } from '@nestjs/commo
 import { ConfigService } from '@nestjs/config';
 import { Test, TestingModule } from '@nestjs/testing';
 import Redis from 'ioredis';
+import { RedisSubscription } from './constants/redis.data';
 import { RedisPipelineMock } from './constants/redis.data.mock';
 import { RedisService } from './redis.service';
 
@@ -11,16 +12,7 @@ jest.mock('ioredis');
 // ---------------------------------------------------------------
 // Module-level mocks
 // ---------------------------------------------------------------
-const mockRandomUUID = jest.fn();
 const mockGetRedisConfig = jest.fn();
-
-jest.mock('crypto', () => {
-  const actual: Record<string, unknown> = jest.requireActual('crypto');
-  return {
-    ...actual,
-    randomUUID: (...args: unknown[]): unknown => mockRandomUUID(...args),
-  };
-});
 
 jest.mock('@/shared/configs/redis.config', () => ({
   getRedisConfig: (...args: unknown[]): unknown => mockGetRedisConfig(...args),
@@ -61,10 +53,6 @@ function createRedisMock(): RedisMock {
   };
 }
 
-/**
- * Extract a registered handler by event name.
- * Typed to avoid `no-unsafe-assignment` from `mock.calls[i][1]`.
- */
 function getRegisteredHandler(mock: RedisMock, event: string): OnHandler {
   const call = mock.on.mock.calls.find(([evt]) => evt === event);
   if (!call) throw new Error(`No handler registered for event "${event}"`);
@@ -92,6 +80,14 @@ function createPipelineMock(execResult: unknown[]): RedisPipelineMock {
   return pipeline;
 }
 
+/**
+ * Helper: tạo callback subscribe mới (mỗi lần gọi = 1 function ref mới,
+ * đúng như closure `cleanup` mỗi lần gọi method cha).
+ */
+function makeCb(): jest.Mock<Promise<void>, [string, string]> {
+  return jest.fn<Promise<void>, [string, string]>().mockResolvedValue(undefined);
+}
+
 describe('RedisService', () => {
   let service: RedisService;
   let module: TestingModule;
@@ -113,7 +109,6 @@ describe('RedisService', () => {
     });
 
     mockGetRedisConfig.mockReturnValue({ host: 'localhost', port: 6379 });
-    mockRandomUUID.mockReset().mockReturnValue('client-uuid-1');
 
     configService = {
       get: jest.fn(),
@@ -240,9 +235,8 @@ describe('RedisService', () => {
     });
 
     it('should invoke all callbacks for a channel', async () => {
-      const cb1 = jest.fn<Promise<void>, [string, string]>().mockResolvedValue(undefined);
-      const cb2 = jest.fn<Promise<void>, [string, string]>().mockResolvedValue(undefined);
-      mockRandomUUID.mockReturnValueOnce('c1').mockReturnValueOnce('c2');
+      const cb1 = makeCb();
+      const cb2 = makeCb();
       await service.subscribe('chan', cb1);
       await service.subscribe('chan', cb2);
 
@@ -256,8 +250,7 @@ describe('RedisService', () => {
 
     it('should swallow callback errors and continue', async () => {
       const cb1 = jest.fn<Promise<void>, [string, string]>().mockRejectedValue(new Error('boom'));
-      const cb2 = jest.fn<Promise<void>, [string, string]>().mockResolvedValue(undefined);
-      mockRandomUUID.mockReturnValueOnce('c1').mockReturnValueOnce('c2');
+      const cb2 = makeCb();
       await service.subscribe('chan', cb1);
       await service.subscribe('chan', cb2);
 
@@ -267,36 +260,59 @@ describe('RedisService', () => {
 
       expect(cb2).toHaveBeenCalled();
     });
+
+    it('should not invoke callback after it has been unsubscribed', async () => {
+      const cb = makeCb();
+      const sub = await service.subscribe('chan', cb);
+      await sub.unsubscribe();
+
+      messageHandler('chan', 'payload');
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(cb).not.toHaveBeenCalled();
+    });
   });
 
   // =========================================================
-  // subscribe / unsubscribe
+  // subscribe
   // =========================================================
   describe('subscribe', () => {
     beforeEach(() => service.onModuleInit());
 
-    it('should subscribe to redis channel on first subscriber and return clientId', async () => {
-      mockRandomUUID.mockReturnValue('client-1');
-      const cb = jest.fn<Promise<void>, [string, string]>().mockResolvedValue(undefined);
+    it('should subscribe to redis channel on first subscriber and return subscription handle', async () => {
+      const cb = makeCb();
 
-      const id = await service.subscribe('chan', cb);
+      const sub = await service.subscribe('chan', cb);
 
       expect(pubSubMock.subscribe).toHaveBeenCalledWith('chan');
-      expect(id).toBe('client-1');
+      expect(sub.channel).toBe('chan');
+      expect(typeof sub.unsubscribe).toBe('function');
+    });
+
+    it('should return a new handle per subscribe call (different cb refs)', async () => {
+      const cb1 = makeCb();
+      const cb2 = makeCb();
+
+      const sub1 = await service.subscribe('chan', cb1);
+      const sub2 = await service.subscribe('chan', cb2);
+
+      expect(sub1).not.toBe(sub2);
+      expect(sub1.unsubscribe).not.toBe(sub2.unsubscribe);
     });
 
     it('should NOT re-subscribe when channel already has subscribers', async () => {
-      mockRandomUUID.mockReturnValueOnce('client-1').mockReturnValueOnce('client-2');
-      const cb = jest.fn<Promise<void>, [string, string]>().mockResolvedValue(undefined);
-      await service.subscribe('chan', cb);
-      await service.subscribe('chan', cb);
+      const cb1 = makeCb();
+      const cb2 = makeCb();
+      await service.subscribe('chan', cb1);
+      await service.subscribe('chan', cb2);
 
       expect(pubSubMock.subscribe).toHaveBeenCalledTimes(1);
     });
 
     it('should throw BadGatewayException and clean up map when subscribe fails', async () => {
       pubSubMock.subscribe.mockRejectedValueOnce(new Error('sub fail'));
-      const cb = jest.fn<Promise<void>, [string, string]>().mockResolvedValue(undefined);
+      const cb = makeCb();
 
       const promise = service.subscribe('chan', cb);
 
@@ -305,55 +321,142 @@ describe('RedisService', () => {
         ExceptionMessages.SUBSCRIBE_FAILED.replace('{channel}', 'chan').replace('{err}', 'Error: sub fail'),
       );
     });
+
+    it('should allow retry after a failed subscribe (map cleaned up)', async () => {
+      const cb = makeCb();
+      pubSubMock.subscribe.mockRejectedValueOnce(new Error('sub fail'));
+
+      await expect(service.subscribe('chan', cb)).rejects.toBeInstanceOf(BadGatewayException);
+
+      pubSubMock.subscribe.mockResolvedValueOnce(undefined);
+      const sub = await service.subscribe('chan', cb);
+
+      expect(pubSubMock.subscribe).toHaveBeenCalledTimes(2);
+      expect(sub.channel).toBe('chan');
+    });
   });
 
+  // =========================================================
+  // unsubscribe (internal + handle)
+  // =========================================================
   describe('unsubscribe', () => {
     beforeEach(() => service.onModuleInit());
 
     it('should do nothing when channel has no subscribers', async () => {
-      await service.unsubscribe('chan', 'client-x');
+      const cb = makeCb();
+
+      await service.unsubscribe('chan', cb);
 
       expect(pubSubMock.unsubscribe).not.toHaveBeenCalled();
     });
 
-    it('should do nothing when clientId not found', async () => {
-      mockRandomUUID.mockReturnValue('client-1');
-      const cb = jest.fn<Promise<void>, [string, string]>().mockResolvedValue(undefined);
-      await service.subscribe('chan', cb);
+    it('should do nothing when callback not found', async () => {
+      const cb1 = makeCb();
+      const cb2 = makeCb();
+      await service.subscribe('chan', cb1);
 
-      await service.unsubscribe('chan', 'unknown-client');
+      await service.unsubscribe('chan', cb2);
 
       expect(pubSubMock.unsubscribe).not.toHaveBeenCalled();
     });
 
-    it('should remove client and unsubscribe when last client removed', async () => {
-      mockRandomUUID.mockReturnValue('client-1');
-      const cb = jest.fn<Promise<void>, [string, string]>().mockResolvedValue(undefined);
+    it('should remove callback and unsubscribe when last callback removed', async () => {
+      const cb = makeCb();
       await service.subscribe('chan', cb);
 
-      await service.unsubscribe('chan', 'client-1');
+      await service.unsubscribe('chan', cb);
 
       expect(pubSubMock.unsubscribe).toHaveBeenCalledWith('chan');
     });
 
-    it('should NOT unsubscribe when other clients remain', async () => {
-      mockRandomUUID.mockReturnValueOnce('client-1').mockReturnValueOnce('client-2');
-      const cb = jest.fn<Promise<void>, [string, string]>().mockResolvedValue(undefined);
-      await service.subscribe('chan', cb);
-      await service.subscribe('chan', cb);
+    it('should NOT unsubscribe when other callbacks remain', async () => {
+      const cb1 = makeCb();
+      const cb2 = makeCb();
+      await service.subscribe('chan', cb1);
+      await service.subscribe('chan', cb2);
 
-      await service.unsubscribe('chan', 'client-1');
+      await service.unsubscribe('chan', cb1);
 
       expect(pubSubMock.unsubscribe).not.toHaveBeenCalled();
     });
 
+    it('should be idempotent — second call is a no-op', async () => {
+      const cb = makeCb();
+      await service.subscribe('chan', cb);
+
+      await service.unsubscribe('chan', cb);
+      await service.unsubscribe('chan', cb);
+
+      expect(pubSubMock.unsubscribe).toHaveBeenCalledTimes(1);
+    });
+
     it('should swallow unsubscribe errors', async () => {
-      mockRandomUUID.mockReturnValue('client-1');
-      const cb = jest.fn<Promise<void>, [string, string]>().mockResolvedValue(undefined);
+      const cb = makeCb();
       await service.subscribe('chan', cb);
       pubSubMock.unsubscribe.mockRejectedValueOnce(new Error('unsub fail'));
 
-      await expect(service.unsubscribe('chan', 'client-1')).resolves.toBeUndefined();
+      await expect(service.unsubscribe('chan', cb)).resolves.toBeUndefined();
+    });
+  });
+
+  // =========================================================
+  // RedisSubscription handle
+  // =========================================================
+  describe('RedisSubscription handle', () => {
+    beforeEach(() => service.onModuleInit());
+
+    it('should expose channel matching subscribe channel', async () => {
+      const cb = makeCb();
+      const sub: RedisSubscription = await service.subscribe('chan', cb);
+      expect(sub.channel).toBe('chan');
+    });
+
+    it('unsubscribe() should delegate to service.unsubscribe with same cb ref', async () => {
+      const cb = makeCb();
+      const sub = await service.subscribe('chan', cb);
+      const spy = jest.spyOn(service, 'unsubscribe');
+
+      await sub.unsubscribe();
+
+      expect(spy).toHaveBeenCalledWith('chan', cb);
+    });
+
+    it('unsubscribe() should stop message delivery to that callback', async () => {
+      const messageHandler = getRegisteredHandler(pubSubMock, 'message');
+      const cb1 = makeCb();
+      const cb2 = makeCb();
+      const sub1 = await service.subscribe('chan', cb1);
+      await service.subscribe('chan', cb2);
+
+      await sub1.unsubscribe();
+
+      messageHandler('chan', 'payload');
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(cb1).not.toHaveBeenCalled();
+      expect(cb2).toHaveBeenCalledWith('chan', 'payload');
+    });
+
+    it('unsubscribe() twice should be safe (idempotent)', async () => {
+      const cb = makeCb();
+      const sub = await service.subscribe('chan', cb);
+
+      await sub.unsubscribe();
+      await expect(sub.unsubscribe()).resolves.toBeUndefined();
+
+      expect(pubSubMock.unsubscribe).toHaveBeenCalledTimes(1);
+    });
+
+    it('unsubscribe() from one of two handles should keep channel subscribed', async () => {
+      const cb1 = makeCb();
+      const cb2 = makeCb();
+      const sub1 = await service.subscribe('chan', cb1);
+      await service.subscribe('chan', cb2);
+
+      await sub1.unsubscribe();
+
+      expect(pubSubMock.unsubscribe).not.toHaveBeenCalled();
     });
   });
 

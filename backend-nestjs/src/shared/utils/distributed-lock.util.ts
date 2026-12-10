@@ -122,7 +122,7 @@ export async function singleFlightLock<T>(
     });
     lockMap.set(lockKey, newPromise);
     // Exp = 10
-    const clientId = await redisService.subscribe(channel, async (chn: string, message: string) => {
+    const sub = await redisService.subscribe(channel, async (chn: string, message: string) => {
       if (chn === channel) {
         const msgStr = await redisService.get(message);
         let msg: MsgType<T> = {
@@ -151,7 +151,7 @@ export async function singleFlightLock<T>(
       }
       clearTimeout(timeoutTimer);
       if (lockMap.get(lockKey) === newPromise) lockMap.delete(lockKey);
-      await redisService.unsubscribe(channel, clientId);
+      await sub.unsubscribe();
     }
     return await newPromise;
   }

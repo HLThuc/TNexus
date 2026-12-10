@@ -1,3 +1,4 @@
+import { RedisSubscription } from '@/redis/constants/redis.data';
 import { RedisService } from '@/redis/redis.service';
 import { validateInstance } from '@/shared/utils/common.util';
 import { Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
@@ -7,7 +8,7 @@ import { WebsocketService } from '../websocket.service';
 
 export abstract class BaseWebsocketGateway implements OnModuleInit, OnModuleDestroy {
   protected readonly logger = new Logger('Websocket');
-  protected redisClientId: string = '';
+  protected redisClientSub?: RedisSubscription;
   constructor(
     protected readonly websocketService: WebsocketService,
     protected readonly redisService: RedisService,
@@ -20,7 +21,7 @@ export abstract class BaseWebsocketGateway implements OnModuleInit, OnModuleDest
     this.websocketService.addOnUnsubscribe(this.channel, (c: WebsocketClient, p: wsUnsubscribePayload) =>
       this.onUnsubscribe(c, p),
     );
-    this.redisClientId = await this.redisService.subscribe(this.channel, (channel: string, message: string) => {
+    this.redisClientSub = await this.redisService.subscribe(this.channel, (channel: string, message: string) => {
       try {
         if (channel === this.channel) {
           const data = validateInstance(RedisWebsocketDto, JSON.parse(message));
@@ -39,7 +40,7 @@ export abstract class BaseWebsocketGateway implements OnModuleInit, OnModuleDest
   async onModuleDestroy() {
     this.websocketService.removeCanSubscribe(this.channel);
     this.websocketService.removeOnUnsubscribe(this.channel);
-    await this.redisService.unsubscribe(this.channel, this.redisClientId);
+    await this.redisClientSub?.unsubscribe();
   }
 
   abstract canSubscribe(client: WebsocketClient, payload: WsSubscribePayload): boolean | Promise<boolean>;

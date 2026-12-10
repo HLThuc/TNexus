@@ -1,4 +1,5 @@
 import { AuthService } from '@/auth/auth.service';
+import { RedisSubscription } from '@/redis/constants/redis.data';
 import { RedisService } from '@/redis/redis.service';
 import { ExceptionMessages } from '@/shared/data/common.constant';
 import { InternalServerErrorException, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
@@ -23,7 +24,7 @@ import type {
 @WebSocketGateway(3001, { path: '/ws/v1' })
 export class WebsocketService implements OnGatewayConnection, OnGatewayDisconnect, OnModuleInit, OnModuleDestroy {
   private readonly AUTH_TIMEOUT = 5000;
-  private redisClientId: string = '';
+  private redisClientSub?: RedisSubscription;
   private logger = new Logger(WebsocketService.name);
   private maxClientNumber = 0;
   private canSubscribeMap = new Map<
@@ -49,13 +50,13 @@ export class WebsocketService implements OnGatewayConnection, OnGatewayDisconnec
 
   async onModuleInit() {
     this.maxClientNumber = +this.configService.get<number>('MAX_WEBSOCKET_CLIENT', 500);
-    this.redisClientId = await this.redisService.subscribe('DELETE-TOPIC', (channel: string, message: string) => {
+    this.redisClientSub = await this.redisService.subscribe('DELETE-TOPIC', (channel: string, message: string) => {
       if (channel === 'DELETE-TOPIC') this.removeClientFromTopic(message);
     });
   }
 
   async onModuleDestroy() {
-    await this.redisService.unsubscribe('DELETE-TOPIC', this.redisClientId);
+    await this.redisClientSub?.unsubscribe();
   }
 
   addCanSubscribe(

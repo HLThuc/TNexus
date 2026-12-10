@@ -9,9 +9,8 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { randomUUID } from 'crypto';
 import Redis from 'ioredis';
-import { RedisPubSubOnMsgCb } from './constants/redis.data';
+import { RedisPubSubOnMsgCb, RedisSubscription } from './constants/redis.data';
 
 /**
  * Service for handling Redis operations including pub/sub, hash operations and basic key-value operations
@@ -72,10 +71,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   /**
    * Map to store Pub/Sub message handlers by channel and client ID
    */
-  private mapPubSubOnMsg: Map<string, Map<string, RedisPubSubOnMsgCb>> = new Map<
-    string,
-    Map<string, RedisPubSubOnMsgCb>
-  >();
+  private mapPubSubOnMsg: Map<string, Set<RedisPubSubOnMsgCb>> = new Map<string, Set<RedisPubSubOnMsgCb>>();
 
   /**
    * Set of callbacks to be called when Redis client is ready
@@ -160,10 +156,9 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   /**
    * Subscribe to a Redis channel with a message handler
    */
-  async subscribe(channel: string, onMsgCb: RedisPubSubOnMsgCb): Promise<string> {
-    const clientId = randomUUID();
+  async subscribe(channel: string, onMsgCb: RedisPubSubOnMsgCb): Promise<RedisSubscription> {
     if (!this.mapPubSubOnMsg.get(channel)) {
-      this.mapPubSubOnMsg.set(channel, new Map<string, RedisPubSubOnMsgCb>());
+      this.mapPubSubOnMsg.set(channel, new Set<RedisPubSubOnMsgCb>());
       try {
         await this.pubSubClient.subscribe(channel);
       } catch (err) {
@@ -173,17 +168,22 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
         );
       }
     }
-    this.mapPubSubOnMsg.get(channel)?.set(clientId, onMsgCb);
-    return clientId;
+    this.mapPubSubOnMsg.get(channel)?.add(onMsgCb);
+    return {
+      channel,
+      unsubscribe: async () => {
+        await this.unsubscribe(channel, onMsgCb);
+      },
+    };
   }
 
   /**
    * Unsubscribe from a Redis channel
    */
-  async unsubscribe(channel: string, clientId: string): Promise<void> {
+  async unsubscribe(channel: string, onMsgCb: RedisPubSubOnMsgCb): Promise<void> {
     const clients = this.mapPubSubOnMsg.get(channel);
-    if (!clients || !clients.get(clientId)) return;
-    clients.delete(clientId);
+    if (!clients || !clients.has(onMsgCb)) return;
+    clients.delete(onMsgCb);
     if (clients.size === 0) {
       this.mapPubSubOnMsg.delete(channel);
       try {

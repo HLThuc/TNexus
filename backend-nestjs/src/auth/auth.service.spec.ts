@@ -393,75 +393,65 @@ describe('AuthService', () => {
 
     const redisKey = `otp:${registerDto.email}`;
 
-    it('should throw BadRequestException when OTP expired (no otp key)', async () => {
+    it('should throw OTP_EXPIRED when key is missing', async () => {
       redisService.redisClient.hgetall.mockResolvedValue({});
       await expect(service.register(registerDto)).rejects.toThrow(
         new BadRequestException(ExceptionMessages.OTP_EXPIRED),
       );
-      expect(redisService.del).toHaveBeenCalledWith(redisKey);
-      expect(redisService.redisClient.eval).not.toHaveBeenCalled();
-    });
-
-    it('should decrement remainRetry via Lua when key alive and retry > 0', async () => {
-      // Không có otp nhưng remainRetry=3 → Number("3") - 1 = 2 > 0 → Lua eval
-      redisService.redisClient.hgetall.mockResolvedValue({ remainRetry: '3' });
-
-      await expect(service.register(registerDto)).rejects.toThrow(
-        new BadRequestException(ExceptionMessages.OTP_EXPIRED),
-      );
-
-      expect(redisService.redisClient.eval).toHaveBeenCalledWith(
-        expect.stringContaining("redis.call('EXISTS'"), // luaSaveIfAlive
-        1,
-        redisKey,
-        'remainRetry',
-        2, // 3 - 1
-      );
       expect(redisService.del).not.toHaveBeenCalled();
-    });
-
-    it('should delete key when remainRetry reaches 0', async () => {
-      // remainRetry = 1 → 1 - 1 = 0 <= 0 → del
-      redisService.redisClient.hgetall.mockResolvedValue({ remainRetry: '1' });
-
-      await expect(service.register(registerDto)).rejects.toThrow(
-        new BadRequestException(ExceptionMessages.OTP_EXPIRED),
-      );
-
-      expect(redisService.del).toHaveBeenCalledWith(redisKey);
       expect(redisService.redisClient.eval).not.toHaveBeenCalled();
     });
 
-    it('should delete key when remainRetry is negative', async () => {
-      redisService.redisClient.hgetall.mockResolvedValue({ remainRetry: '-1' });
-
-      await expect(service.register(registerDto)).rejects.toThrow(
-        new BadRequestException(ExceptionMessages.OTP_EXPIRED),
-      );
-
-      expect(redisService.del).toHaveBeenCalledWith(redisKey);
-      expect(redisService.redisClient.eval).not.toHaveBeenCalled();
-    });
-
-    it('should treat missing remainRetry as 0 and delete key', async () => {
-      redisService.redisClient.hgetall.mockResolvedValue({ otp: '', remainRetry: undefined });
-
-      await expect(service.register(registerDto)).rejects.toThrow(
-        new BadRequestException(ExceptionMessages.OTP_EXPIRED),
-      );
-
-      expect(redisService.del).toHaveBeenCalledWith(redisKey);
-    });
-
-    it('should throw BadRequestException when OTP incorrect', async () => {
+    it('should decrement remainRetry when OTP is incorrect and retry > 0', async () => {
       redisService.redisClient.hgetall.mockResolvedValue({ otp: '999999', remainRetry: '3' });
 
       await expect(service.register(registerDto)).rejects.toThrow(
         new BadRequestException(ExceptionMessages.OTP_INCORRECT),
       );
 
+      // decrement 3 → 2
+      expect(redisService.redisClient.eval).toHaveBeenCalledWith(
+        expect.stringContaining("redis.call('EXISTS'"),
+        1,
+        redisKey,
+        'remainRetry',
+        2,
+      );
       expect(redisService.del).not.toHaveBeenCalled();
-      expect(userService.createUser).not.toHaveBeenCalled();
+    });
+
+    it('should delete key when OTP is incorrect and remainRetry reaches 0', async () => {
+      redisService.redisClient.hgetall.mockResolvedValue({ otp: '999999', remainRetry: '1' });
+
+      await expect(service.register(registerDto)).rejects.toThrow(
+        new BadRequestException(ExceptionMessages.OTP_INCORRECT),
+      );
+
+      expect(redisService.del).toHaveBeenCalledWith(redisKey);
+      expect(redisService.redisClient.eval).not.toHaveBeenCalled();
+    });
+
+    it('should delete key when OTP is incorrect and remainRetry is negative', async () => {
+      redisService.redisClient.hgetall.mockResolvedValue({ otp: '999999', remainRetry: '-1' });
+
+      await expect(service.register(registerDto)).rejects.toThrow(
+        new BadRequestException(ExceptionMessages.OTP_INCORRECT),
+      );
+
+      expect(redisService.del).toHaveBeenCalledWith(redisKey);
+      expect(redisService.redisClient.eval).not.toHaveBeenCalled();
+    });
+
+    it('should delete key when OTP is incorrect and remainRetry is missing', async () => {
+      redisService.redisClient.hgetall.mockResolvedValue({ otp: '999999' });
+
+      await expect(service.register(registerDto)).rejects.toThrow(
+        new BadRequestException(ExceptionMessages.OTP_INCORRECT),
+      );
+
+      // remainRetry undefined → Number(undefined || 0) - 1 = -1 ≤ 0 → del
+      expect(redisService.del).toHaveBeenCalledWith(redisKey);
+      expect(redisService.redisClient.eval).not.toHaveBeenCalled();
     });
 
     it('should create user, delete OTP key, push event and return safe user', async () => {
@@ -496,7 +486,7 @@ describe('AuthService', () => {
     });
 
     it('should default role to USER when role not provided', async () => {
-      redisService.redisClient.hgetall.mockResolvedValue({ otp: '123456' });
+      redisService.redisClient.hgetall.mockResolvedValue({ otp: '123456', remainRetry: '3' });
       userService.createUser.mockResolvedValue({ ...mockUser, id: '3' });
 
       await service.register({ ...registerDto, role: undefined });
@@ -505,7 +495,7 @@ describe('AuthService', () => {
     });
 
     it('should use provided role when given', async () => {
-      redisService.redisClient.hgetall.mockResolvedValue({ otp: '123456' });
+      redisService.redisClient.hgetall.mockResolvedValue({ otp: '123456', remainRetry: '3' });
       userService.createUser.mockResolvedValue({ ...mockUser, id: '4' });
 
       await service.register({ ...registerDto, role: UserRoleEnum.SUPER_ADMIN });

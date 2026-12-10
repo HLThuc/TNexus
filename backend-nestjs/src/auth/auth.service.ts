@@ -34,7 +34,7 @@ export class AuthService implements OnModuleInit {
    */
   private readonly luaSaveIfAlive = `
     if redis.call('EXISTS', KEYS[1]) == 1 then
-      return redis.call('HSET', KEYS[1], ARGV[1], ARG[2])
+      return redis.call('HSET', KEYS[1], ARGV[1], ARGV[2])
     else
         return 0
     end
@@ -244,15 +244,15 @@ export class AuthService implements OnModuleInit {
     const savedOtp = await this.redisService.redisClient.hgetall(redisKey);
     // if key not found -> OTP has expired or has not been sent
     if (!savedOtp['otp']) {
+      throw new BadRequestException(ExceptionMessages.OTP_EXPIRED);
+    }
+    if (savedOtp['otp'] !== data.otp) {
       const remainRetry = Number(savedOtp['remainRetry'] || 0) - 1;
       if (remainRetry <= 0) {
         await this.redisService.del(redisKey);
       } else {
         await this.redisService.redisClient.eval(this.luaSaveIfAlive, 1, redisKey, 'remainRetry', remainRetry);
       }
-      throw new BadRequestException(ExceptionMessages.OTP_EXPIRED);
-    }
-    if (savedOtp['otp'] !== data.otp) {
       throw new BadRequestException(ExceptionMessages.OTP_INCORRECT);
     }
     const userData: CreateUserData = {

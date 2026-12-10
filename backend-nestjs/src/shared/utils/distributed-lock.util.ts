@@ -1,3 +1,4 @@
+import { RedisSubscription } from '@/redis/constants/redis.data';
 import { RedisService } from '@/redis/redis.service';
 import { BadRequestException } from '@nestjs/common';
 import { IsNotEmpty, IsOptional, IsString } from 'class-validator';
@@ -121,37 +122,45 @@ export async function singleFlightLock<T>(
       }, 5000);
     });
     lockMap.set(lockKey, newPromise);
+    let sub: RedisSubscription | undefined = undefined;
     // Exp = 10
-    const sub = await redisService.subscribe(channel, async (chn: string, message: string) => {
+    sub = await redisService.subscribe(channel, async (chn: string, message: string) => {
       if (chn === channel) {
         const msgStr = await redisService.get(message);
         let msg: MsgType<T> = {
           status: 'err',
           error: 'get data failed',
         };
-        if (msgStr) {
-          msg = validateMsg<T>(JSON.parse(msgStr));
+        try {
+          if (msgStr) {
+            msg = validateMsg<T>(JSON.parse(msgStr));
+          }
+        } finally {
+          await cleanup(msg);
         }
-        await cleanup(msg);
       }
     });
     const data = await redisService.get(dataKey);
     if (data) {
-      const parsedData = validateMsg<T>(JSON.parse(data));
-      await cleanup(parsedData);
-      return parsedData;
+      try {
+        const parsedData = validateMsg<T>(JSON.parse(data));
+        await cleanup(parsedData);
+        return parsedData;
+      } catch (err) {
+        await cleanup(null, true, String(err));
+      }
     }
-    async function cleanup(data: MsgType<T> | null, timeout: boolean = false) {
+    async function cleanup(data: MsgType<T> | null, hasError: boolean = false, errMsg?: string) {
       if (done) return;
       done = true;
-      if (timeout || data === null) {
-        rj(new BadRequestException('wait for data timeout'));
+      if (hasError || data === null) {
+        rj(new BadRequestException(errMsg || 'wait for data timeout'));
       } else {
         rs(data);
       }
       clearTimeout(timeoutTimer);
       if (lockMap.get(lockKey) === newPromise) lockMap.delete(lockKey);
-      await sub.unsubscribe();
+      await sub?.unsubscribe();
     }
     return await newPromise;
   }

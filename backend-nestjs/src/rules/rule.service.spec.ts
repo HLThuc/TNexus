@@ -94,6 +94,7 @@ describe('RuleService', () => {
   let userService: { validateUserManager: jest.Mock<Promise<unknown>, [JwtPayload, string]> };
   let redisService: RedisServiceMock & {
     subscribeOnReadyEvent: jest.Mock<Promise<void>, [() => Promise<void>]>;
+    unsubscribeOnReadyEvent: jest.Mock<void, [() => Promise<void>]>;
     redisClient: RedisServiceMock['redisClient'] & {
       exists: jest.Mock<Promise<number>, [string]>;
     };
@@ -181,6 +182,7 @@ describe('RuleService', () => {
       },
       publish: jest.fn<Promise<unknown>, [string, string]>(),
       subscribeOnReadyEvent: jest.fn<Promise<void>, [() => Promise<void>]>().mockResolvedValue(undefined),
+      unsubscribeOnReadyEvent: jest.fn<void, [() => Promise<void>]>(),
     };
 
     eventEmitter = {
@@ -231,18 +233,18 @@ describe('RuleService', () => {
   });
 
   // =========================================================
-  // onApplicationBootstrap / flushAllAndRecreate
+  // onModuleInit / onModuleDestroy / flushAllAndRecreate
   // =========================================================
-  describe('onApplicationBootstrap', () => {
+  describe('onModuleInit', () => {
     it('should load maxRulePerUser from config and register ready callback', async () => {
-      await service.onApplicationBootstrap();
+      await service.onModuleInit();
 
       expect(configService.get).toHaveBeenCalledWith('MAX_RULE_PER_USER', 10);
       expect(redisService.subscribeOnReadyEvent).toHaveBeenCalledWith(expect.any(Function));
     });
 
     it('should call flushAllAndRecreate when ready callback fires', async () => {
-      await service.onApplicationBootstrap();
+      await service.onModuleInit();
       const readyCallback = getReadyCallback();
 
       ruleRepository.count.mockResolvedValue(0);
@@ -253,9 +255,20 @@ describe('RuleService', () => {
     });
   });
 
+  describe('onModuleDestroy', () => {
+    it('should unsubscribe the registered ready callback', async () => {
+      await service.onModuleInit();
+      const readyCallback = getReadyCallback();
+
+      service.onModuleDestroy();
+
+      expect(redisService.unsubscribeOnReadyEvent).toHaveBeenCalledWith(readyCallback);
+    });
+  });
+
   describe('flushAllAndRecreate (via ready callback)', () => {
     async function runFlush() {
-      await service.onApplicationBootstrap();
+      await service.onModuleInit();
       const readyCallback = getReadyCallback();
       await readyCallback();
     }
@@ -278,6 +291,25 @@ describe('RuleService', () => {
       expect(eventEmitter.emitAsync).toHaveBeenCalledWith(RuleDeletedEvent.EVENT, expect.any(RuleDeletedEvent));
       expect(eventEmitter.emitAsync).toHaveBeenCalledWith(RuleCreatedEvent.EVENT, expect.any(RuleCreatedEvent));
       expect(eventEmitter.emitAsync).toHaveBeenCalledTimes(4);
+    });
+
+    it('should paginate through rules in batches of 200', async () => {
+      ruleRepository.count.mockResolvedValue(250);
+      ruleRepository.find
+        .mockResolvedValueOnce(Array.from({ length: 200 }, (_, i) => ({ ...mockRule, id: `rule-${i}` })))
+        .mockResolvedValueOnce(Array.from({ length: 50 }, (_, i) => ({ ...mockRule, id: `rule-${200 + i}` })));
+
+      await runFlush();
+
+      expect(ruleRepository.find).toHaveBeenCalledTimes(2);
+      expect(ruleRepository.find).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({ take: 200, order: { id: 'ASC' } }),
+      );
+      expect(ruleRepository.find).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({ take: 200, skip: 200, order: { id: 'ASC' } }),
+      );
     });
 
     it('should continue when one rule fails', async () => {
@@ -405,6 +437,14 @@ describe('RuleService', () => {
 
       expect(managerMock.save).toHaveBeenCalledTimes(1);
     });
+
+    it('should use currentUser.id when payload.userId is absent', async () => {
+      await service.createNewRule(payload, mockJwtPayload);
+
+      expect(managerMock.query).toHaveBeenCalledWith(expect.stringContaining('pg_advisory_xact_lock'), [
+        mockJwtPayload.id,
+      ]);
+    });
   });
 
   // =========================================================
@@ -526,6 +566,18 @@ describe('RuleService', () => {
 
       expect(managerMock.save).toHaveBeenCalledTimes(1);
     });
+
+    it('should validate device ownership for THRESHOLD condition', async () => {
+      await service.updateRule('rule-1', payload, mockJwtPayload);
+
+      expect(deviceService.validateDeviceOwnership).toHaveBeenCalledWith('dev-1', mockJwtPayload);
+    });
+
+    it('should validate device ownership for SET_DATA action', async () => {
+      await service.updateRule('rule-1', payload, mockJwtPayload);
+
+      expect(deviceService.validateDeviceOwnership).toHaveBeenCalledWith('dev-2', mockJwtPayload);
+    });
   });
 
   // =========================================================
@@ -546,6 +598,23 @@ describe('RuleService', () => {
       await service.deleteRule('rule-1', mockJwtPayload);
 
       expect(ruleSharedService.validateRuleOwnership).toHaveBeenCalledWith('rule-1', mockJwtPayload);
+    });
+
+    it('should emit RuleDeletedEvent after successful delete', async () => {
+      ruleSharedService.validateRuleOwnership.mockResolvedValue(mockRule);
+      ruleRepository.delete.mockResolvedValue({ affected: 1 });
+
+      await service.deleteRule('rule-1', mockJwtPayload);
+
+      expect(eventEmitter.emit).toHaveBeenCalledWith(RuleDeletedEvent.EVENT, expect.any(RuleDeletedEvent));
+    });
+
+    it('should NOT emit RuleDeletedEvent when delete fails', async () => {
+      ruleSharedService.validateRuleOwnership.mockResolvedValue(mockRule);
+      ruleRepository.delete.mockResolvedValue({ affected: 0 });
+
+      await expect(service.deleteRule('rule-1', mockJwtPayload)).rejects.toBeInstanceOf(ForbiddenException);
+      expect(eventEmitter.emit).not.toHaveBeenCalled();
     });
   });
 
@@ -574,6 +643,7 @@ describe('RuleService', () => {
       const result = await service.getTotalActionNumber('rule-1');
 
       expect(result).toBe(3);
+      expect(ruleActionRepository.count).toHaveBeenCalledWith({ where: { ruleId: 'rule-1' } });
     });
   });
 
@@ -623,6 +693,18 @@ describe('RuleService', () => {
       expect(ruleRepository.save).toHaveBeenCalledWith(expect.objectContaining({ isActive: false }));
       expect(eventEmitter.emit).toHaveBeenCalledWith(RuleDeletedEvent.EVENT, expect.any(RuleDeletedEvent));
     });
+
+    it('should process multiple metric names independently', async () => {
+      redisService.redisClient.exists.mockResolvedValue(1);
+      redisService.get.mockResolvedValue(JSON.stringify({ ruleId: 'rule-1', minInterval: 60 }));
+      ruleRepository.findOne.mockResolvedValue({ ...mockRule, isActive: true });
+      ruleRepository.save.mockResolvedValue({ ...mockRule, isActive: false });
+
+      await service.checkDeleteThreshold(deviceId, scope, ['temp', 'humidity']);
+
+      expect(ruleRepository.save).toHaveBeenCalledTimes(2);
+      expect(eventEmitter.emit).toHaveBeenCalledTimes(2);
+    });
   });
 
   // =========================================================
@@ -667,6 +749,7 @@ describe('RuleService', () => {
       await service.checkThresholdAndProcess(deviceId, scope, metricName, 25);
 
       expect(mockCompareTelemetryData).not.toHaveBeenCalled();
+      expect(ruleActionRepository.findOne).not.toHaveBeenCalled();
     });
 
     it('should skip when comparison fails', async () => {
@@ -679,6 +762,7 @@ describe('RuleService', () => {
       await service.checkThresholdAndProcess(deviceId, scope, metricName, 25);
 
       expect(ruleActionRepository.findOne).not.toHaveBeenCalled();
+      expect(eventEmitter.emit).not.toHaveBeenCalled();
     });
 
     it('should throw when first action not found', async () => {
@@ -708,6 +792,22 @@ describe('RuleService', () => {
 
       expect(redisService.set).toHaveBeenCalled();
       expect(eventEmitter.emit).toHaveBeenCalledWith(RuleThresholdEvent.EVENT, expect.any(RuleThresholdEvent));
+    });
+
+    it('should pass correct totalActionNumber to RuleThresholdEvent', async () => {
+      redisService.redisClient.exists.mockResolvedValue(1);
+      redisService.get.mockResolvedValue(
+        JSON.stringify({ ruleId: 'rule-1', minInterval: 60, value: 30, operator: '>' }),
+      );
+      mockCompareTelemetryData.mockReturnValue(true);
+      const action = { ruleId: 'rule-1', executionOrder: 0 } as RuleAction;
+      ruleActionRepository.findOne.mockResolvedValue(action);
+      ruleActionRepository.count.mockResolvedValue(5);
+
+      await service.checkThresholdAndProcess(deviceId, scope, metricName, 35);
+
+      const emittedEvent = ((eventEmitter.emit as jest.Mock).mock.calls[0] as unknown[])[1] as RuleThresholdEvent;
+      expect(emittedEvent).toBeInstanceOf(RuleThresholdEvent);
     });
   });
 

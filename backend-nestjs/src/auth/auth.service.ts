@@ -23,8 +23,8 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import { randomBytes, randomUUID } from 'crypto';
-import { JwtFullData, JwtPayload, RefreshPayload, RegisterUserData } from './constants/auth.data';
-import { LoginResponse, SafeUser } from './dto/auth.dto';
+import { JwtFullData, JwtPayload, LoginResponse, RefreshPayload, RegisterUserData } from './constants/auth.data';
+import { SafeUser } from './dto/auth.dto';
 
 @Injectable()
 export class AuthService implements OnModuleInit {

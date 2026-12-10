@@ -38,16 +38,10 @@ export class LogoutDto {
     example: 'abcxyz',
     description: 'refresh token',
   })
-  accessToken!: string;
+  refreshToken!: string;
 }
 
 export type SafeUser = Pick<User, 'id' | 'email' | 'name' | 'role' | 'status' | 'parentId'>;
-
-export class LoginResponse {
-  accessToken!: string;
-  refreshToken!: string;
-  user!: SafeUser;
-}
 
 export class sendOtpDto {
   @IsNotEmpty()

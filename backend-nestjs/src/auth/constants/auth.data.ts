@@ -1,5 +1,5 @@
 import { UserRoleEnum, UserStatusEnum } from '@/users/constants/user.data';
-import { RegisterUserDto } from '../dto/auth.dto';
+import { RegisterUserDto, SafeUser } from '../dto/auth.dto';
 
 export interface JwtPayload {
   email: string;
@@ -19,3 +19,9 @@ export type JwtFullData = JwtPayload & {
 };
 
 export type RegisterUserData = InstanceType<typeof RegisterUserDto>;
+
+export type LoginResponse = {
+  accessToken: string;
+  refreshToken: string;
+  user: SafeUser;
+};

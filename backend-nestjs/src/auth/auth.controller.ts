@@ -4,15 +4,8 @@ import { ApiV1Prefix } from '@/shared/configs/api-prefix.config';
 import { Body, Controller, Post, UseGuards } from '@nestjs/common';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { AuthService } from './auth.service';
-import {
-  LoginDto,
-  LoginResponse,
-  LogoutDto,
-  RefreshDto,
-  RegisterUserDto,
-  resetPasswordDto,
-  sendOtpDto,
-} from './dto/auth.dto';
+import { LoginResponse } from './constants/auth.data';
+import { LoginDto, LogoutDto, RefreshDto, RegisterUserDto, resetPasswordDto, sendOtpDto } from './dto/auth.dto';
 
 @ApiTags('1. auth')
 @Controller(`${ApiV1Prefix}/auth`)
@@ -105,7 +98,7 @@ export class AuthController {
     },
   })
   async logout(@Body() logoutDto: LogoutDto): Promise<{ success: boolean }> {
-    await this.authService.logout(logoutDto.accessToken);
+    await this.authService.logout(logoutDto.refreshToken);
     return { success: true };
   }
 

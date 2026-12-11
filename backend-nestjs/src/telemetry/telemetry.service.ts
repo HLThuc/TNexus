@@ -376,6 +376,7 @@ export class TelemetryService {
         timestamp: Between(new Date(queryData.startTs), new Date(queryData.endTs)),
       },
       take: queryData.limit || 50,
+      order: { timestamp: orderType },
     });
     // get the data has not yet been flushed to PostgreSQL; it still resides in the Redis buffer.
     const historyData = await this.telemetryBatchService.getDataInQueue(

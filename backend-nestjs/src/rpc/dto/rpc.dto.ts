@@ -24,5 +24,8 @@ export class RpcRequestDto {
 
   @IsSafeObject()
   @IsNotEmpty()
+  @ApiProperty({
+    example: { example: 'value' },
+  })
   data!: Jsonb;
 }

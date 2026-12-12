@@ -43,6 +43,8 @@ describe('DeviceService', () => {
       hgetall: jest.Mock<Promise<Record<string, unknown>>, [string]>;
       expiretime: jest.Mock<Promise<number>, [string]>;
       pipeline: jest.Mock<RedisPipelineMock, []>;
+      defineCommand: jest.Mock<void, [string, { lua: string; numberOfKeys: number }]>;
+      getDeviceByToken: jest.Mock<Promise<string[] | null>, [string, string]>;
     };
   };
   let configService: { get: jest.Mock; getOrThrow: jest.Mock };
@@ -117,6 +119,8 @@ describe('DeviceService', () => {
         hgetall: jest.fn<Promise<Record<string, unknown>>, [string]>(),
         expiretime: jest.fn<Promise<number>, [string]>(),
         pipeline: jest.fn<RedisPipelineMock, []>().mockReturnValue(pipelineMock),
+        defineCommand: jest.fn<void, [string, { lua: string; numberOfKeys: number }]>(),
+        getDeviceByToken: jest.fn<Promise<string[] | null>, [string, string]>(),
       },
       publish: jest.fn<Promise<unknown>, [string, string]>(),
     };
@@ -162,7 +166,7 @@ describe('DeviceService', () => {
     }).compile();
 
     service = module.get<DeviceService>(DeviceService);
-    service.onModuleInit();
+    service.onApplicationBootstrap();
   });
 
   afterEach(async () => {
@@ -196,9 +200,9 @@ describe('DeviceService', () => {
     expect(service).toBeDefined();
   });
 
-  describe('onModuleInit', () => {
+  describe('onApplicationBootstrap', () => {
     it('should load config values', () => {
-      service.onModuleInit();
+      service.onApplicationBootstrap();
       expect(configService.get).toHaveBeenCalledWith('NORMAL_USER_MAX_DEVICE', 2);
     });
   });
@@ -518,13 +522,13 @@ describe('DeviceService', () => {
   describe('getDeviceCacheByToken', () => {
     it('should return data from redis when array result', async () => {
       const arr = ['id', 'dev-1', 'userId', '2', 'token', 't', 'name', 'n', 'status', 'OFFLINE'];
-      redisService.redisClient.eval.mockResolvedValue(arr);
+      redisService.redisClient.getDeviceByToken.mockResolvedValue(arr);
       const result = await service.getDeviceCacheByToken('token-1');
       expect(result).toBeDefined();
     });
 
     it('should fallback to cacheDeviceByToken when no result', async () => {
-      redisService.redisClient.eval.mockResolvedValue(null);
+      redisService.redisClient.getDeviceByToken.mockResolvedValue(null);
       const spy = jest.spyOn(service, 'cacheDeviceByToken').mockResolvedValue({ ...mockDevice });
       await service.getDeviceCacheByToken('token-1');
       expect(spy).toHaveBeenCalledWith('token-1');

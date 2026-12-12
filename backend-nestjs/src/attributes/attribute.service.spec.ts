@@ -28,6 +28,18 @@ const mockUpdateSharedAttributes = jest.fn();
 const mockGetDataType = jest.fn();
 const mockCompareTelemetryData = jest.fn();
 
+type RedisServiceMock1 = RedisServiceMock & {
+  redisClient: {
+    hdel: jest.Mock<Promise<unknown>, [string, ...string[]]>;
+    eval: jest.Mock<Promise<unknown>, [string, number, ...unknown[]]>;
+    checkTelemetryLimit: jest.Mock<Promise<number>, [string, ...(string | number)[]]>;
+    hset: jest.Mock<Promise<unknown>, [string, Record<string, unknown>]>;
+    hgetall: jest.Mock<Promise<Record<string, unknown>>, [string]>;
+    expiretime: jest.Mock<Promise<number>, [string]>;
+    pipeline: jest.Mock<RedisPipelineMock, []>;
+  };
+};
+
 jest.mock('@/shared/utils/distributed-lock.util', () => ({
   singleFlightLock: (...args: unknown[]): unknown => mockSingleFlightLock(...args),
 }));
@@ -60,7 +72,7 @@ describe('AttributeService', () => {
     delete: jest.Mock;
     createQueryBuilder: jest.Mock;
   };
-  let redisService: RedisServiceMock;
+  let redisService: RedisServiceMock1;
   let deviceService: {
     validateDeviceOwnership: jest.Mock;
     validateAndGetDevice: jest.Mock;
@@ -119,6 +131,7 @@ describe('AttributeService', () => {
       hgetallEx: jest.fn<Promise<Record<string, unknown>>, [string, number]>(),
       redisClient: {
         hdel: jest.fn<Promise<unknown>, [string, ...string[]]>(),
+        checkTelemetryLimit: jest.fn<Promise<number>, [string, ...(string | number)[]]>(),
         eval: jest.fn<Promise<unknown>, [string, number, ...unknown[]]>(),
         hset: jest.fn<Promise<unknown>, [string, Record<string, unknown>]>(),
         hgetall: jest.fn<Promise<Record<string, unknown>>, [string]>(),
@@ -209,15 +222,15 @@ describe('AttributeService', () => {
   describe('checkFieldLimitNumber', () => {
     const payload = { data: { temp: 25, humidity: 60 } };
 
-    it('should return true when redis eval returns 1 (within limit)', async () => {
-      redisService.redisClient.eval.mockResolvedValue(1);
+    it('should return true when redis checkTelemetryLimit returns 1 (within limit)', async () => {
+      redisService.redisClient.checkTelemetryLimit.mockResolvedValue(1);
       const result = await service.checkFieldLimitNumber(deviceId, scope, payload);
       expect(result).toBe(true);
-      expect(redisService.redisClient.eval).toHaveBeenCalled();
+      expect(redisService.redisClient.checkTelemetryLimit).toHaveBeenCalled();
     });
 
-    it('should return false when redis eval returns 0 (exceed limit)', async () => {
-      redisService.redisClient.eval.mockResolvedValue(0);
+    it('should return false when redis checkTelemetryLimit returns 0 (exceed limit)', async () => {
+      redisService.redisClient.checkTelemetryLimit.mockResolvedValue(0);
       const result = await service.checkFieldLimitNumber(deviceId, scope, payload);
       expect(result).toBe(false);
     });
@@ -232,7 +245,7 @@ describe('AttributeService', () => {
     });
 
     it('should return true when cache is empty and DB has no metrics', async () => {
-      redisService.redisClient.eval.mockResolvedValue(2); // cache miss
+      redisService.redisClient.checkTelemetryLimit.mockResolvedValue(2); // cache miss
       mockSingleFlightSuccess();
       mockQueryBuilder({ getRawMany: [] });
 
@@ -242,7 +255,7 @@ describe('AttributeService', () => {
     });
 
     it('should return true when DB metrics + new metrics <= maxFieldNumber', async () => {
-      redisService.redisClient.eval.mockResolvedValue(2);
+      redisService.redisClient.checkTelemetryLimit.mockResolvedValue(2);
       mockSingleFlightSuccess();
       mockQueryBuilder({ getRawMany: [{ key: 'a' }, { key: 'b' }] });
 
@@ -252,7 +265,7 @@ describe('AttributeService', () => {
     });
 
     it('should return false when DB metrics + new metrics > maxFieldNumber', async () => {
-      redisService.redisClient.eval.mockResolvedValue(2);
+      redisService.redisClient.checkTelemetryLimit.mockResolvedValue(2);
       mockSingleFlightSuccess();
       // 29 keys DB + 2 new = 31 > 30
       const existing = Array.from({ length: 29 }, (_, i) => ({ key: `k${i}` }));
@@ -264,7 +277,7 @@ describe('AttributeService', () => {
     });
 
     it('should recurse when singleFlightLock result is not ok', async () => {
-      redisService.redisClient.eval
+      redisService.redisClient.checkTelemetryLimit
         .mockResolvedValueOnce(2) // first cache miss
         .mockResolvedValueOnce(1); // retry and return 1
       mockSingleFlightLock.mockResolvedValue({ status: 'error' });
@@ -272,7 +285,7 @@ describe('AttributeService', () => {
       const result = await service.checkFieldLimitNumber(deviceId, scope, payload);
 
       expect(result).toBe(true);
-      expect(redisService.redisClient.eval).toHaveBeenCalledTimes(2);
+      expect(redisService.redisClient.checkTelemetryLimit).toHaveBeenCalledTimes(2);
     });
   });
 

@@ -1,9 +1,9 @@
 import { RedisService } from '@/redis/redis.service';
 import { RedisKey } from '@/shared/utils/redis-key.util';
-import { Injectable } from '@nestjs/common';
+import { Injectable, OnApplicationBootstrap } from '@nestjs/common';
 
 @Injectable()
-export class RateLimitService {
+export class RateLimitService implements OnApplicationBootstrap {
   /**
    * Lua script for rate limiting with sliding window counter algorithm.
    * This implements a token bucket algorithm that tracks current and previous windows,
@@ -35,6 +35,10 @@ export class RateLimitService {
 
   constructor(private readonly redisService: RedisService) {}
 
+  onApplicationBootstrap() {
+    this.redisService.redisClient.defineCommand('checkRateLimit', { lua: this.luaCheckLimit, numberOfKeys: 2 });
+  }
+
   /**
    * Checks if a request is allowed based on rate limiting rules.
    * Uses sliding window algorithm to track usage over time windows.
@@ -53,9 +57,7 @@ export class RateLimitService {
     const lastKey = RedisKey.rateLimit(key, lastWindow);
 
     // Execute Lua script to check rate limit
-    const res = await this.redisService.redisClient.eval(
-      this.luaCheckLimit,
-      2,
+    const res = await this.redisService.redisClient.checkRateLimit(
       currentKey,
       lastKey,
       limit,
@@ -86,9 +88,7 @@ export class RateLimitService {
     const lastKey = RedisKey.rateLimit(key, lastWindow);
 
     // Execute Lua script to increment the counter
-    await this.redisService.redisClient.eval(
-      this.luaCheckLimit,
-      2,
+    await this.redisService.redisClient.checkRateLimit(
       currentKey,
       lastKey,
       limit,

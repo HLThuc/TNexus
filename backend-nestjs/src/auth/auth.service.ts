@@ -32,13 +32,6 @@ export class AuthService implements OnModuleInit {
    * Lua script to conditionally save data in Redis only if the key exists
    * This is used for updating OTP retry counts without overwriting existing keys
    */
-  private readonly luaSaveIfAlive = `
-    if redis.call('EXISTS', KEYS[1]) == 1 then
-      return redis.call('HSET', KEYS[1], ARGV[1], ARGV[2])
-    else
-        return 0
-    end
-  `;
   private jwtRefreshSecret: string = '';
   private jwtRefreshExpiresIn: number = 0;
   private frontEndUrl: string = '';
@@ -251,7 +244,7 @@ export class AuthService implements OnModuleInit {
       if (remainRetry <= 0) {
         await this.redisService.del(redisKey);
       } else {
-        await this.redisService.redisClient.eval(this.luaSaveIfAlive, 1, redisKey, 'remainRetry', remainRetry);
+        await this.redisService.hsetIfExist(redisKey, 'remainRetry', remainRetry);
       }
       throw new BadRequestException(ExceptionMessages.OTP_INCORRECT);
     }

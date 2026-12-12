@@ -541,6 +541,6 @@ export class UserService implements OnModuleInit {
       }
       return false;
     }
-    return isDeleted == 1;
+    return isDeleted === '1';
   }
 }

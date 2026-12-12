@@ -11,7 +11,7 @@ import { processTelemetryRawData } from '@/shared/utils/process-telemetry-data.u
 import { RedisKey } from '@/shared/utils/redis-key.util';
 import { publishWebsocketMessage } from '@/shared/utils/websocket.ultil';
 import { RedisWebsocketData } from '@/worker/websockets/constants/websocket.data';
-import { BadRequestException, ForbiddenException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { Between, DataSource, In, LessThan, Repository } from 'typeorm';
 import {
@@ -27,7 +27,7 @@ import { Telemetry } from './entities/telemetry.entity';
 import { TelemetryBatchService } from './telemetry-batch.service';
 
 @Injectable()
-export class TelemetryService {
+export class TelemetryService implements OnApplicationBootstrap {
   private logger = new Logger(TelemetryService.name);
   private readonly maxFieldNumber = 50;
   private readonly cacheFieldTimeout = 3600;
@@ -92,6 +92,10 @@ export class TelemetryService {
     @InjectDataSource()
     private readonly dataSource: DataSource,
   ) {}
+
+  onApplicationBootstrap() {
+    this.redisService.redisClient.defineCommand('checkTelemetryLimit', { lua: this.luaCheckLimit, numberOfKeys: 1 });
+  }
 
   /**
    * Performs a database transaction to soft delete metrics that are no longer present
@@ -174,7 +178,7 @@ export class TelemetryService {
     const hashKey = RedisKey.telemetryLimit(deviceId);
     const redisClient = this.redisService.redisClient;
     const newMetricNames = Object.keys(data);
-    const cachedStatus = await this.redisService.redisClient.eval(this.luaCheckLimit, 1, hashKey, ...newMetricNames);
+    const cachedStatus = await this.redisService.redisClient.checkTelemetryLimit(hashKey, ...newMetricNames);
     if (cachedStatus === 2) {
       // cache miss
       let isProducer = false;

@@ -595,12 +595,12 @@ describe('UserService', () => {
 
   describe('isDeleted', () => {
     it('should return true when redis cache says deleted', async () => {
-      redisService.hgetex.mockResolvedValue(1);
+      redisService.hgetex.mockResolvedValue('1');
       expect(await service.isDeleted('2')).toBe(true);
     });
 
     it('should return false when redis cache says not deleted', async () => {
-      redisService.hgetex.mockResolvedValue(0);
+      redisService.hgetex.mockResolvedValue('0');
       expect(await service.isDeleted('2')).toBe(false);
     });
 

@@ -27,52 +27,6 @@ export class AttributeService {
   private logger = new Logger(AttributeService.name);
   private readonly maxFieldNumber = 30;
   private readonly cacheFieldTimeout = 3600;
-  /**
-   * Redis Lua script for checking field limits in attribute storage.
-   * This script ensures that the number of fields in a device's attribute scope
-   * doesn't exceed the maximum allowed (maxFieldNumber).
-   *
-   * The script:
-   * 1. Checks if there are already more than maxFieldNumber fields cached
-   * 2. If not, checks whether adding new fields would exceed the limit
-   * 3. Updates Redis hash with new fields if within limits
-   * 4. Returns status codes:
-   *    - 0: Would exceed field limit
-   *    - 1: Successfully added fields (or already existed)
-   *    - 2: No existing data, need to initialize from DB
-   */
-  private readonly luaCheckLimit = `
-    local hkey = KEYS[1]
-    local limit = ${this.maxFieldNumber}
-    local currentFields = redis.call('HKEYS', hkey)
-    local currentCount = #currentFields
-    if currentCount == 0 then return 2 end
-    if currentCount > limit then return 0 end
-    
-    local existingMap = {}
-    for i = 1, currentCount do
-        existingMap[currentFields[i]] = true
-    end
-
-    local newKeysCount = 0
-    local keysToAdd = {hkey}
-    for i = 1, #ARGV do
-        local field = ARGV[i]
-        if not existingMap[field] then
-            existingMap[field] = true
-            newKeysCount = newKeysCount + 1
-            table.insert(keysToAdd, field)
-            table.insert(keysToAdd, '1')
-        end
-    end
-
-    if currentCount + newKeysCount > limit then return 0 end
-
-    if #keysToAdd > 1 then
-        redis.call('HSET', unpack(keysToAdd))
-    end
-    return 1
-  `;
   constructor(
     private readonly deviceService: DeviceService,
     @InjectDataSource()
@@ -105,7 +59,7 @@ export class AttributeService {
     const hashKey = RedisKey.attributeLimit(deviceId, scope);
     const redisClient = this.redisService.redisClient;
     const newMetricNames = Object.keys(data);
-    const cachedStatus = await this.redisService.redisClient.eval(this.luaCheckLimit, 1, hashKey, ...newMetricNames);
+    const cachedStatus = await this.redisService.redisClient.checkTelemetryLimit(hashKey, ...newMetricNames);
     if (cachedStatus === 2) {
       let isProducer = false;
       const result = await singleFlightLock<boolean>(this.redisService, hashKey, async () => {

@@ -3,7 +3,7 @@ import { DeviceIdDto } from '@/shared/dto/common.dto';
 import type { TelemetryBodyData } from '@/telemetry/constants/telemetry.data';
 import { DeleteTelemetryDto, GetTelemetryDto } from '@/telemetry/dto/telemetry.dto';
 import { ApiProperty } from '@nestjs/swagger';
-import { IsEnum, IsNotEmpty, IsNotEmptyObject, IsObject } from 'class-validator';
+import { IsEnum, IsNotEmpty, IsNotEmptyObject, IsObject, IsString, IsUUID, MaxLength } from 'class-validator';
 import { AttributeScopeEnum } from '../constants/attribute.data';
 
 export class SaveAttributeDto {
@@ -28,4 +28,20 @@ export class GetSetAttDto extends DeviceIdDto {
   @IsNotEmpty()
   @IsEnum(AttributeScopeEnum)
   scope!: AttributeScopeEnum;
+}
+
+export class AttributeTransportDto {
+  @IsUUID()
+  deviceToken!: string;
+
+  @IsEnum(AttributeScopeEnum)
+  @IsNotEmpty()
+  scope!: AttributeScopeEnum;
+}
+
+export class AttributeTransportValueDto extends AttributeTransportDto {
+  @IsNotEmpty()
+  @IsString()
+  @MaxLength(64)
+  metricName!: string;
 }

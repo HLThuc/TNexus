@@ -55,20 +55,7 @@ export async function singleFlightLock<T>(
   if (lock) {
     return validateMsg<T>(await lock);
   }
-  const result = processEvalResult(
-    await redisService.redisClient.eval(
-      `
-    local lockKey = KEYS[1]
-    local initLockVal = KEYS[2]
-    local acquired = redis.call("set", lockKey, initLockVal, "PX", 6000, "NX")
-    local locKVal = redis.call("get", lockKey)
-    return { acquired, locKVal }
-  `,
-      2,
-      lockKey,
-      lockValue,
-    ),
-  );
+  const result = processEvalResult(await redisService.redisClient.acquireLockAndGetVal(lockKey, lockValue));
   if (!result || !result[1]) {
     return {
       status: 'err',

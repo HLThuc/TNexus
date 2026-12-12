@@ -20,6 +20,10 @@ import * as bcrypt from 'bcrypt';
 import { AuthService } from './auth.service';
 import { JwtPayload, RefreshPayload, RegisterUserData } from './constants/auth.data';
 
+type RedisServiceMock1 = RedisServiceMock & {
+  hsetIfExist: jest.Mock<Promise<number>, [string, string, string | number]>;
+};
+
 const mockPushEvent = jest.fn();
 const mockSendEmail = jest.fn();
 
@@ -35,7 +39,7 @@ jest.mock('@/shared/email/email.util.ts', () => ({
 
 describe('AuthService', () => {
   let service: AuthService;
-  let redisService: RedisServiceMock;
+  let redisService: RedisServiceMock1;
   let configService: { get: jest.Mock; getOrThrow: jest.Mock };
   let eventEmitter: { emit: jest.Mock };
   let userService: {
@@ -87,6 +91,7 @@ describe('AuthService', () => {
       hgetex: jest.fn<Promise<unknown>, [string, string, number]>(),
       hsetex: jest.fn<Promise<unknown>, [string, string, number, Record<string, unknown>]>(),
       hgetallEx: jest.fn<Promise<Record<string, unknown>>, [string, number]>(),
+      hsetIfExist: jest.fn<Promise<number>, [string, string, string | number]>(),
       redisClient: {
         hdel: jest.fn<Promise<unknown>, [string, ...string[]]>(),
         eval: jest.fn<Promise<unknown>, [string, number, ...unknown[]]>(),
@@ -399,7 +404,7 @@ describe('AuthService', () => {
         new BadRequestException(ExceptionMessages.OTP_EXPIRED),
       );
       expect(redisService.del).not.toHaveBeenCalled();
-      expect(redisService.redisClient.eval).not.toHaveBeenCalled();
+      expect(redisService.hsetIfExist).not.toHaveBeenCalled();
     });
 
     it('should decrement remainRetry when OTP is incorrect and retry > 0', async () => {
@@ -410,13 +415,7 @@ describe('AuthService', () => {
       );
 
       // decrement 3 → 2
-      expect(redisService.redisClient.eval).toHaveBeenCalledWith(
-        expect.stringContaining("redis.call('EXISTS'"),
-        1,
-        redisKey,
-        'remainRetry',
-        2,
-      );
+      expect(redisService.hsetIfExist).toHaveBeenCalledWith(redisKey, 'remainRetry', 2);
       expect(redisService.del).not.toHaveBeenCalled();
     });
 
@@ -428,7 +427,7 @@ describe('AuthService', () => {
       );
 
       expect(redisService.del).toHaveBeenCalledWith(redisKey);
-      expect(redisService.redisClient.eval).not.toHaveBeenCalled();
+      expect(redisService.hsetIfExist).not.toHaveBeenCalled();
     });
 
     it('should delete key when OTP is incorrect and remainRetry is negative', async () => {
@@ -439,7 +438,7 @@ describe('AuthService', () => {
       );
 
       expect(redisService.del).toHaveBeenCalledWith(redisKey);
-      expect(redisService.redisClient.eval).not.toHaveBeenCalled();
+      expect(redisService.hsetIfExist).not.toHaveBeenCalled();
     });
 
     it('should delete key when OTP is incorrect and remainRetry is missing', async () => {
@@ -451,7 +450,7 @@ describe('AuthService', () => {
 
       // remainRetry undefined → Number(undefined || 0) - 1 = -1 ≤ 0 → del
       expect(redisService.del).toHaveBeenCalledWith(redisKey);
-      expect(redisService.redisClient.eval).not.toHaveBeenCalled();
+      expect(redisService.hsetIfExist).not.toHaveBeenCalled();
     });
 
     it('should create user, delete OTP key, push event and return safe user', async () => {

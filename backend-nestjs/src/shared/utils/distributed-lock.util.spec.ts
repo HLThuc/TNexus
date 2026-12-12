@@ -26,6 +26,7 @@ type SubHandle = {
 type RedisServiceForLock = {
   redisClient: {
     eval: jest.Mock<Promise<unknown>, unknown[]>;
+    acquireLockAndGetVal: jest.Mock<Promise<[string | null, string | null]>, [string, string]>;
   };
   set: jest.Mock<Promise<unknown>, unknown[]>;
   get: jest.Mock<Promise<string | null>, [string]>;
@@ -37,6 +38,7 @@ function createRedisMock(): RedisServiceForLock {
   return {
     redisClient: {
       eval: jest.fn<Promise<unknown>, unknown[]>(),
+      acquireLockAndGetVal: jest.fn<Promise<[string | null, string | null]>, [string, string]>(),
     },
     set: jest.fn<Promise<unknown>, unknown[]>().mockResolvedValue(undefined),
     get: jest.fn<Promise<string | null>, [string]>(),
@@ -79,7 +81,8 @@ describe('singleFlightLock', () => {
     // eval calls:
     //   1. SET NX -> returns [acquired, lockVal]
     //   2. finally -> release script -> returns 1
-    redisService.redisClient.eval.mockResolvedValueOnce(['OK', 'data-uuid']).mockResolvedValueOnce(1);
+    redisService.redisClient.acquireLockAndGetVal.mockResolvedValueOnce(['OK', 'data-uuid']);
+    redisService.redisClient.eval.mockResolvedValueOnce(1);
 
     const result = await singleFlightLock(redisService as unknown as RedisService, 'my-key', callbackOk);
 
@@ -88,11 +91,12 @@ describe('singleFlightLock', () => {
     expect(redisService.publish).toHaveBeenCalledWith('channel:my-key', 'data-uuid');
     expect(result).toEqual({ status: 'ok', data: 'result' });
     // release script called with lockKey + lockValue
-    expect(redisService.redisClient.eval).toHaveBeenCalledTimes(2);
+    expect(redisService.redisClient.eval).toHaveBeenCalledTimes(1);
   });
 
   it('should publish error result when callback rejects', async () => {
-    redisService.redisClient.eval.mockResolvedValueOnce(['OK', 'data-uuid']).mockResolvedValueOnce(1);
+    redisService.redisClient.acquireLockAndGetVal.mockResolvedValueOnce(['OK', 'data-uuid']);
+    redisService.redisClient.eval.mockResolvedValueOnce(1);
 
     const result = await singleFlightLock(redisService as unknown as RedisService, 'my-key', callbackErr);
 
@@ -102,12 +106,13 @@ describe('singleFlightLock', () => {
   });
 
   it('should still release lock even when callback rejects', async () => {
-    redisService.redisClient.eval.mockResolvedValueOnce(['OK', 'data-uuid']).mockResolvedValueOnce(1);
+    redisService.redisClient.acquireLockAndGetVal.mockResolvedValueOnce(['OK', 'data-uuid']);
+    redisService.redisClient.eval.mockResolvedValueOnce(1);
 
     await singleFlightLock(redisService as unknown as RedisService, 'my-key', callbackErr);
 
     // release script must have been called (2nd eval call)
-    expect(redisService.redisClient.eval).toHaveBeenCalledTimes(2);
+    expect(redisService.redisClient.eval).toHaveBeenCalledTimes(1);
   });
 
   // =========================================================
@@ -123,7 +128,7 @@ describe('singleFlightLock', () => {
   });
 
   it('should return err when eval returns [null, null]', async () => {
-    redisService.redisClient.eval.mockResolvedValueOnce([null, null]);
+    redisService.redisClient.acquireLockAndGetVal.mockResolvedValueOnce([null, null]);
 
     const result = await singleFlightLock(redisService as unknown as RedisService, 'my-key', callbackOk);
 
@@ -134,7 +139,7 @@ describe('singleFlightLock', () => {
     // Both acquired and dataKey are null -> the early guard `!result[1]` fires,
     // so the util returns the "get redis data failed" error and never reaches
     // the later `else if (dataKey)` fallthrough.
-    redisService.redisClient.eval.mockResolvedValueOnce([null, null]);
+    redisService.redisClient.acquireLockAndGetVal.mockResolvedValueOnce([null, null]);
 
     const result = await singleFlightLock(redisService as unknown as RedisService, 'my-key', callbackOk);
 
@@ -147,7 +152,7 @@ describe('singleFlightLock', () => {
   // Lock not acquired (follower path)
   // =========================================================
   it('should wait for pub/sub message when lock not acquired', async () => {
-    redisService.redisClient.eval.mockResolvedValueOnce([null, 'existing-data-uuid']);
+    redisService.redisClient.acquireLockAndGetVal.mockResolvedValueOnce([null, 'existing-data-uuid']);
     redisService.get.mockResolvedValueOnce(null);
 
     let subscribeCb: (ch: string, msg: string) => Promise<void> = () => Promise.resolve();
@@ -180,7 +185,7 @@ describe('singleFlightLock', () => {
 
   it('should return cached data immediately if producer already finished', async () => {
     // 1st eval: lock not acquired, dataKey exists
-    redisService.redisClient.eval.mockResolvedValueOnce([null, 'data-uuid']);
+    redisService.redisClient.acquireLockAndGetVal.mockResolvedValueOnce([null, 'data-uuid']);
     // get(dataKey) -> result already available
     redisService.get.mockResolvedValueOnce(JSON.stringify({ status: 'ok', data: 'cached' }));
 
@@ -191,7 +196,7 @@ describe('singleFlightLock', () => {
   });
 
   it('should return err "get data failed" when subscribe fires but data is missing', async () => {
-    redisService.redisClient.eval.mockResolvedValueOnce([null, 'data-uuid']);
+    redisService.redisClient.acquireLockAndGetVal.mockResolvedValueOnce([null, 'data-uuid']);
     redisService.get.mockResolvedValueOnce(null);
 
     let subscribeCb: (ch: string, msg: string) => Promise<void> = () => Promise.resolve();
@@ -223,7 +228,7 @@ describe('singleFlightLock', () => {
   // In-memory lockMap (same-process dedupe)
   // =========================================================
   it('should return same in-flight promise for concurrent follower calls on same key', async () => {
-    redisService.redisClient.eval.mockResolvedValueOnce([null, 'data-uuid']);
+    redisService.redisClient.acquireLockAndGetVal.mockResolvedValueOnce([null, 'data-uuid']);
     redisService.get.mockResolvedValueOnce(null);
 
     let subscribeCb: (ch: string, msg: string) => Promise<void> = () => Promise.resolve();
@@ -246,7 +251,7 @@ describe('singleFlightLock', () => {
 
     const p2 = singleFlightLock(redisService as unknown as RedisService, 'dedupe-key', callbackOk);
 
-    expect(redisService.redisClient.eval).toHaveBeenCalledTimes(1);
+    expect(redisService.redisClient.acquireLockAndGetVal).toHaveBeenCalledTimes(1);
 
     redisService.get.mockResolvedValueOnce(JSON.stringify({ status: 'ok', data: 'shared' }));
     await subscribeCb('channel:dedupe-key', 'data-uuid');
@@ -256,14 +261,14 @@ describe('singleFlightLock', () => {
     expect(r1).toEqual({ status: 'ok', data: 'shared' });
     expect(r2).toEqual(r1);
     expect(callbackOk).not.toHaveBeenCalled();
-    expect(redisService.redisClient.eval).toHaveBeenCalledTimes(1);
+    expect(redisService.redisClient.acquireLockAndGetVal).toHaveBeenCalledTimes(1);
   });
 
   // =========================================================
   // Defensive guard: malformed cached payload
   // =========================================================
   it('should reject with BadRequestException and clean up when cached payload is malformed (defensive guard)', async () => {
-    redisService.redisClient.eval.mockResolvedValueOnce([null, 'data-uuid']);
+    redisService.redisClient.acquireLockAndGetVal.mockResolvedValueOnce([null, 'data-uuid']);
     redisService.get.mockResolvedValueOnce(JSON.stringify({ data: 'x' }));
 
     let subHandle: SubHandle | undefined;
@@ -283,7 +288,7 @@ describe('singleFlightLock', () => {
   });
 
   it('should resolve with err payload and clean up when pub/sub payload is malformed (defensive guard)', async () => {
-    redisService.redisClient.eval.mockResolvedValueOnce([null, 'data-uuid']);
+    redisService.redisClient.acquireLockAndGetVal.mockResolvedValueOnce([null, 'data-uuid']);
     redisService.get.mockResolvedValueOnce(null);
 
     let subscribeCb: (ch: string, msg: string) => Promise<void> = () => Promise.resolve();
@@ -324,7 +329,7 @@ describe('singleFlightLock', () => {
   it('should reject with BadRequestException on follower timeout', async () => {
     jest.useFakeTimers();
 
-    redisService.redisClient.eval.mockResolvedValueOnce([null, 'data-uuid']);
+    redisService.redisClient.acquireLockAndGetVal.mockResolvedValueOnce([null, 'data-uuid']);
     redisService.get.mockResolvedValueOnce(null);
 
     let subHandle: SubHandle | undefined;

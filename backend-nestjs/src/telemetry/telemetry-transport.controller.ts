@@ -5,15 +5,16 @@ import { ApiV1Prefix } from '@/shared/configs/api-prefix.config';
 import { MetricDataType } from '@/shared/data/common.data';
 import { NotEmptyPipe } from '@/shared/pipes/not-empty.pipe';
 import { Body, Controller, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
-import { ApiExcludeController } from '@nestjs/swagger';
+import { ApiExcludeController, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { TelemetryLatestData } from './constants/telemetry.data';
 import { GetTelemetryDto, SaveTelemetryDto } from './dto/telemetry.dto';
 import { TelemetryTransportService } from './telemetry-transport.service';
 
+@ApiTags('9.1 telemetry transport')
 @Controller(`${ApiV1Prefix}/transport`)
 @UseGuards(IpRateLimitGuard)
-@ApiExcludeController()
+@ApiExcludeController(process.env.ENVIRONMENT !== 'development')
 export class TelemetryTransportController {
   static readonly rateLimitExtraKey = 'tlm-t';
   constructor(private readonly telemetryTransportService: TelemetryTransportService) {}

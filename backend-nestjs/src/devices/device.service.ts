@@ -14,7 +14,7 @@ import {
   InternalServerErrorException,
   Logger,
   NotFoundException,
-  OnModuleInit,
+  OnApplicationBootstrap,
   RequestTimeoutException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -34,7 +34,7 @@ import { DeviceDataDto, UpdateDeviceDto } from './dto/device.dto';
 import { Device } from './entities/device.entity';
 
 @Injectable()
-export class DeviceService implements OnModuleInit {
+export class DeviceService implements OnApplicationBootstrap {
   private logger = new Logger(DeviceService.name);
   private userMaxDevice = 2;
   private deviceStatusMap = new Map<number, DeviceStatusRq>();
@@ -77,8 +77,9 @@ export class DeviceService implements OnModuleInit {
     private readonly dataSource: DataSource,
   ) {}
 
-  onModuleInit() {
+  onApplicationBootstrap() {
     this.userMaxDevice = +this.configService.get<number>('NORMAL_USER_MAX_DEVICE', 2);
+    this.redisService.redisClient.defineCommand('getDeviceByToken', { lua: this.luaGetdeviceByToken, numberOfKeys: 1 });
   }
 
   /**
@@ -427,12 +428,7 @@ export class DeviceService implements OnModuleInit {
    */
   async getDeviceCacheByToken(token: string): Promise<DeviceData> {
     const redisKey = RedisKey.cacheDeviceByToken(token);
-    const result = await this.redisService.redisClient.eval(
-      this.luaGetdeviceByToken,
-      1,
-      redisKey,
-      this.deviceCacheTimeout.toString(),
-    );
+    const result = await this.redisService.redisClient.getDeviceByToken(redisKey, this.deviceCacheTimeout.toString());
     const validKeys = {
       id: true,
       userId: true,

@@ -8,7 +8,6 @@ import {
   OnModuleDestroy,
   OnModuleInit,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import Redis from 'ioredis';
 import { RedisPubSubOnMsgCb, RedisSubscription } from './constants/redis.data';
 
@@ -33,35 +32,12 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     return data
   `;
 
-  /**
-   * Lua script to get a field from a hash with TTL expiration
-   */
-  private readonly luaHgetExp = `
-    local hashKey = KEYS[1]
-    local fieldKey = KEYS[2]
-    local ttlSeconds = tonumber(ARGV[1])
-    local data = redis.call('HGET', hashKey, fieldKey)
-    if not data then
-      return nil
-    end
-    if ttlSeconds and ttlSeconds > 0 then
-      redis.call('HEXPIRE', hashKey, ttlSeconds, 'FIELDS', 1, fieldKey)
-    end
-    return data
-  `;
-
-  /**
-   * Lua script to get and delete a field from a hash
-   */
-  private readonly luaHgetDel = `
-    local hashKey = KEYS[1]
-    local fieldKey = KEYS[2]
-    local data = redis.call('HGET', hashKey, fieldKey)
-    if not data then
-      return nil
-    end
-    redis.call('HDEL', hashKey, fieldKey)
-    return data
+  private readonly luaAcquireLockAndGetVal = `
+    local lockKey = KEYS[1]
+    local initLockVal = KEYS[2]
+    local acquired = redis.call("set", lockKey, initLockVal, "PX", 6000, "NX")
+    local locKVal = redis.call("get", lockKey)
+    return { acquired, locKVal }
   `;
 
   private logger = new Logger(RedisService.name);
@@ -81,18 +57,13 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
 
   private isClientReady: boolean = false;
 
-  constructor(private readonly configService: ConfigService) {}
-
   /**
    * Initialize Redis clients on module initialization
    */
   onModuleInit() {
     this.client = new Redis(getRedisConfig());
     this.client.on('ready', () => {
-      this.isClientReady = true;
-      for (const cb of this.mapOnRedisReady) {
-        cb().catch((err) => this.logger.error(`error when handling redis client on ready event: ${err}`));
-      }
+      this.onClientReady().catch((err) => this.logger.error(`error when handling redis client on ready event: ${err}`));
     });
     this.client.on('close', () => {
       this.isClientReady = false;
@@ -107,6 +78,19 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
       );
     });
     this.pubSubClient.on('error', (err) => this.logger.error(`redis pubsub error: ${err}`));
+    this.client.defineCommand('hgetallexp', { lua: this.luaHgetAllExp, numberOfKeys: 1 });
+    this.client.defineCommand('acquireLockAndGetVal', { lua: this.luaAcquireLockAndGetVal, numberOfKeys: 2 });
+  }
+
+  private async onClientReady() {
+    this.isClientReady = true;
+    for (const cb of this.mapOnRedisReady) {
+      try {
+        await cb();
+      } catch (err) {
+        this.logger.error(`An error occurred in a callback function during the Redis 'on ready' event.: ${err}`);
+      }
+    }
   }
 
   /**
@@ -239,12 +223,8 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
    * Set hash field with expiration time
    */
   async hsetex(hkey: string, fieldKey: string, value: string | number, seconds: number): Promise<void> {
-    const result = await this.client
-      .pipeline()
-      .hset(hkey, { [fieldKey]: value })
-      .hexpire(hkey, seconds, 'FIELDS', 1, fieldKey)
-      .exec();
-    if (!result || result.length !== 2 || result[0][0] !== null || result[1][0] !== null) {
+    const res = await this.client.hsetex(hkey, 'EX', seconds, 'FIELDS', 1, fieldKey, value);
+    if (!res) {
       throw new InternalServerErrorException(ExceptionMessages.REDIS_HSETEX_ERROR);
     }
   }
@@ -252,26 +232,30 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   /**
    * Get hash field with expiration time
    */
-  async hgetex(hkey: string, fieldKey: string, seconds: number): Promise<string | number | null> {
-    const result = await this.client.eval(this.luaHgetExp, 2, hkey, fieldKey, seconds);
-    if (typeof result === 'string' || typeof result === 'number') return result;
-    return null;
+  async hgetex(hkey: string, fieldKey: string, seconds: number): Promise<string | null> {
+    const res = await this.client.hgetex(hkey, 'EX', seconds, 'FIELDS', 1, fieldKey);
+    if (!res.length) return null;
+    return res[0];
   }
 
   /**
    * Get and delete hash field
    */
-  async hgetdel(hkey: string, fieldKey: string): Promise<string | number | null> {
-    const result = await this.client.eval(this.luaHgetDel, 2, hkey, fieldKey);
-    if (typeof result === 'string' || typeof result === 'number' || result === null) return result;
-    return null;
+  async hgetdel(hkey: string, fieldKey: string): Promise<string | null> {
+    const res = await this.client.hgetdel(hkey, 'FIELDS', 1, fieldKey);
+    if (!res.length) return null;
+    return res[0];
+  }
+
+  async hsetIfExist(hkey: string, fieldKey: string, value: string | number): Promise<number> {
+    return await this.client.hsetex(hkey, 'FXX', 'FIELDS', 1, fieldKey, value);
   }
 
   /**
    * Get all fields of a hash with expiration time
    */
   async hgetallEx(key: string, seconds: number): Promise<Record<string, string>> {
-    const result = await this.client.eval(this.luaHgetAllExp, 1, key, seconds);
+    const result = await this.client.hgetallexp(key, seconds);
     if (!result || !Array.isArray(result) || !result.length) return {};
     const records: Record<string, string> = {};
     for (let i = 0; i < result.length - 1; i += 2) {

@@ -16,6 +16,7 @@ import {
   ApiParam,
   ApiQuery,
   ApiResponse,
+  ApiTags,
 } from '@nestjs/swagger';
 import { GetDashboardData } from './constants/dashboard.data';
 import {
@@ -28,7 +29,8 @@ import { DashboardService } from './dashboard.service';
 import { CreateDashboardDto, ListDashboardDto } from './dto/dashboard.dto';
 import { Dashboard } from './entities/dashboard.entity';
 
-@ApiExcludeController()
+@ApiTags('9.2 dashboard')
+@ApiExcludeController(process.env.ENVIRONMENT !== 'development')
 @Controller(`${ApiV1Prefix}/dashboards`)
 @ApiBearerAuth('JWT-auth')
 @UseGuards(AuthGuard('jwt'), UserRateLimitGuard)

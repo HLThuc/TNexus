@@ -1,5 +1,7 @@
 import { JwtPayload } from '@/auth/constants/auth.data';
+import { appConfig } from '@/config/config';
 import { ExceptionMessages } from '@/shared/data/common.constant';
+import { RateLimitKeyUtil } from '@/shared/utils/rate-limit-key.util';
 import { UserRoleEnum } from '@/users/constants/user.data';
 import { CanActivate, ExecutionContext, HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
@@ -46,12 +48,22 @@ export class DeviceRateLimitGuard implements CanActivate {
 
     // Generate extra key for more specific rate limiting
     const extraKey = limitData.extraKey || `${context.getClass().name}-${context.getHandler().name}`;
+    let limit = appConfig.rateLimit.default.device.limit;
+    let windowSec = appConfig.rateLimit.default.device.windowSec;
+
+    if (limitData.planKey) {
+      const limitConfig = appConfig.rateLimit.entries[limitData.planKey];
+      if (limitConfig && limitConfig.device) {
+        limit = limitConfig.device.limit;
+        windowSec = limitConfig.device.windowSec;
+      }
+    }
 
     // Check if request is allowed based on device ID and rate limits
     const allowed = await this.rateLimitService.isAllowed(
-      `device:${rq.params.deviceId}:${extraKey}`,
-      limitData.limit,
-      limitData.windowSec,
+      RateLimitKeyUtil.byDevice(rq.params.deviceId, extraKey),
+      limit,
+      windowSec,
     );
 
     // If not allowed, throw too many requests exception

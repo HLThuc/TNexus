@@ -1,4 +1,5 @@
 import { CurrentUser } from '@/auth/decorators/current-user.decorator';
+import { RateLimitKey } from '@/rate-limit/constants/rate-limit-key';
 import { UserRateLimit } from '@/rate-limit/constants/rate-limit.data';
 import { UserRateLimitGuard } from '@/rate-limit/guards/user-rate-limit.guard';
 import { ApiV1Prefix } from '@/shared/configs/api-prefix.config';
@@ -48,7 +49,7 @@ export class EventController {
     summary: 'Get notification count',
     description: 'Retrieves the total number of notifications for a user, optionally filtered by type.',
   })
-  @UserRateLimit(3, 5)
+  @UserRateLimit(RateLimitKey.EventCount)
   async getCount(
     @CurrentUser() CurrentUser: CurrentUserDto,
     @Query() query: EventFilterDto,
@@ -58,7 +59,7 @@ export class EventController {
   }
 
   @Get()
-  @UserRateLimit(3, 5)
+  @UserRateLimit(RateLimitKey.EventList)
   @ApiQuery({
     name: 'userId',
     required: false,
@@ -145,7 +146,7 @@ export class EventController {
     type: String,
     description: 'Event Id (e.g. 1, 2...).',
   })
-  @UserRateLimit(15, 10)
+  @UserRateLimit(RateLimitKey.EventMarkAsReadById)
   @ApiOperation({
     summary: 'Mark device event as read',
     description: 'Update a specific device event to mark it as read by the current user.',
@@ -174,7 +175,7 @@ export class EventController {
   }
 
   @Post('read-pointer')
-  @UserRateLimit(15, 10)
+  @UserRateLimit(RateLimitKey.EventMarkAllAsRead)
   @ApiResponse({
     status: 200,
     description: 'Success response for marking all events as read',

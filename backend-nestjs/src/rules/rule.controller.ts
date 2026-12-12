@@ -1,4 +1,5 @@
 import { CurrentUser } from '@/auth/decorators/current-user.decorator';
+import { RateLimitKey } from '@/rate-limit/constants/rate-limit-key';
 import { UserRateLimit } from '@/rate-limit/constants/rate-limit.data';
 import { UserRateLimitGuard } from '@/rate-limit/guards/user-rate-limit.guard';
 import { ApiV1Prefix } from '@/shared/configs/api-prefix.config';
@@ -20,7 +21,7 @@ export class RuleController {
   constructor(private readonly ruleService: RuleService) {}
 
   @Post()
-  @UserRateLimit(5, 60)
+  @UserRateLimit(RateLimitKey.RuleCreate)
   @ApiBody({
     description: 'Create a new rule with conditions and actions',
     examples: CreateRuleExamples,
@@ -94,7 +95,7 @@ export class RuleController {
   }
 
   @Get()
-  @UserRateLimit(20, 60)
+  @UserRateLimit(RateLimitKey.RuleList)
   @ApiQuery({
     name: 'userId',
     required: false,
@@ -158,7 +159,7 @@ export class RuleController {
     type: String,
     description: 'Rule Id (e.g. 1, 2...).',
   })
-  @UserRateLimit(20, 60)
+  @UserRateLimit(RateLimitKey.RuleGetById)
   @ApiOperation({
     summary: 'Get a rule by ID',
     description:
@@ -238,7 +239,7 @@ export class RuleController {
     type: String,
     description: 'Rule Id (e.g. 1, 2...).',
   })
-  @UserRateLimit(15, 60)
+  @UserRateLimit(RateLimitKey.RuleUpdate)
   @ApiBody({
     description: 'Update a existing rule with conditions and actions',
     examples: UpdateRuleExamples,
@@ -318,7 +319,7 @@ export class RuleController {
     type: String,
     description: 'Rule Id (e.g. 1, 2...).',
   })
-  @UserRateLimit(5, 60)
+  @UserRateLimit(RateLimitKey.RuleDelete)
   @ApiOperation({
     summary: 'Delete a rule',
     description: 'Deletes the rule identified by its unique ID. Only authorized users can perform this action.',

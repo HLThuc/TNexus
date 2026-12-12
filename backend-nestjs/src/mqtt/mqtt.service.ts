@@ -1,11 +1,14 @@
 import { AttributeService } from '@/attributes/attribute.service';
 import { AttributeScopeEnum } from '@/attributes/constants/attribute.data';
+import { appConfig } from '@/config/config';
 import { DeviceService } from '@/devices/device.service';
-import { RateLimitExtraKey, RateLimitThreshold, RateLimitWindowsSec } from '@/rate-limit/constants/rate-limit.data';
+import { RateLimitKey } from '@/rate-limit/constants/rate-limit-key';
+import { RateLimitExtraKey } from '@/rate-limit/constants/rate-limit.data';
 import { RateLimitService } from '@/rate-limit/rate-limit.service';
 import { RpcService } from '@/rpc/rpc.service';
 import { MqttPrefixUrl } from '@/shared/configs/api-prefix.config';
 import { isEnumGuard, isPlainObject } from '@/shared/utils/common.util';
+import { RateLimitKeyUtil } from '@/shared/utils/rate-limit-key.util';
 import { TelemetryService } from '@/telemetry/telemetry.service';
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -115,18 +118,23 @@ export class MqttService implements OnModuleInit {
         this.logger.error(`invalid scope: ${scope}`);
         return;
       }
-
+      let rateLimit = appConfig.rateLimit.default.device.limit;
+      let windowSec = appConfig.rateLimit.default.device.windowSec;
       // Handle telemetry data
       if (scope === MqttScopeEnum.telemetry) {
         // share group
         const message: unknown = JSON.parse(messageStr);
         if (!isPlainObject(message)) return;
-
+        const configRateLimit = appConfig.rateLimit.entries[RateLimitKey.TelemetrySave]?.device;
+        if (configRateLimit) {
+          rateLimit = configRateLimit.limit;
+          windowSec = configRateLimit.windowSec;
+        }
         // Check rate limiting for telemetry
         const isAllowed = await this.rateLimitService.isAllowed(
-          `device:${device.id}:${RateLimitExtraKey.SET_TELEMETRY}`,
-          RateLimitThreshold.SET_TELEMETRY,
-          RateLimitWindowsSec.SET_TELEMETRY,
+          RateLimitKeyUtil.byDevice(device.id, RateLimitExtraKey.SET_TELEMETRY),
+          rateLimit,
+          windowSec,
         );
         if (!isAllowed) return;
 
@@ -139,12 +147,16 @@ export class MqttService implements OnModuleInit {
       else if (scope === MqttScopeEnum.attributes) {
         const message: unknown = JSON.parse(messageStr);
         if (!isPlainObject(message)) return;
-
+        const configRateLimit = appConfig.rateLimit.entries[RateLimitKey.AttributeSet]?.device;
+        if (configRateLimit) {
+          rateLimit = configRateLimit.limit;
+          windowSec = configRateLimit.windowSec;
+        }
         // Check rate limiting for attributes
         const isAllowed = await this.rateLimitService.isAllowed(
-          `device:${device.id}:${RateLimitExtraKey.SET_ATTRIBUTES}`,
-          RateLimitThreshold.SET_ATTRIBUTES,
-          RateLimitWindowsSec.SET_ATTRIBUTES,
+          RateLimitKeyUtil.byDevice(device.id, RateLimitExtraKey.SET_ATTRIBUTES),
+          rateLimit,
+          windowSec,
         );
         if (!isAllowed) return;
 

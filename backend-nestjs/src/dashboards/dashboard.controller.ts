@@ -1,4 +1,5 @@
 import { CurrentUser } from '@/auth/decorators/current-user.decorator';
+import { RateLimitKey } from '@/rate-limit/constants/rate-limit-key';
 import { UserRateLimit } from '@/rate-limit/constants/rate-limit.data';
 import { UserRateLimitGuard } from '@/rate-limit/guards/user-rate-limit.guard';
 import { ApiV1Prefix } from '@/shared/configs/api-prefix.config';
@@ -35,7 +36,7 @@ export class DashboardController {
   constructor(private readonly dashboardService: DashboardService) {}
 
   @Post()
-  @UserRateLimit(4, 5)
+  @UserRateLimit(RateLimitKey.DashboardCreate)
   @ApiOperation({
     summary: 'Create a dashboard',
     description: '',
@@ -71,7 +72,7 @@ export class DashboardController {
   }
 
   @Get()
-  @UserRateLimit(20, 20)
+  @UserRateLimit(RateLimitKey.DashboardList)
   @ApiOperation({
     summary: 'List dashboard',
     description: 'Retrieve the list of the dashboard',
@@ -103,7 +104,7 @@ export class DashboardController {
   }
 
   @Get(':id')
-  @UserRateLimit(20, 20)
+  @UserRateLimit(RateLimitKey.DashboardGetById)
   @ApiParam({
     name: 'id',
     required: true,
@@ -234,7 +235,7 @@ export class DashboardController {
   }
 
   @Put(':id')
-  @UserRateLimit(4, 5)
+  @UserRateLimit(RateLimitKey.DashboardUpdate)
   @ApiParam({
     name: 'id',
     required: true,
@@ -276,7 +277,7 @@ export class DashboardController {
   }
 
   @Delete(':id')
-  @UserRateLimit(4, 5)
+  @UserRateLimit(RateLimitKey.DashboardDelete)
   @ApiParam({
     name: 'id',
     required: true,

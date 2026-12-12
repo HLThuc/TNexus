@@ -1,3 +1,4 @@
+import { RateLimitKey } from '@/rate-limit/constants/rate-limit-key';
 import { IpRateLimit } from '@/rate-limit/constants/rate-limit.data';
 import { IpRateLimitGuard } from '@/rate-limit/guards/ip-rate-limit.guard';
 import { ApiV1Prefix } from '@/shared/configs/api-prefix.config';
@@ -19,7 +20,7 @@ export class AuthController {
     description:
       'Authenticates a user with email and password, returning a login response including access token and user details.',
   })
-  @IpRateLimit(10, 60)
+  @IpRateLimit(RateLimitKey.AuthLogin)
   @ApiResponse({
     status: 200,
     description: 'Login successful',
@@ -49,7 +50,7 @@ export class AuthController {
   }
 
   @Post('refresh')
-  @IpRateLimit(10, 50)
+  @IpRateLimit(RateLimitKey.AuthRefresh)
   @ApiOperation({
     summary: 'Refresh Access Token',
     description:
@@ -81,7 +82,7 @@ export class AuthController {
     description:
       'Invalidates the provided access token, effectively logging out the user. The refresh token is also invalidated to prevent further token refreshes.',
   })
-  @IpRateLimit(10, 60)
+  @IpRateLimit(RateLimitKey.AuthLogout)
   @ApiResponse({
     status: 200,
     description: 'Logout successful',
@@ -103,7 +104,7 @@ export class AuthController {
   }
 
   @Post('send-otp')
-  @IpRateLimit(20, 30)
+  @IpRateLimit(RateLimitKey.AuthSendOtp)
   @ApiOperation({
     summary: 'Send OTP for Email Verification',
     description: 'Sends an OTP to the provided email address for user registration or email verification purposes.',
@@ -156,7 +157,7 @@ export class AuthController {
     summary: 'Register New User',
     description: 'Registers a new user with the provided details and returns the created user data.',
   })
-  @IpRateLimit(10, 60)
+  @IpRateLimit(RateLimitKey.AuthRegisterUser)
   @ApiResponse({
     status: 200,
     description: 'User registered successfully',
@@ -193,7 +194,7 @@ export class AuthController {
     summary: 'Request Password Reset',
     description: "Sends a password reset OTP to the user's email address for initiating the password recovery process.",
   })
-  @IpRateLimit(20, 30)
+  @IpRateLimit(RateLimitKey.AuthForgotPassword)
   @ApiResponse({
     status: 200,
     description: 'Password reset OTP sent successfully',
@@ -242,7 +243,7 @@ export class AuthController {
     summary: 'Reset User Password',
     description: "Resets the user's password using the provided email, new password, and token from the reset request.",
   })
-  @IpRateLimit(10, 60)
+  @IpRateLimit(RateLimitKey.AuthResetPassword)
   @ApiResponse({
     status: 200,
     description: 'Password reset successfully',

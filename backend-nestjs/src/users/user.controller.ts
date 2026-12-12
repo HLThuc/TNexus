@@ -2,6 +2,7 @@ import { CurrentUser } from '@/auth/decorators/current-user.decorator';
 import { Roles } from '@/auth/decorators/roles.decorator';
 import { SafeUser } from '@/auth/dto/auth.dto';
 import { RolesGuard } from '@/auth/guards/roles.guard';
+import { RateLimitKey } from '@/rate-limit/constants/rate-limit-key';
 import { UserRateLimit } from '@/rate-limit/constants/rate-limit.data';
 import { UserRateLimitGuard } from '@/rate-limit/guards/user-rate-limit.guard';
 import { ApiV1Prefix } from '@/shared/configs/api-prefix.config';
@@ -59,7 +60,7 @@ export class UserController {
   }
 
   @Get('me')
-  @UserRateLimit(10, 30)
+  @UserRateLimit(RateLimitKey.UserGetMe)
   @ApiOperation({
     summary: 'Get current user info',
     description: 'Retrieves the information of the currently authenticated user.',
@@ -94,7 +95,7 @@ export class UserController {
   }
 
   @Get()
-  @UserRateLimit(5, 30)
+  @UserRateLimit(RateLimitKey.UserList)
   @ApiOperation({
     summary: 'Get list of users',
     description: 'Retrieves a paginated list of users. Supports optional page and limit query parameters.',
@@ -181,7 +182,7 @@ export class UserController {
   }
 
   @Get(':id')
-  @UserRateLimit(5, 30)
+  @UserRateLimit(RateLimitKey.UserGetById)
   @ApiParam({
     name: 'id',
     required: true,
@@ -269,7 +270,7 @@ export class UserController {
     type: String,
     description: 'User Id (e.g. 1, 2...).',
   })
-  @UserRateLimit(1, 30)
+  @UserRateLimit(RateLimitKey.UserRename)
   @ApiOperation({
     summary: 'Rename a user',
     description: 'Updates the name of an existing user identified by ID. Requires appropriate permissions.',
@@ -313,7 +314,7 @@ export class UserController {
     type: String,
     description: 'User Id (e.g. 1, 2...).',
   })
-  @UserRateLimit(2, 30)
+  @UserRateLimit(RateLimitKey.UserDelete)
   @ApiOperation({
     summary: 'Delete a user',
     description: 'Deletes the user identified by ID. Requires appropriate permissions.',
@@ -344,7 +345,7 @@ export class UserController {
   }
 
   @Patch('change-password')
-  @UserRateLimit(10, 30)
+  @UserRateLimit(RateLimitKey.UserChangePassword)
   @ApiOperation({
     summary: 'Change user password',
     description: "Changes the current authenticated user's password using old and new passwords.",

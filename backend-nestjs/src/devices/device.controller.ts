@@ -1,4 +1,5 @@
 import { CurrentUser } from '@/auth/decorators/current-user.decorator';
+import { RateLimitKey } from '@/rate-limit/constants/rate-limit-key';
 import { UserRateLimit } from '@/rate-limit/constants/rate-limit.data';
 import { UserRateLimitGuard } from '@/rate-limit/guards/user-rate-limit.guard';
 import { ApiV1Prefix } from '@/shared/configs/api-prefix.config';
@@ -22,7 +23,7 @@ export class DeviceController {
   constructor(private readonly deviceService: DeviceService) {}
 
   @Post()
-  @UserRateLimit(4, 60)
+  @UserRateLimit(RateLimitKey.DeviceCreate)
   @ApiOperation({
     summary: 'Create a new device',
     description: 'Creates a new device for the specified user or current user if no user ID is provided.',
@@ -61,7 +62,7 @@ export class DeviceController {
   }
 
   @Get()
-  @UserRateLimit(10, 60)
+  @UserRateLimit(RateLimitKey.DeviceList)
   @ApiOperation({
     summary: 'Retrieve devices',
     description:
@@ -151,7 +152,7 @@ export class DeviceController {
     summary: 'Retrieve a specific device',
     description: 'Retrieve device data based on the device ID.',
   })
-  @UserRateLimit(10, 60)
+  @UserRateLimit(RateLimitKey.DeviceGetById)
   @ApiResponse({
     status: 200,
     description: 'Device retrieved successfully',
@@ -201,7 +202,7 @@ export class DeviceController {
     type: String,
     description: 'Device Id (e.g. 1, 2...).',
   })
-  @UserRateLimit(5, 60)
+  @UserRateLimit(RateLimitKey.DeviceUpdate)
   @ApiOperation({
     summary: 'Update a device',
     description:
@@ -249,7 +250,7 @@ export class DeviceController {
     type: String,
     description: 'Device Id (e.g. 1, 2...).',
   })
-  @UserRateLimit(8, 60)
+  @UserRateLimit(RateLimitKey.DeviceDelete)
   @ApiOperation({
     summary: 'Delete a device',
     description: 'Deletes the specified device by ID.',

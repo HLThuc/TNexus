@@ -1,5 +1,6 @@
 import { CurrentUser } from '@/auth/decorators/current-user.decorator';
 import { DeviceOwnerShipGuard } from '@/devices/guards/device-ownership.guard';
+import { RateLimitKey } from '@/rate-limit/constants/rate-limit-key';
 import { DeviceRateLimit, UserRateLimit } from '@/rate-limit/constants/rate-limit.data';
 import { DeviceRateLimitGuard } from '@/rate-limit/guards/device-rate-limit.guard';
 import { UserRateLimitGuard } from '@/rate-limit/guards/user-rate-limit.guard';
@@ -30,8 +31,8 @@ export class RpcController {
     type: String,
     description: 'Device Id (e.g. 1, 2...).',
   })
-  @UserRateLimit(20, 10)
-  @DeviceRateLimit(10, 10)
+  @UserRateLimit(RateLimitKey.RpcOneway)
+  @DeviceRateLimit(RateLimitKey.RpcOneway)
   @ApiOperation({
     summary: 'Send an RPC one-way request to a device',
     description:
@@ -82,8 +83,8 @@ export class RpcController {
     type: String,
     description: 'Device Id (e.g. 1, 2...).',
   })
-  @UserRateLimit(20, 10)
-  @DeviceRateLimit(10, 10)
+  @UserRateLimit(RateLimitKey.RpcTwoway)
+  @DeviceRateLimit(RateLimitKey.RpcTwoway)
   @ApiOperation({
     summary: 'Send an RPC two-way request to a device',
     description:
@@ -137,8 +138,8 @@ export class RpcController {
     type: String,
     description: 'Device Id (e.g. 1, 2...).',
   })
-  @UserRateLimit(20, 10)
-  @DeviceRateLimit(10, 10)
+  @UserRateLimit(RateLimitKey.RpcPersistentList)
+  @DeviceRateLimit(RateLimitKey.RpcPersistentList)
   @ApiQuery({
     name: 'page',
     required: false,
@@ -217,7 +218,7 @@ export class RpcController {
   }
 
   @Get('persistent/:persistentId')
-  @UserRateLimit(10, 30)
+  @UserRateLimit(RateLimitKey.RpcPersistentGetById)
   @ApiOperation({
     summary: 'Retrieve a specific persistent RPC request by ID',
     description: 'Retrieves detailed information about a single persistent RPC request identified by its unique ID.',
@@ -259,7 +260,7 @@ export class RpcController {
   }
 
   @Delete('persistent/:persistentId')
-  @UserRateLimit(10, 30)
+  @UserRateLimit(RateLimitKey.RpcPersistentDelete)
   @ApiOperation({
     summary: 'Delete a persistent RPC request by ID',
     description:

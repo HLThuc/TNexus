@@ -9,6 +9,7 @@ import { DeviceLatestMetric } from './entities/device-latest-metric.entity';
 import { Telemetry } from './entities/telemetry.entity';
 import { TelemetryBatchService } from './telemetry-batch.service';
 import { TelemetryTransportController } from './telemetry-transport.controller';
+import { TelemetryTransportService } from './telemetry-transport.service';
 import { TelemetryController } from './telemetry.controller';
 import { TelemetryInternalController } from './telemetry.internal.controller';
 import { TelemetryService } from './telemetry.service';
@@ -23,6 +24,12 @@ import { TelemetryService } from './telemetry.service';
   ],
   exports: [Telemetry, TelemetryService],
   controllers: [TelemetryController, TelemetryTransportController, TelemetryInternalController],
-  providers: [Telemetry, TelemetryService, TelemetryBatchService, DeviceLatestMetricCacheService],
+  providers: [
+    Telemetry,
+    TelemetryService,
+    TelemetryBatchService,
+    DeviceLatestMetricCacheService,
+    TelemetryTransportService,
+  ],
 })
 export class TelemetryModule {}

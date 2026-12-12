@@ -1,12 +1,15 @@
 import { AttributeScopeEnum } from '@/attributes/constants/attribute.data';
+import { appConfig } from '@/config/config';
 import { DeviceService } from '@/devices/device.service';
 import { MqttScopeEnum } from '@/mqtt/constants/mqtt.data';
-import { RateLimitExtraKey, RateLimitThreshold, RateLimitWindowsSec } from '@/rate-limit/constants/rate-limit.data';
+import { RateLimitKey } from '@/rate-limit/constants/rate-limit-key';
+import { RateLimitExtraKey } from '@/rate-limit/constants/rate-limit.data';
 import { RateLimitService } from '@/rate-limit/rate-limit.service';
 import { RedisService } from '@/redis/redis.service';
 import { MqttPrefixUrl } from '@/shared/configs/api-prefix.config';
 import { isEnumGuard, validateInstance } from '@/shared/utils/common.util';
 import { MqttPublish } from '@/shared/utils/mqtt.util';
+import { RateLimitKeyUtil } from '@/shared/utils/rate-limit-key.util';
 import { RpcPersistentUtil } from '@/shared/utils/rpc.util';
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -152,12 +155,18 @@ export class MqttWorkerService implements OnModuleInit {
       else if (scope === MqttScopeEnum.attributes && splitedTopic.length > 6) {
         const attScope = splitedTopic[4]; // client or shared
         const attRqId = splitedTopic[6]; // request ID
-
+        let rateLimit = appConfig.rateLimit.default.device.limit;
+        let windowSec = appConfig.rateLimit.default.device.windowSec;
+        const configRateLimit = appConfig.rateLimit.entries[RateLimitKey.AttributeGet]?.device;
+        if (configRateLimit) {
+          rateLimit = configRateLimit.limit;
+          windowSec = configRateLimit.windowSec;
+        }
         // Apply rate limiting for attribute requests
         const isAllowed = await this.rateLimitService.isAllowed(
-          `device:${device.id}:${RateLimitExtraKey.GET_ATTRIBUTES}`,
-          RateLimitThreshold.GET_ATTRIBUTES,
-          RateLimitWindowsSec.GET_ATTRIBUTES,
+          RateLimitKeyUtil.byDevice(device.id, RateLimitExtraKey.GET_ATTRIBUTES),
+          rateLimit,
+          windowSec,
         );
 
         if (!isAllowed) return;

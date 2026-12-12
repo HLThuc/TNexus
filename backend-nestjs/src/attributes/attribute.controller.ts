@@ -1,11 +1,7 @@
 import { CurrentUser } from '@/auth/decorators/current-user.decorator';
 import { DeviceOwnerShipGuard } from '@/devices/guards/device-ownership.guard';
-import {
-  DeviceRateLimit,
-  RateLimitExtraKey,
-  RateLimitThreshold,
-  RateLimitWindowsSec,
-} from '@/rate-limit/constants/rate-limit.data';
+import { RateLimitKey } from '@/rate-limit/constants/rate-limit-key';
+import { DeviceRateLimit, RateLimitExtraKey } from '@/rate-limit/constants/rate-limit.data';
 import { DeviceRateLimitGuard } from '@/rate-limit/guards/device-rate-limit.guard';
 import { ApiV1Prefix } from '@/shared/configs/api-prefix.config';
 import { CurrentUserDto } from '@/users/dto/user.dto';
@@ -24,11 +20,7 @@ export class AttributeController {
   constructor(private readonly attributeService: AttributeService) {}
 
   @Post(':scope/devices/:deviceId')
-  @DeviceRateLimit(
-    RateLimitThreshold.SET_ATTRIBUTES,
-    RateLimitWindowsSec.SET_ATTRIBUTES,
-    RateLimitExtraKey.SET_ATTRIBUTES,
-  )
+  @DeviceRateLimit(RateLimitKey.AttributeSet, RateLimitExtraKey.SET_ATTRIBUTES)
   @ApiOperation({
     summary: 'Save or update an attribute',
     description:
@@ -74,11 +66,7 @@ export class AttributeController {
   }
 
   @Get(':scope/devices/:deviceId')
-  @DeviceRateLimit(
-    RateLimitThreshold.GET_ATTRIBUTES,
-    RateLimitWindowsSec.GET_ATTRIBUTES,
-    RateLimitExtraKey.GET_ATTRIBUTES,
-  )
+  @DeviceRateLimit(RateLimitKey.AttributeGet, RateLimitExtraKey.GET_ATTRIBUTES)
   @ApiOperation({
     summary: 'Retrieve attributes by device and scope',
     description:
@@ -142,7 +130,7 @@ export class AttributeController {
   }
 
   @Delete(':scope/devices/:deviceId')
-  @DeviceRateLimit(10, 10)
+  @DeviceRateLimit(RateLimitKey.AttributeDelete)
   @ApiOperation({
     summary: 'Delete attributes by device and scope',
     description:

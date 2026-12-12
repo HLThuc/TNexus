@@ -1,11 +1,14 @@
 // src/mqtt/mqtt.service.spec.ts
 import { AttributeService } from '@/attributes/attribute.service';
 import { AttributeScopeEnum } from '@/attributes/constants/attribute.data';
+import { appConfig } from '@/config/config';
 import { DeviceService } from '@/devices/device.service';
-import { RateLimitExtraKey, RateLimitThreshold, RateLimitWindowsSec } from '@/rate-limit/constants/rate-limit.data';
+import { RateLimitKey } from '@/rate-limit/constants/rate-limit-key';
+import { RateLimitExtraKey } from '@/rate-limit/constants/rate-limit.data';
 import { RateLimitService } from '@/rate-limit/rate-limit.service';
 import { RpcService } from '@/rpc/rpc.service';
 import { MqttPrefixUrl } from '@/shared/configs/api-prefix.config';
+import { RateLimitKeyUtil } from '@/shared/utils/rate-limit-key.util';
 import { TelemetryService } from '@/telemetry/telemetry.service';
 import { ConfigService } from '@nestjs/config';
 import { Test, TestingModule } from '@nestjs/testing';
@@ -252,9 +255,9 @@ describe('MqttService', () => {
         await service.handleIncomingMessage(`${MqttPrefixUrl}/${validToken}/${MqttScopeEnum.telemetry}`, payload);
 
         expect(rateLimitService.isAllowed).toHaveBeenCalledWith(
-          `device:${mockDevice.id}:${RateLimitExtraKey.SET_TELEMETRY}`,
-          RateLimitThreshold.SET_TELEMETRY,
-          RateLimitWindowsSec.SET_TELEMETRY,
+          RateLimitKeyUtil.byDevice(mockDevice.id, RateLimitExtraKey.SET_TELEMETRY),
+          appConfig.rateLimit.entries[RateLimitKey.TelemetrySave]?.device?.limit,
+          appConfig.rateLimit.entries[RateLimitKey.TelemetrySave]?.device?.windowSec,
         );
         expect(telemetryService.saveData).toHaveBeenCalledWith(mockDevice.id, { data: { temp: 25 } });
       });
@@ -287,9 +290,9 @@ describe('MqttService', () => {
         await service.handleIncomingMessage(`${MqttPrefixUrl}/${validToken}/${MqttScopeEnum.attributes}`, payload);
 
         expect(rateLimitService.isAllowed).toHaveBeenCalledWith(
-          `device:${mockDevice.id}:${RateLimitExtraKey.SET_ATTRIBUTES}`,
-          RateLimitThreshold.SET_ATTRIBUTES,
-          RateLimitWindowsSec.SET_ATTRIBUTES,
+          RateLimitKeyUtil.byDevice(mockDevice.id, RateLimitExtraKey.SET_ATTRIBUTES),
+          appConfig.rateLimit.entries[RateLimitKey.AttributeSet]?.device?.limit,
+          appConfig.rateLimit.entries[RateLimitKey.AttributeSet]?.device?.windowSec,
         );
         expect(attributeService.saveAttribute).toHaveBeenCalledWith(mockDevice.id, AttributeScopeEnum.CLIENT, {
           data: { temp: 25 },

@@ -23,7 +23,7 @@ The GitHub Actions workflow performs unit tests, builds backend, frontend, and M
 | worker    | `ghcr.io/hlthuc/tnexus/backend-nestjs:latest` | health/queue/MQTT/WebSocket on ports `3000` and `3001` |
 | frontend  | `ghcr.io/hlthuc/tnexus/frontend-vuejs:latest` | Nginx static frontend on internal port `80`            |
 | postgres  | `timescale/timescaledb:2.30.1-pg16`           | TimescaleDB/PostgreSQL 16                              |
-| redis     | `redis/redis-stack-server:7.4.0-v8`           | cache and pub/sub                                      |
+| redis     | `redis:8.2.13-alpine`                         | cache and pub/sub                                      |
 | mosquitto | `ghcr.io/hlthuc/tnexus/mosquitto:latest`      | MQTT broker                                            |
 | caddy     | `caddy:2-alpine`                              | HTTPS reverse proxy and ACME TLS                       |
 | autoheal  | `willfarrell/autoheal`                        | restart unhealthy containers                           |
@@ -127,7 +127,7 @@ Edit production values on the host under `/opt/TNexus`. `scripts/sync-config.sh`
 | Frontend runtime base  | `nginx:alpine`                      |
 | Mosquitto base         | `eclipse-mosquitto:2.1.4-alpine`    |
 | PostgreSQL/TimescaleDB | `timescale/timescaledb:2.30.1-pg16` |
-| Redis                  | `redis/redis-stack-server:7.4.0-v8` |
+| Redis                  | `redis:8.2.13-alpine`               |
 | Caddy                  | `caddy:2-alpine`                    |
 | Package manager        | Yarn                                |
 | Frontend framework     | Vue 3.5 / Vite 8                    |

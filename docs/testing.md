@@ -20,11 +20,13 @@ List:
 
 ```bash
 npx jest user.service.spec.ts --forceExit
-npx jest device.service.spec.ts
+npx jest device.service.spec.ts --forceExit
 npx jest auth.service.spec.ts --forceExit
 npx jest attribute.service.spec.ts --forceExit
+npx jest attribute-transport.service.spec.ts --forceExit
 npx jest telemetry.service.spec.ts --forceExit
 npx jest telemetry-batch.service.spec.ts --forceExit
+npx jest telemetry-transport.service.spec.ts --forceExit
 npx jest device-latest-metric-cache.service.spec.ts --forceExit
 npx jest mqtt.service.spec.ts --forceExit
 npx jest rpc.service.spec.ts --forceExit

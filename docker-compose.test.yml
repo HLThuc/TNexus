@@ -101,7 +101,7 @@ services:
 
   # Redis Cache
   redis:
-    image: redis/redis-stack-server:7.4.0-v8
+    image: redis:8.2.13-alpine
     ports:
       - "${REDIS_PORT:-6379}:6379"
     environment:

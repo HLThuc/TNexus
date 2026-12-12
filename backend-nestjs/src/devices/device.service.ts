@@ -236,13 +236,15 @@ export class DeviceService implements OnModuleInit {
       .where({ id })
       .getOne();
     if (!device || !device.user) throw new NotFoundException(ExceptionMessages.DEVICE_NOT_FOUND);
-    // Validate ownership for USER role
-    if (currentUser.role === UserRoleEnum.USER && device.userId !== currentUser.id) {
-      throw new ForbiddenException(ExceptionMessages.ROLE_NO_PERMISSION_FOR_OTHERS);
-    }
-    // Validate ownership for ADMIN role
-    if (currentUser.role === UserRoleEnum.ADMIN && device.user.parentId !== currentUser.id) {
-      throw new ForbiddenException(ExceptionMessages.NO_AUTHORITY_FOR_USER);
+    if (device.userId !== currentUser.id) {
+      // Validate ownership for USER role
+      if (currentUser.role === UserRoleEnum.USER) {
+        throw new ForbiddenException(ExceptionMessages.ROLE_NO_PERMISSION_FOR_OTHERS);
+      }
+      // Validate ownership for ADMIN role
+      if (currentUser.role === UserRoleEnum.ADMIN && device.user.parentId !== currentUser.id) {
+        throw new ForbiddenException(ExceptionMessages.NO_AUTHORITY_FOR_USER);
+      }
     }
     // Fetch and update the status of the device
     device.status = await this.getStatusByToken(device.token);
@@ -269,6 +271,9 @@ export class DeviceService implements OnModuleInit {
       throw new BadRequestException(ExceptionMessages.UPDATE_FIELDS_REQUIRED);
     }
     const device = await this.validateDeviceOwnership(id, currentUser);
+    if (payload.userId) {
+      await this.userService.validateUserManager(currentUser, payload.userId);
+    }
     // Apply updates to the device
     device.name = payload.name || device.name;
     device.userId = payload.userId || device.userId;

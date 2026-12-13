@@ -1,0 +1,38 @@
+import { DataSource } from 'typeorm';
+
+export const AppDataSource = new DataSource({
+  type: 'postgres',
+  host: 'localhost',
+  port: parseInt(process.env.DB_PORT || '5432', 10),
+  username: process.env.DB_USER,
+  password: process.env.DB_PASSWORD,
+  database: process.env.DB_NAME,
+  entities: ['dist/**/*.entity.js'],
+  migrations: ['dist/database/migrations/*.js'],
+  synchronize: false, // must false when using Migration
+});
+
+export async function initDatabase(): Promise<void> {
+  if (!AppDataSource.isInitialized) {
+    await AppDataSource.initialize();
+  }
+}
+
+export async function resetDatabase(keepUser: boolean): Promise<void> {
+  await initDatabase();
+  const EXCLUDED_TABLES = new Set(keepUser ? ['users'] : []);
+  const tables = AppDataSource.entityMetadatas
+    .filter((entity) => !EXCLUDED_TABLES.has(entity.tableName))
+    .map((entity) => `"${entity.schema || 'public'}"."${entity.tableName}"`)
+    .filter((value, index, self) => self.indexOf(value) === index);
+
+  if (tables.length === 0) return;
+
+  await AppDataSource.query(`TRUNCATE TABLE ${tables.join(', ')} RESTART IDENTITY CASCADE`);
+}
+
+export async function closeDatabase(): Promise<void> {
+  if (AppDataSource.isInitialized) {
+    await AppDataSource.destroy();
+  }
+}

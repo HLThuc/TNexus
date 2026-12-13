@@ -12,5 +12,5 @@ export const AppDataSource = new DataSource({
   database: process.env.DB_NAME,
   entities: ['dist/**/*.entity.js'],
   migrations: ['dist/database/migrations/*.js'],
-  synchronize: false, // Bắt buộc false khi dùng Migration
+  synchronize: false, // must false when using Migration
 });

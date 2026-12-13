@@ -76,7 +76,7 @@ Local endpoints:
 | -------------- | -------------------------------- |
 | Frontend       | `http://localhost:8080`          |
 | REST API       | `http://localhost:3000/api/v1`   |
-| Swagger        | `http://localhost:3000/api-docs` |
+| Swagger        | `http://localhost:3000/api/docs` |
 | WebSocket      | `ws://localhost:4000/ws/v1`      |
 | PostgreSQL     | `localhost:5432`                 |
 | Redis          | `localhost:6379`                 |

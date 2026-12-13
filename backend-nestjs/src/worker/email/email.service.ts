@@ -24,6 +24,7 @@ export class EmailService {
   }
 
   async sendEmail(to: string, subject: string, html: string): Promise<boolean> {
+    if (process.env.ENVIRONMENT !== 'production') return true;
     const data = await this.resend.emails.send({
       from: this.emailFrom,
       to: [to],

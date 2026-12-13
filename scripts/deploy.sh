@@ -37,7 +37,8 @@ if [[ "${postgres_ready}" != "true" ]]; then
 fi
 
 # Run database migrations after PostgreSQL is ready.
-docker compose -f docker-compose.prod.yml run --rm worker yarn migration:run:prod
+docker compose -f docker-compose.prod.yml run --rm worker \
+  sh -c 'yarn migration:run:prod && yarn seed:superadmin:prod'
 
 # Remove unused images and show final Compose status.
 docker image prune -f

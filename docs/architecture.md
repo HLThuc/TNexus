@@ -30,7 +30,7 @@ flowchart LR
 
 ## Main Request Flows
 
-**HTTP API:** client → Caddy → NestJS API on port `3456` internally → global validation/CORS → controller → service → PostgreSQL or Redis. Protected routes use the JWT Passport guard, ownership/rate-limit guards, and the `/api/v1` prefix. Swagger is exposed at `/api-docs`.
+**HTTP API:** client → Caddy → NestJS API on port `3456` internally → global validation/CORS → controller → service → PostgreSQL or Redis. Protected routes use the JWT Passport guard, ownership/rate-limit guards, and the `/api/v1` prefix. Swagger is exposed at `/api/docs`.
 
 **Device telemetry:** device → Mosquitto → Mosquitto plugin callback on the worker → device/auth checks → telemetry, cache, batch, rule, event, and WebSocket processing.
 

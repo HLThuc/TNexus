@@ -4,16 +4,14 @@ services:
     build:
       context: ./backend-nestjs
       dockerfile: Dockerfile
-      target: dev
+      target: prod
     env_file:
-      - .env
+      - .env.test
       - ./backend-nestjs/.env
     depends_on:
       - postgres
       - redis
       - mosquitto
-    deploy:
-      replicas: 3
     healthcheck:
       test:
         [
@@ -24,20 +22,28 @@ services:
       timeout: 10s
       retries: 3
       start_period: 40s
-    volumes:
-      - ./backend-nestjs:/app
-      - /app/node_modules
-    command: yarn start:dev
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+      # replicas: ${BACKEND_REPLICAS:-1}
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    restart: unless-stopped
+    command: node dist/main
     networks:
-      - tnexus-network
+      - tnexus-test-nw
 
   worker:
     build:
       context: ./backend-nestjs
       dockerfile: Dockerfile
-      target: dev
+      target: prod
     env_file:
-      - .env
+      - .env.test
       - ./backend-nestjs/.env
     expose:
       - 3000
@@ -56,29 +62,47 @@ services:
       timeout: 10s
       retries: 3
       start_period: 40s
-    volumes:
-      - ./backend-nestjs/src:/app/src
-      - ./backend-nestjs/.env:/app/.env
-    command: yarn start:worker:dev
+    deploy:
+      resources:
+        limits:
+          cpus: "0.4"
+          memory: 256M
+        reservations:
+          cpus: "0.1"
+          memory: 64M
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    restart: unless-stopped
+    command: node dist/worker
     networks:
-      - tnexus-network
+      - tnexus-test-nw
 
   # Frontend Service (Vue.js)
   frontend:
     build:
       context: ./frontend-vuejs
       dockerfile: Dockerfile
-      target: dev
+      target: prod
     ports:
       - "${FRONTEND_PORT:-8080}:8080"
     depends_on:
       - backend
-    volumes:
-      - ./frontend-vuejs:/app
-      - /app/node_modules
-    command: yarn dev -- --host 0.0.0.0 --port 8080
+    deploy:
+      resources:
+        limits:
+          cpus: "0.4"
+          memory: 256M
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    restart: unless-stopped
     networks:
-      - tnexus-network
+      - tnexus-test-nw
 
   # PostgreSQL Database
   postgres:
@@ -89,15 +113,26 @@ services:
       - POSTGRES_USER=${DB_USER:-postgres}
       - POSTGRES_PASSWORD=${DB_PASSWORD:-password}
       - POSTGRES_DB=${DB_NAME:-t_nexus_db}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
       interval: 30s
       timeout: 5s
       retries: 3
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
+    deploy:
+      resources:
+        limits:
+          cpus: "0.2"
+          memory: 512M
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    restart: unless-stopped
     networks:
-      - tnexus-network
+      - tnexus-test-nw
 
   # Redis Cache
   redis:
@@ -107,16 +142,27 @@ services:
     environment:
       - REDIS_PASSWORD=${REDIS_PASSWORD:-redis_password}
     command: sh -c 'redis-server /etc/redis/redis.conf --requirepass "$$REDIS_PASSWORD"'
+    volumes:
+      - ./redis/redis.conf:/etc/redis/redis.conf
+      - redis_data:/data
     healthcheck:
       test: ["CMD-SHELL", 'redis-cli -a "$$REDIS_PASSWORD" ping | grep PONG']
       interval: 10s
       timeout: 5s
       retries: 3
-    volumes:
-      - ./redis/redis.conf:/etc/redis/redis.conf
-      - redis_data:/data
+    deploy:
+      resources:
+        limits:
+          cpus: "0.2"
+          memory: 256M
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    restart: unless-stopped
     networks:
-      - tnexus-network
+      - tnexus-test-nw
 
   # MQTT Broker Eclipse Mosquitto
   mosquitto:
@@ -126,39 +172,63 @@ services:
       dockerfile: Dockerfile
       args:
         - REBUILD_PLUGIN=${REBUILD_MOSQUITTO_PLUGIN:-false}
-      target: dev
+      target: prod
     environment:
       - BACKEND_USERNAME=${MQTT_BACKEND_USERNAME:-backendAdmin}
       - BACKEND_PASSWORD=${MQTT_BACKEND_PASSWORD}
+    expose:
+      - 1883
+      - 9001
     ports:
-      - "${MQTT_TCP_PORT:-1883}:1883"
-      - "${MQTT_OVER_WS_PORT:-9001}:9001"
+      - "8883:8883"
     volumes:
       - ./mosquitto/certs:/mosquitto/certs:ro
       - ./mosquitto/configs/dev/mosquitto.conf:/mosquitto/config/mosquitto.conf
       - ./mosquitto/data:/mosquitto/data
       - ./mosquitto/log:/mosquitto/log
+    deploy:
+      resources:
+        limits:
+          cpus: "0.2"
+          memory: 128M
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    restart: unless-stopped
     networks:
-      - tnexus-network
+      - tnexus-test-nw
 
   caddy:
     image: caddy:2-alpine
+    restart: unless-stopped
     ports:
       - "80:80"
       - "443:443"
       - "443:443/udp" # For HTTP/3
+    volumes:
+      - ./caddy/test/Caddyfile:/etc/caddy/Caddyfile
+      - ./caddy/data:/data
+      - caddy_config:/config
     healthcheck:
       test: ["CMD-SHELL", "curl -s -f http://localhost:2019/config/ || exit 1"]
       interval: 30s
       timeout: 5s
       retries: 3
       start_period: 10s
-    volumes:
-      - ./caddy/test/Caddyfile:/etc/caddy/Caddyfile
-      - ./caddy/data:/data
-      - caddy_config:/config
+    deploy:
+      resources:
+        limits:
+          cpus: "0.3"
+          memory: 128M
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
     networks:
-      - tnexus-network
+      - tnexus-test-nw
 
   autoheal:
     image: willfarrell/autoheal
@@ -174,5 +244,5 @@ volumes:
   caddy_config:
 
 networks:
-  tnexus-network:
+  tnexus-test-nw:
     driver: bridge

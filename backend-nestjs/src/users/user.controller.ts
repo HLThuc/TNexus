@@ -1,6 +1,5 @@
 import { CurrentUser } from '@/auth/decorators/current-user.decorator';
 import { Roles } from '@/auth/decorators/roles.decorator';
-import { SafeUser } from '@/auth/dto/auth.dto';
 import { RolesGuard } from '@/auth/guards/roles.guard';
 import { RateLimitKey } from '@/rate-limit/constants/rate-limit-key';
 import { UserRateLimit } from '@/rate-limit/constants/rate-limit.data';
@@ -11,7 +10,7 @@ import { CursorBasedPagiResponse, PaginationResponse } from '@/shared/dto/pagina
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
-import { UserRoleEnum } from './constants/user.data';
+import { SafeUser, UserRoleEnum } from './constants/user.data';
 import { ChangePasswordDto, CreateUserDto, CurrentUserDto, GetUserDto, RenameDto } from './dto/user.dto';
 import { UserService } from './user.service';
 

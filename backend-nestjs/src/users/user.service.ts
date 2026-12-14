@@ -1,5 +1,4 @@
 import { JwtPayload } from '@/auth/constants/auth.data';
-import { SafeUser } from '@/auth/dto/auth.dto';
 import { EventStatusEnum, EventTypeEnum } from '@/events/constants/event.data';
 import { RedisService } from '@/redis/redis.service';
 import { ExceptionMessages } from '@/shared/data/common.constant';
@@ -21,7 +20,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
 import { randomBytes } from 'crypto';
 import { Repository } from 'typeorm';
-import { CreateUserData, UserRoleEnum, UserRoleMap } from './constants/user.data';
+import { CreateUserData, SafeUser, UserRoleEnum, UserRoleMap } from './constants/user.data';
 import { User } from './entities/user.entity';
 
 @Injectable()
@@ -121,6 +120,7 @@ export class UserService implements OnModuleInit {
       parentId: newUser.parentId,
       role: newUser.role,
       status: newUser.status,
+      createdAt: newUser.createdAt,
     };
   }
 

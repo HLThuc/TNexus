@@ -1,5 +1,5 @@
-import { UserRoleEnum, UserStatusEnum } from '@/users/constants/user.data';
-import { RegisterUserDto, SafeUser } from '../dto/auth.dto';
+import { SafeUser, UserRoleEnum, UserStatusEnum } from '@/users/constants/user.data';
+import { RegisterUserDto } from '../dto/auth.dto';
 
 export interface JwtPayload {
   email: string;

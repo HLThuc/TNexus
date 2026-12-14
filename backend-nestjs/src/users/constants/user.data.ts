@@ -1,4 +1,5 @@
 import { CreateUserDto } from '../dto/user.dto';
+import { User } from '../entities/user.entity';
 
 export enum UserRoleEnum {
   SUPER_ADMIN = 'SUPER_ADMIN',
@@ -22,3 +23,4 @@ export enum UserStatusEnum {
 }
 
 export type CreateUserData = InstanceType<typeof CreateUserDto>;
+export type SafeUser = Pick<User, 'id' | 'email' | 'name' | 'role' | 'status' | 'parentId' | 'createdAt'>;

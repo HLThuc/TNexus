@@ -6,7 +6,7 @@ import { EmailForgotPassword, EmailOtp, EmailTemplateTypeEnum } from '@/shared/e
 import { sendEmail } from '@/shared/email/email.util';
 import { EventUtil } from '@/shared/utils/event.util';
 import { RedisKey } from '@/shared/utils/redis-key.util';
-import { CreateUserData, UserRoleEnum, UserStatusEnum } from '@/users/constants/user.data';
+import { CreateUserData, SafeUser, UserRoleEnum, UserStatusEnum } from '@/users/constants/user.data';
 import { UserService } from '@/users/user.service';
 import {
   BadRequestException,
@@ -24,7 +24,6 @@ import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import { randomBytes, randomUUID } from 'crypto';
 import { JwtFullData, JwtPayload, LoginResponse, RefreshPayload, RegisterUserData } from './constants/auth.data';
-import { SafeUser } from './dto/auth.dto';
 
 @Injectable()
 export class AuthService implements OnModuleInit {
@@ -121,6 +120,7 @@ export class AuthService implements OnModuleInit {
         parentId: user.parentId,
         role: user.role,
         status: user.status,
+        createdAt: user.createdAt,
       };
       return {
         accessToken,
@@ -271,6 +271,7 @@ export class AuthService implements OnModuleInit {
       parentId: newUser.parentId,
       role: newUser.role,
       status: newUser.status,
+      createdAt: newUser.createdAt,
     };
   }
 

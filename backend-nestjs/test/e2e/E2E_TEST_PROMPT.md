@@ -33,15 +33,18 @@ Do NOT implement all modules in one go. For each module below, run this loop and
 
 ## Module order (one per round, do not batch)
 
-1. devices — CRUD, ownership rules, attribute set/get (HTTP only)
-2. telemetry — POST telemetry, GET back, verify TimescaleDB rows via `db.helper`
-3. events — create event via API, verify persisted; if it also flows via WS, note it for the ws round
-4. mqtt — fake MQTT device using `mqtt.helper` (auth from env), publish telemetry/attributes, poll API until visible; assert worker handled it. Requires worker running.
-5. events-ws — trigger event via API, assert WS client receives it. Requires worker. Add `ws.helper` if missing.
-6. rules — create rule, trigger via telemetry (API or MQTT), assert the observable side effect the docs describe (event row / queue job / RPC call). Requires worker.
-7. rpc — API-initiated RPC → fake MQTT device replies → API returns reply. Requires worker.
-8. queue — assert BullMQ jobs enqueued/processed by inspecting Redis keys via `RedisKey.*` after a triggering action. Requires worker.
-9. rate-limit — exhaust a limited endpoint, assert 429 and the exact `ExceptionMessages.*`, then reset via Redis helper.
+## Module order (one per round, do not batch)
+
+1. users — CRUD via admin, role/status rules, parentId relationship, password handling (HTTP only). Note: `createUser` already goes into `auth.helper.ts` during the devices refactor — reuse it here, do not duplicate.
+2. devices — CRUD, ownership rules, attribute set/get (HTTP only)
+3. telemetry — POST telemetry, GET back, verify TimescaleDB rows via `db.helper`
+4. events — create event via API, verify persisted; if it also flows via WS, note it for the ws round
+5. mqtt — fake MQTT device using `mqtt.helper` (auth from env), publish telemetry/attributes, poll API until visible; assert worker handled it. Requires worker running.
+6. events-ws — trigger event via API, assert WS client receives it. Requires worker. Add `ws.helper` if missing.
+7. rules — create rule, trigger via telemetry (API or MQTT), assert the observable side effect the docs describe (event row / queue job / RPC call). Requires worker.
+8. rpc — API-initiated RPC → fake MQTT device replies → API returns reply. Requires worker.
+9. queue — assert BullMQ jobs enqueued/processed by inspecting Redis keys via `RedisKey.*` after a triggering action. Requires worker.
+10. rate-limit — exhaust a limited endpoint, assert 429 and the exact `ExceptionMessages.*`, then reset via Redis helper.
 
 ## Hard constraints
 

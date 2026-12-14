@@ -81,6 +81,7 @@ describe('Auth (e2e)', () => {
         parentId: null,
         role: UserRoleEnum.SUPER_ADMIN,
         status: UserStatusEnum.ACTIVE,
+        createdAt: expect.any(String) as string,
       },
     });
 

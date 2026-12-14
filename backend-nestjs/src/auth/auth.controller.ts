@@ -22,7 +22,7 @@ export class AuthController {
   })
   @IpRateLimit(RateLimitKey.AuthLogin)
   @ApiResponse({
-    status: 200,
+    status: 201,
     description: 'Login successful',
     content: {
       'application/json': {
@@ -38,6 +38,7 @@ export class AuthController {
                 parentId: null,
                 role: 'SUPER_ADMIN',
                 status: 'ACTIVE',
+                createdAt: '2026-11-02T14:26:11.843Z',
               },
             },
           },
@@ -57,7 +58,7 @@ export class AuthController {
       'Generates a new access token using a valid refresh token. This endpoint is used to extend the user session without requiring re-authentication.',
   })
   @ApiResponse({
-    status: 200,
+    status: 201,
     description: 'Token refreshed successfully',
     content: {
       'application/json': {
@@ -84,7 +85,7 @@ export class AuthController {
   })
   @IpRateLimit(RateLimitKey.AuthLogout)
   @ApiResponse({
-    status: 200,
+    status: 201,
     description: 'Logout successful',
     content: {
       'application/json': {
@@ -110,7 +111,7 @@ export class AuthController {
     description: 'Sends an OTP to the provided email address for user registration or email verification purposes.',
   })
   @ApiResponse({
-    status: 200,
+    status: 201,
     description: 'OTP sent successfully',
     content: {
       'application/json': {
@@ -159,7 +160,7 @@ export class AuthController {
   })
   @IpRateLimit(RateLimitKey.AuthRegisterUser)
   @ApiResponse({
-    status: 200,
+    status: 201,
     description: 'User registered successfully',
     content: {
       'application/json': {
@@ -174,6 +175,7 @@ export class AuthController {
                 name: 'user1',
                 role: 'USER',
                 status: 'ACTIVE',
+                createdAt: '2026-11-02T14:26:11.843Z',
               },
             },
           },
@@ -196,7 +198,7 @@ export class AuthController {
   })
   @IpRateLimit(RateLimitKey.AuthForgotPassword)
   @ApiResponse({
-    status: 200,
+    status: 201,
     description: 'Password reset OTP sent successfully',
     content: {
       'application/json': {
@@ -245,7 +247,7 @@ export class AuthController {
   })
   @IpRateLimit(RateLimitKey.AuthResetPassword)
   @ApiResponse({
-    status: 200,
+    status: 201,
     description: 'Password reset successfully',
     content: {
       'application/json': {

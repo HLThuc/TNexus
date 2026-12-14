@@ -1,7 +1,6 @@
 import { LoginResponse } from '@/auth/constants/auth.data';
-import { SafeUser } from '@/auth/dto/auth.dto';
 import { RedisKey } from '@/shared/utils/redis-key.util';
-import { CreateUserData } from '@/users/constants/user.data';
+import { CreateUserData, SafeUser } from '@/users/constants/user.data';
 import { JwtService } from '@nestjs/jwt';
 import Redis from 'ioredis';
 import request from 'supertest';

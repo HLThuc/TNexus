@@ -1,5 +1,4 @@
 import { UserRoleEnum } from '@/users/constants/user.data';
-import { User } from '@/users/entities/user.entity';
 import { ApiProperty } from '@nestjs/swagger';
 import { IsEmail, IsIn, IsNotEmpty, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 
@@ -40,8 +39,6 @@ export class LogoutDto {
   })
   refreshToken!: string;
 }
-
-export type SafeUser = Pick<User, 'id' | 'email' | 'name' | 'role' | 'status' | 'parentId'>;
 
 export class sendOtpDto {
   @IsNotEmpty()

@@ -108,7 +108,8 @@ export class DeviceService implements OnApplicationBootstrap {
           throw new BadRequestException(ExceptionMessages.MAX_DEVICES_REACHED);
         }
       }
-      return await manager.save(Device, newDevice);
+      const savedDevice = await manager.save(Device, newDevice);
+      return await manager.findOne(Device, { where: { id: savedDevice.id } });
     });
     if (!res) {
       throw new BadRequestException(ExceptionMessages.CREATE_DEVICE_FAILED);
@@ -132,23 +133,21 @@ export class DeviceService implements OnApplicationBootstrap {
     pagination: PaginationResponse;
   }> {
     // Validate if the user has permission to access devices of another user
+    let queryingUserRole = currentUser.role;
     if (userId && currentUser.id !== userId) {
-      await this.userService.validateUserManager(currentUser, userId);
+      const validatingUser = await this.userService.validateManagerAndGet(currentUser, userId);
+      queryingUserRole = validatingUser.role;
     }
     userId = userId || currentUser.id;
 
-    // Determine whether to fetch all devices (for super admin)
-    const findAll = currentUser.role === UserRoleEnum.SUPER_ADMIN && userId === currentUser.id;
-
     // Count total devices based on query type
-    const total = findAll
-      ? await this.deviceRepository.count()
-      : await this.deviceRepository
-          .createQueryBuilder('device')
-          .innerJoin('device.user', 'user')
-          .where('user.id = :userId', { userId })
-          .orWhere('user.parent_id = :userId', { userId })
-          .getCount();
+    const query = this.deviceRepository.createQueryBuilder('d');
+    if (queryingUserRole === UserRoleEnum.ADMIN) {
+      query.innerJoin('d.user', 'u').where('u.id = :userId', { userId }).orWhere('u.parentId = :userId', { userId });
+    } else if (queryingUserRole == UserRoleEnum.USER) {
+      query.where('d.userId = :userId', { userId });
+    }
+    const total = await query.getCount();
 
     // Calculate pagination info
     const totalPage = Math.ceil(total / limit);
@@ -174,25 +173,12 @@ export class DeviceService implements OnApplicationBootstrap {
       );
     }
 
-    // Fetch devices based on query type
-    const devices = findAll
-      ? await this.deviceRepository
-          .createQueryBuilder('d')
-          .select(['d.id', 'd.userId', 'd.name', 'd.token', 'd.status'])
-          .take(limit)
-          .skip(offset)
-          .orderBy('d.id', 'ASC')
-          .getMany()
-      : await this.deviceRepository
-          .createQueryBuilder('d')
-          .select(['d.id', 'd.userId', 'd.name', 'd.token', 'd.status'])
-          .innerJoin('d.user', 'user')
-          .where('user.id = :userId', { userId })
-          .orWhere('user.parent_id = :userId', { userId })
-          .take(limit)
-          .skip(offset)
-          .orderBy('d.id', 'ASC')
-          .getMany();
+    const devices = await query
+      .select(['d.id', 'd.userId', 'd.name', 'd.token', 'd.status'])
+      .take(limit)
+      .skip(offset)
+      .orderBy('d.id', 'ASC')
+      .getMany();
 
     // Fetch statuses for all devices
     const deviceStatus = await this.getStatusMultiDevices(devices.map((dv) => dv.token));
@@ -275,12 +261,18 @@ export class DeviceService implements OnApplicationBootstrap {
     if (payload.userId) {
       await this.userService.validateUserManager(currentUser, payload.userId);
     }
+    const newName = payload.name || device.name;
+    const newUserId = payload.userId || device.userId;
+    if (newName === device.name && newUserId === device.userId) return device;
     // Apply updates to the device
-    device.name = payload.name || device.name;
-    device.userId = payload.userId || device.userId;
-    await this.deviceRepository.save(device);
+    await this.deviceRepository.update(
+      { id: device.id },
+      { ...(payload.name && { name: newName }), ...(payload.userId && { name: newUserId }) },
+    );
     // Clear cache after update
     await this.deleteCache(device);
+    device.name = payload.name || device.name;
+    device.userId = payload.userId || device.userId;
     return device;
   }
 

@@ -1,4 +1,4 @@
-<!-- source: backend-nestjs/package.json | backend-nestjs/src/**/*.spec.ts | backend-nestjs/test/k6/** | last-verified: unverified -->
+<!-- source: backend-nestjs/package.json | backend-nestjs/src/**/*.spec.ts | backend-nestjs/test/e2e/** | backend-nestjs/test/k6/** | last-verified: 67e8bcc -->
 
 # Testing
 
@@ -75,8 +75,59 @@ Thresholds above are taken from the k6 script configuration. The breaking-point 
 
 ## E2E status
 
-E2E tests are intentionally out of scope for this testing pass; no E2E command is included or reported as run. The repository has an E2E Jest configuration, but this guide covers unit tests and optional k6 load/stress testing only.
+E2E coverage is in progress.
+
+### Required test environment setup
+
+The user **must create both `.env.test` files before starting or running E2E tests**. Copy the existing example files from the repository root:
+
+```bash
+cp .env.example .env.test
+cp backend-nestjs/.env.example backend-nestjs/.env.test
+```
+
+Do not commit either `.env.test` file. These files contain local test credentials and are ignored by Git. Review and adjust the copied values before running Docker Compose, especially `DB_*`, `REDIS_*`, `SUPERADMIN_*`, JWT secrets, and Mosquitto credentials.
+
+- Root `.env.test` supplies Docker Compose service ports and infrastructure credentials.
+- `backend-nestjs/.env.test` supplies NestJS and worker runtime configuration.
+- Both files are required by `docker-compose.test.yml` and host-side Jest helpers.
+
+E2E tests must not be started until both files exist.
+
+Start the test dependencies and run the suite from `backend-nestjs/`:
+
+```bash
+yarn docker:test:up
+yarn test:e2e
+```
+
+Run one module with a Jest path pattern:
+
+```bash
+yarn test:e2e users
+yarn test:e2e devices
+yarn test:e2e telemetry
+yarn test:e2e auth
+yarn test:e2e health
+```
+
+Stop the test dependencies with `yarn docker:test:down`. E2E specs use the real PostgreSQL, Redis, and API dependencies; reset database state through the existing E2E helpers and never mock application services for these tests.
+
+| Module/spec area | Status      | Current scope                                                              |
+| ---------------- | ----------- | -------------------------------------------------------------------------- |
+| Health           | Implemented | Health endpoint checks.                                                    |
+| Auth             | Implemented | Authentication flows and Redis/DB-backed behavior.                         |
+| Users            | In progress | User HTTP APIs and seeded/admin scenarios.                                 |
+| Devices          | In progress | Device CRUD, ownership, and attribute HTTP behavior.                       |
+| Telemetry        | In progress | Telemetry writes and reads against real PostgreSQL/Redis/API dependencies. |
+| Events           | Not started | Persisted event behavior and optional WebSocket delivery.                  |
+| MQTT             | Not started | Broker publishing and worker handling.                                     |
+| Rules            | Not started | Rule triggering and observable worker side effects.                        |
+| RPC              | Not started | Device reply flows through MQTT.                                           |
+| Queue            | Not started | BullMQ job assertions through Redis.                                       |
+| Rate limit       | Not started | Exhaustion of a limited route, HTTP 429, and Redis counter reset.          |
 
 ## Open Questions
 
 - TODO: Reconcile the credentials and expected performance figures in the k6 README with the current script defaults and thresholds before treating README expectations as acceptance criteria.
+- TODO: Record final pass/fail results and CI coverage after the remaining E2E modules are implemented.

@@ -7,7 +7,7 @@ services:
       target: prod
     env_file:
       - .env.test
-      - ./backend-nestjs/.env
+      - ./backend-nestjs/.env.test
     depends_on:
       - postgres
       - redis
@@ -44,7 +44,7 @@ services:
       target: prod
     env_file:
       - .env.test
-      - ./backend-nestjs/.env
+      - ./backend-nestjs/.env.test
     expose:
       - 3000
     ports:

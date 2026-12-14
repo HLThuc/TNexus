@@ -1,12 +1,15 @@
+import { RedisModule } from '@/redis/redis.module';
+import { RuleAction } from '@/rules/entities/rule-action.entity';
 import { Rule } from '@/rules/entities/rule.entity';
-import { RuleSharedModule } from '@/shared/rules/rule.shared.module';
+import { RuleService } from '@/rules/rule.service';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { RuleWorkerService } from './rule.worker.service';
+import { DeviceWorkerModule } from '../devices/device.worker.module';
+import { UserWorkerModule } from '../users/user.worker.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Rule]), RuleSharedModule],
-  exports: [RuleWorkerService],
-  providers: [RuleWorkerService],
+  imports: [TypeOrmModule.forFeature([Rule, RuleAction]), UserWorkerModule, DeviceWorkerModule, RedisModule],
+  exports: [RuleService],
+  providers: [RuleService],
 })
 export class RuleWorkerModule {}

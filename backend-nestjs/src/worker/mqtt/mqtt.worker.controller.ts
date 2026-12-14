@@ -127,9 +127,7 @@ export class MqttWorkerController implements OnModuleInit {
     const device = await this.deviceService.getDeviceCacheByToken(body.clientid);
     if (device) {
       device.status = DeviceStatusEnum.OFFLINE;
-      this.deviceWorkerService
-        .handleDeviceStatusEvent(device)
-        .catch((err) => this.logger.error(`hand device status offline error: ${err}`));
+      this.deviceWorkerService.handleDeviceStatusEvent(device);
     }
   }
 
@@ -139,9 +137,7 @@ export class MqttWorkerController implements OnModuleInit {
     const device = await this.deviceService.getDeviceCacheByToken(body.clientid);
     if (!device) return;
     device.status = DeviceStatusEnum.ONLINE;
-    this.deviceWorkerService
-      .handleDeviceStatusEvent(device)
-      .catch((err) => this.logger.error(`hand device status online error: ${err}`));
+    this.deviceWorkerService.handleDeviceStatusEvent(device);
     CommonJobUtil.addJob(
       this.eventEmitter,
       CommonJobName.RPC_PERSISTENT,

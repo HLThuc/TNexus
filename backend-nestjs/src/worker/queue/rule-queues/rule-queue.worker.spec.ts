@@ -1,12 +1,14 @@
+import { AttributeService } from '@/attributes/attribute.service';
+import { RuleQueueService } from '@/queue/rule-queues/rule-queue.service';
 import { RedisService } from '@/redis/redis.service';
 import { RuleActionType } from '@/rules/constants/rule-action.data';
 import { ChannelNofityEnum, QueuedActionRule, QueuedRule, RuleActionTypeEnum } from '@/rules/constants/rule.data';
+import { RuleService } from '@/rules/rule.service';
 import { TelemetryScopeEnum } from '@/shared/data/common.enum';
 import { EmailTemplateTypeEnum } from '@/shared/email/constants/email.data';
-import { RuleQueueSharedService } from '@/shared/rule-queue/rule-queue.shared.service';
 import { RedisKey } from '@/shared/utils/redis-key.util';
 import { telemetryToAttributeScope } from '@/shared/utils/scope.mapper';
-import { RuleWorkerService } from '@/worker/rules/rule.worker.service';
+import { TelemetryService } from '@/telemetry/telemetry.service';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Job } from 'bullmq';
@@ -138,15 +140,15 @@ describe('RuleQueueWorker', () => {
   let worker: RuleQueueWorker;
   let module: TestingModule;
 
-  let ruleWorkerService: {
+  let ruleService: {
     disableRule: jest.Mock<Promise<void>, [string]>;
     getActionByRuleIdAndOrder: jest.Mock<Promise<unknown>, [string, number]>;
     getRuleById: jest.Mock<Promise<unknown>, [string]>;
     getRuleRecord: jest.Mock<Promise<Record<string, boolean>>, []>;
   };
-  let ruleQueueSharedService: {
-    addRuleAction: jest.Mock<Promise<void>, [string, number, number, unknown?]>;
-    removeRule: jest.Mock<Promise<void>, [string, unknown?]>;
+  let ruleQueueService: {
+    addRuleAction: jest.Mock<Promise<void>, [unknown, unknown, string, number, number]>;
+    removeRule: jest.Mock<Promise<void>, [string]>;
     getRuleJobId: jest.Mock<string, [string]>;
   };
   let redisService: {
@@ -155,6 +157,8 @@ describe('RuleQueueWorker', () => {
       hdel: jest.Mock<Promise<unknown>, [string, ...string[]]>;
     };
   };
+  let telemetryService: Record<string, unknown>;
+  let attributeService: Record<string, unknown>;
   let eventEmitter: { emit: jest.Mock<void, [string, unknown]> };
 
   const buildFetchOk = (): Response =>
@@ -169,15 +173,15 @@ describe('RuleQueueWorker', () => {
     mockFetch.mockReset().mockResolvedValue(buildFetchOk());
     mockSendEmail.mockReset();
 
-    ruleWorkerService = {
+    ruleService = {
       disableRule: jest.fn<Promise<void>, [string]>().mockResolvedValue(undefined),
       getActionByRuleIdAndOrder: jest.fn<Promise<unknown>, [string, number]>(),
       getRuleById: jest.fn<Promise<unknown>, [string]>(),
       getRuleRecord: jest.fn<Promise<Record<string, boolean>>, []>().mockResolvedValue({}),
     };
-    ruleQueueSharedService = {
-      addRuleAction: jest.fn<Promise<void>, [string, number, number, unknown?]>().mockResolvedValue(undefined),
-      removeRule: jest.fn<Promise<void>, [string, unknown?]>().mockResolvedValue(undefined),
+    ruleQueueService = {
+      addRuleAction: jest.fn<Promise<void>, [unknown, unknown, string, number, number]>().mockResolvedValue(undefined),
+      removeRule: jest.fn<Promise<void>, [string]>().mockResolvedValue(undefined),
       getRuleJobId: jest.fn<string, [string]>().mockReturnValue('rule-rule-1'),
     };
     redisService = {
@@ -186,15 +190,19 @@ describe('RuleQueueWorker', () => {
         hdel: jest.fn<Promise<unknown>, [string, ...string[]]>().mockResolvedValue(undefined),
       },
     };
+    telemetryService = {};
+    attributeService = {};
     eventEmitter = { emit: jest.fn<void, [string, unknown]>() };
 
     module = await Test.createTestingModule({
       providers: [
         RuleQueueWorker,
-        { provide: RuleWorkerService, useValue: ruleWorkerService },
-        { provide: RuleQueueSharedService, useValue: ruleQueueSharedService },
         { provide: EventEmitter2, useValue: eventEmitter },
         { provide: RedisService, useValue: redisService },
+        { provide: TelemetryService, useValue: telemetryService },
+        { provide: AttributeService, useValue: attributeService },
+        { provide: RuleQueueService, useValue: ruleQueueService },
+        { provide: RuleService, useValue: ruleService },
       ],
     }).compile();
 
@@ -271,8 +279,8 @@ describe('RuleQueueWorker', () => {
 
       await worker.handeRuleExecution(job);
 
-      expect(ruleWorkerService.disableRule).toHaveBeenCalledWith('rule-1');
-      expect(ruleQueueSharedService.addRuleAction).toHaveBeenCalledWith('rule-1', 0, 3);
+      expect(ruleService.disableRule).toHaveBeenCalledWith('rule-1');
+      expect(ruleQueueService.addRuleAction).toHaveBeenCalledWith(telemetryService, attributeService, 'rule-1', 0, 3);
     });
 
     it('should skip disable when disableRuleAtRun=false', async () => {
@@ -282,8 +290,8 @@ describe('RuleQueueWorker', () => {
 
       await worker.handeRuleExecution(job);
 
-      expect(ruleWorkerService.disableRule).not.toHaveBeenCalled();
-      expect(ruleQueueSharedService.addRuleAction).toHaveBeenCalledWith('rule-1', 0, 3);
+      expect(ruleService.disableRule).not.toHaveBeenCalled();
+      expect(ruleQueueService.addRuleAction).toHaveBeenCalledWith(telemetryService, attributeService, 'rule-1', 0, 3);
     });
   });
 
@@ -301,7 +309,7 @@ describe('RuleQueueWorker', () => {
           value: 5,
         },
       } as unknown as RuleActionType;
-      ruleWorkerService.getActionByRuleIdAndOrder.mockResolvedValue(action);
+      ruleService.getActionByRuleIdAndOrder.mockResolvedValue(action);
 
       const job = {
         id: 'job-1',
@@ -311,7 +319,7 @@ describe('RuleQueueWorker', () => {
       await worker.handeRuleActionExecution(job);
 
       expect(mockFetch).toHaveBeenCalledWith(
-        'http://localhost:3000/internal/telemetry/devices/dev-1',
+        'http://backend:3456/internal/telemetry/devices/dev-1',
         expect.objectContaining({
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -319,7 +327,7 @@ describe('RuleQueueWorker', () => {
         }),
       );
       expect(redisService.redisClient.hdel).toHaveBeenCalledWith(RedisKey.ruleJobId('rule-1'), 'job-1');
-      expect(ruleQueueSharedService.addRuleAction).toHaveBeenCalledWith('rule-1', 1, 3);
+      expect(ruleQueueService.addRuleAction).toHaveBeenCalledWith(telemetryService, attributeService, 'rule-1', 1, 3);
     });
 
     it('should log error when telemetry POST fails', async () => {
@@ -332,7 +340,7 @@ describe('RuleQueueWorker', () => {
           value: 5,
         },
       } as unknown as RuleActionType;
-      ruleWorkerService.getActionByRuleIdAndOrder.mockResolvedValue(action);
+      ruleService.getActionByRuleIdAndOrder.mockResolvedValue(action);
       mockFetch.mockResolvedValueOnce({
         ok: false,
         status: 500,
@@ -364,7 +372,7 @@ describe('RuleQueueWorker', () => {
           value: 5,
         },
       } as unknown as RuleActionType;
-      ruleWorkerService.getActionByRuleIdAndOrder.mockResolvedValue(action);
+      ruleService.getActionByRuleIdAndOrder.mockResolvedValue(action);
 
       const job = {
         id: 'job-1',
@@ -375,7 +383,7 @@ describe('RuleQueueWorker', () => {
 
       expect(telemetryToAttributeScope).toHaveBeenCalledWith(TelemetryScopeEnum.SHARED);
       expect(mockFetch).toHaveBeenCalledWith(
-        'http://localhost:3000/internal/attributes/ATTR_SHARED/devices/dev-1',
+        'http://backend:3456/internal/attributes/ATTR_SHARED/devices/dev-1',
         expect.objectContaining({
           method: 'POST',
           body: JSON.stringify({ data: { temp: 5 } }),
@@ -393,7 +401,7 @@ describe('RuleQueueWorker', () => {
           value: 5,
         },
       } as unknown as RuleActionType;
-      ruleWorkerService.getActionByRuleIdAndOrder.mockResolvedValue(action);
+      ruleService.getActionByRuleIdAndOrder.mockResolvedValue(action);
 
       const job = {
         id: 'job-1',
@@ -402,7 +410,7 @@ describe('RuleQueueWorker', () => {
 
       await worker.handeRuleActionExecution(job);
 
-      expect(ruleQueueSharedService.addRuleAction).not.toHaveBeenCalled();
+      expect(ruleQueueService.addRuleAction).not.toHaveBeenCalled();
     });
   });
 
@@ -419,8 +427,8 @@ describe('RuleQueueWorker', () => {
           target: 'a@b.com',
         },
       } as unknown as RuleActionType;
-      ruleWorkerService.getActionByRuleIdAndOrder.mockResolvedValue(action);
-      ruleWorkerService.getRuleById.mockResolvedValue({ id: 'rule-1', name: 'Rule X' });
+      ruleService.getActionByRuleIdAndOrder.mockResolvedValue(action);
+      ruleService.getRuleById.mockResolvedValue({ id: 'rule-1', name: 'Rule X' });
 
       const job = {
         id: 'job-1',
@@ -446,8 +454,8 @@ describe('RuleQueueWorker', () => {
           target: 'a@b.com',
         },
       } as unknown as RuleActionType;
-      ruleWorkerService.getActionByRuleIdAndOrder.mockResolvedValue(action);
-      ruleWorkerService.getRuleById.mockResolvedValue(null);
+      ruleService.getActionByRuleIdAndOrder.mockResolvedValue(action);
+      ruleService.getRuleById.mockResolvedValue(null);
       const loggerSpy = jest
         .spyOn((worker as unknown as { logger: { error: (m: string) => void } }).logger, 'error')
         .mockImplementation(() => undefined);
@@ -472,7 +480,7 @@ describe('RuleQueueWorker', () => {
     it('should remove orphan ruleIds not in DB', async () => {
       const scan = createScanStreamMock();
       redisService.redisClient.scanStream.mockReturnValue(scan.stream);
-      ruleWorkerService.getRuleRecord.mockResolvedValue({ r1: true });
+      ruleService.getRuleRecord.mockResolvedValue({ r1: true });
 
       const promise = worker.cleanRules();
       scan.emitData(['rule:meta:r1', 'rule:meta:r2']);
@@ -483,21 +491,21 @@ describe('RuleQueueWorker', () => {
         match: 'rule:meta:*',
         count: 100,
       });
-      expect(ruleQueueSharedService.removeRule).toHaveBeenCalledWith('r2');
-      expect(ruleQueueSharedService.removeRule).not.toHaveBeenCalledWith('r1');
+      expect(ruleQueueService.removeRule).toHaveBeenCalledWith('r2');
+      expect(ruleQueueService.removeRule).not.toHaveBeenCalledWith('r1');
     });
 
     it('should do nothing when all rules exist', async () => {
       const scan = createScanStreamMock();
       redisService.redisClient.scanStream.mockReturnValue(scan.stream);
-      ruleWorkerService.getRuleRecord.mockResolvedValue({ r1: true });
+      ruleService.getRuleRecord.mockResolvedValue({ r1: true });
 
       const promise = worker.cleanRules();
       scan.emitData(['rule:meta:r1']);
       scan.emitEnd();
       await promise;
 
-      expect(ruleQueueSharedService.removeRule).not.toHaveBeenCalled();
+      expect(ruleQueueService.removeRule).not.toHaveBeenCalled();
     });
 
     it('should reject when scan stream errors', async () => {

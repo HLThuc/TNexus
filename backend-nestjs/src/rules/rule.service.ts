@@ -4,7 +4,6 @@ import { DeviceService } from '@/devices/device.service';
 import { RedisService } from '@/redis/redis.service';
 import { ExceptionMessages } from '@/shared/data/common.constant';
 import { TelemetryScopeEnum } from '@/shared/data/common.enum';
-import { RuleSharedService } from '@/shared/rules/rule.shared.service';
 import { compareTelemetryData } from '@/shared/utils/compare.util';
 import { RedisKey } from '@/shared/utils/redis-key.util';
 import { UserService } from '@/users/user.service';
@@ -14,7 +13,7 @@ import {
   Injectable,
   InternalServerErrorException,
   Logger,
-  OnModuleDestroy,
+  NotFoundException,
   OnModuleInit,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -36,10 +35,9 @@ import { RuleUpdatedEvent } from './events/rule-updated.event';
  * Handles rule creation, update, deletion, and threshold checking
  */
 @Injectable()
-export class RuleService implements OnModuleInit, OnModuleDestroy {
+export class RuleService implements OnModuleInit {
   private logger = new Logger(RuleService.name);
   private maxRulePerUser: number = 10;
-  private flushAndRecreCb = () => this.flushAllAndRecreate();
 
   constructor(
     @InjectRepository(Rule)
@@ -53,60 +51,15 @@ export class RuleService implements OnModuleInit, OnModuleDestroy {
     private readonly redisService: RedisService,
     private readonly eventEmitter: EventEmitter2,
     private readonly configService: ConfigService,
-    private readonly ruleSharedService: RuleSharedService,
   ) {}
 
   /**
    * Initialize service on application bootstrap
    * Reloads active rules from database to Redis
    */
-  async onModuleInit() {
+  onModuleInit() {
     this.logger.log('Server started! Reloading active rules sequentially...');
     this.maxRulePerUser = +this.configService.get<number>('MAX_RULE_PER_USER', 10);
-    await this.redisService.subscribeOnReadyEvent(this.flushAndRecreCb);
-  }
-
-  onModuleDestroy() {
-    this.redisService.unsubscribeOnReadyEvent(this.flushAndRecreCb);
-  }
-
-  /**
-   * Reloads all active rules from database to Redis on startup
-   */
-  private async flushAllAndRecreate() {
-    const totalRules = await this.ruleRepository.count({
-      where: { isActive: true },
-    });
-    if (totalRules === 0) {
-      this.logger.log('No active rules found to sync on startup.');
-      return;
-    }
-    let successCount = 0;
-    let failCount = 0;
-
-    for (let i = 0; i < totalRules; i += 200) {
-      const activeRules = await this.ruleRepository.find({
-        where: { isActive: true },
-        take: 200,
-        ...(i && { skip: i }),
-        order: { id: 'ASC' },
-      });
-      for (const rule of activeRules) {
-        try {
-          await this.eventEmitter.emitAsync(RuleDeletedEvent.EVENT, new RuleDeletedEvent(rule));
-          await this.eventEmitter.emitAsync(RuleCreatedEvent.EVENT, new RuleCreatedEvent(rule));
-
-          successCount++;
-          this.logger.log(`[${successCount}/${totalRules}] Loaded rule: ${rule.id}`);
-        } catch (error) {
-          failCount++;
-          const errorMessage = error instanceof Error ? error.stack : String(error);
-          this.logger.error(`[X] Failed to load rule ${rule.id}:`, errorMessage);
-        }
-      }
-    }
-
-    this.logger.log(`Startup sync finished! Success: ${successCount}, Failed: ${failCount}`);
   }
 
   /**
@@ -184,7 +137,44 @@ export class RuleService implements OnModuleInit, OnModuleDestroy {
    * @param currentUser Optional user context for validation
    */
   async getRuleById(id: string, currentUser?: JwtPayload): Promise<Rule> {
-    return await this.ruleSharedService.getRuleById(id, currentUser);
+    if (currentUser) {
+      await this.validateRuleOwnership(id, currentUser);
+    }
+    const rule = await this.ruleRepository
+      .createQueryBuilder('rule')
+      .leftJoinAndSelect('rule.user', 'user')
+      .select([
+        'rule.id',
+        'rule.userId',
+        'rule.name',
+        'rule.isActive',
+        'rule.condition',
+        'rule.minInterval',
+        'user.id',
+        'user.name',
+        'user.email',
+        'user.role',
+      ])
+      .leftJoinAndSelect('rule.ruleActions', 'actions')
+      .where('rule.id = :id', { id })
+      .getOne();
+    if (!rule) {
+      throw new NotFoundException(ExceptionMessages.RULE_NOT_FOUND);
+    }
+    return rule;
+  }
+
+  async validateRuleOwnership(ruleId: string, currentUser: JwtPayload): Promise<Rule> {
+    const rule = await this.ruleRepository.findOne({
+      where: {
+        id: ruleId,
+      },
+    });
+    if (!rule) {
+      throw new ForbiddenException(ExceptionMessages.NO_AUTHORITY_FOR_USER);
+    }
+    await this.userService.validateUserManager(currentUser, rule.userId);
+    return rule;
   }
 
   /**
@@ -284,7 +274,21 @@ export class RuleService implements OnModuleInit, OnModuleDestroy {
    * @param executionOrder The execution order of the action
    */
   async getActionByRuleIdAndOrder(ruleId: string, executionOrder: number): Promise<RuleAction> {
-    return await this.ruleSharedService.getActionByRuleIdAndOrder(ruleId, executionOrder);
+    const action = await this.ruleActionRepository.findOne({
+      where: {
+        ruleId,
+        executionOrder,
+      },
+    });
+    if (!action) {
+      throw new InternalServerErrorException(
+        ExceptionMessages.RULE_ACTION_NOT_FOUND.replace('{ruleId}', String(ruleId)).replace(
+          '{executionOrder}',
+          String(executionOrder),
+        ),
+      );
+    }
+    return action;
   }
 
   /**
@@ -380,12 +384,23 @@ export class RuleService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  /**
-   * Validates ownership of a rule for the current user
-   * @param ruleId The rule ID to validate
-   * @param currentUser JwtPayload of the current user
-   */
-  async validateRuleOwnership(ruleId: string, currentUser: JwtPayload): Promise<Rule> {
-    return await this.ruleSharedService.validateRuleOwnership(ruleId, currentUser);
+  async getRuleRecord(): Promise<Record<string, boolean>> {
+    const totalRules = await this.ruleRepository.count();
+    const result: Record<string, boolean> = {};
+    for (let i = 0; i < totalRules; i += 200) {
+      const rules = await this.ruleRepository.find({
+        take: 200,
+        ...(i && { skip: i }),
+        order: { id: 'ASC' },
+      });
+      for (const rule of rules) {
+        result[rule.id] = true;
+      }
+    }
+    return result;
+  }
+
+  async disableRule(id: string): Promise<void> {
+    await this.ruleRepository.update({ id }, { isActive: false });
   }
 }

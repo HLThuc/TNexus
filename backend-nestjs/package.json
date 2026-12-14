@@ -28,6 +28,7 @@
     "seed:superadmin:prod": "node dist/database/seeds/superadmin.seed.js",
     "seed:superadmin": "yarn build && node dist/database/seeds/superadmin.seed.js",
     "start:worker:dev": "node --max-old-space-size=4096 ./node_modules/@nestjs/cli/bin/nest.js start --watch --entryFile worker",
+    "docker:test": "docker compose --project-directory .. --env-file ../.env.test -f ../docker-compose.test.yml",
     "docker:test:up": "docker compose --project-directory .. --env-file ../.env.test -f ../docker-compose.test.yml up -d",
     "docker:test:down": "docker compose --project-directory .. --env-file ../.env.test -f ../docker-compose.test.yml down"
   },

@@ -54,7 +54,7 @@ export class RedisKey {
     return `rulesch-${ruleId}`;
   }
   static genRuleActionJobId(ruleId: string): string {
-    return `ra:${ruleId}-${crypto.randomUUID().substring(0, 8)}`;
+    return `ra-${ruleId}-${crypto.randomUUID().substring(0, 8)}`;
   }
   // use for e2e test only
   static emailSend(email: string): string {

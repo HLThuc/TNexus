@@ -1,9 +1,7 @@
-import { DeviceModule } from '@/devices/device.module';
+import { AttributesModule } from '@/attributes/attribute.module';
 import { RedisModule } from '@/redis/redis.module';
-import { RpcModule } from '@/rpc/rpc.module';
 import { RulesModule } from '@/rules/rule.module';
-import { RuleQueueSharedModule } from '@/shared/rule-queue/rule-queue.shared.module';
-import { EmailModule } from '@/worker/email/email.module';
+import { TelemetryModule } from '@/telemetry/telemetry.module';
 import { Module } from '@nestjs/common';
 import { EmailQueueService } from './email-queues/email-queue.service';
 import { RuleCreateListener } from './listeners/rule-create.listener';
@@ -14,7 +12,7 @@ import { SendEmailListener } from './listeners/send-email.listener';
 import { RuleQueueService } from './rule-queues/rule-queue.service';
 
 @Module({
-  imports: [RulesModule, RedisModule, EmailModule, DeviceModule, RpcModule, RuleQueueSharedModule],
+  imports: [RulesModule, RedisModule, TelemetryModule, AttributesModule],
   exports: [RuleQueueService],
   providers: [
     RuleQueueService,

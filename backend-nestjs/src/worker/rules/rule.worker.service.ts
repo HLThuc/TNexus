@@ -1,48 +1,67 @@
-import { JwtPayload } from '@/auth/constants/auth.data';
-import { RuleAction } from '@/rules/entities/rule-action.entity';
+import { RedisService } from '@/redis/redis.service';
 import { Rule } from '@/rules/entities/rule.entity';
-import { RuleSharedService } from '@/shared/rules/rule.shared.service';
-import { Injectable } from '@nestjs/common';
+import { RuleCreatedEvent } from '@/rules/events/rule-created.event';
+import { RuleDeletedEvent } from '@/rules/events/rule-deleted.event';
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
 @Injectable()
-export class RuleWorkerService {
+export class RuleWorkerService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(RuleWorkerService.name);
+  private flushAndRecreCb = () => this.flushAllAndRecreate();
   constructor(
     @InjectRepository(Rule)
     private readonly ruleRepository: Repository<Rule>,
-    private readonly ruleSharedService: RuleSharedService,
+    private readonly eventEmitter: EventEmitter2,
+    private readonly redisService: RedisService,
   ) {}
 
-  async getRuleById(id: string, currentUser?: JwtPayload): Promise<Rule> {
-    return await this.ruleSharedService.getRuleById(id, currentUser);
+  async onModuleInit() {
+    await this.redisService.subscribeOnReadyEvent(this.flushAndRecreCb);
   }
 
-  async validateRuleOwnership(ruleId: string, currentUser: JwtPayload): Promise<Rule> {
-    return await this.ruleSharedService.validateRuleOwnership(ruleId, currentUser);
+  onModuleDestroy() {
+    this.redisService.unsubscribeOnReadyEvent(this.flushAndRecreCb);
   }
 
-  async getRuleRecord(): Promise<Record<string, boolean>> {
-    const totalRules = await this.ruleRepository.count();
-    const result: Record<string, boolean> = {};
+  /**
+   * Reloads all active rules from database to Redis on startup
+   */
+  private async flushAllAndRecreate() {
+    const totalRules = await this.ruleRepository.count({
+      where: { isActive: true },
+    });
+    if (totalRules === 0) {
+      this.logger.log('No active rules found to sync on startup.');
+      return;
+    }
+    let successCount = 0;
+    let failCount = 0;
+
     for (let i = 0; i < totalRules; i += 200) {
-      const rules = await this.ruleRepository.find({
+      const activeRules = await this.ruleRepository.find({
+        where: { isActive: true },
         take: 200,
         ...(i && { skip: i }),
         order: { id: 'ASC' },
       });
-      for (const rule of rules) {
-        result[rule.id] = true;
+      for (const rule of activeRules) {
+        try {
+          await this.eventEmitter.emitAsync(RuleDeletedEvent.EVENT, new RuleDeletedEvent(rule));
+          await this.eventEmitter.emitAsync(RuleCreatedEvent.EVENT, new RuleCreatedEvent(rule));
+
+          successCount++;
+          this.logger.log(`[${successCount}/${totalRules}] Loaded rule: ${rule.id}`);
+        } catch (error) {
+          failCount++;
+          const errorMessage = error instanceof Error ? error.stack : String(error);
+          this.logger.error(`[X] Failed to load rule ${rule.id}:`, errorMessage);
+        }
       }
     }
-    return result;
-  }
 
-  async disableRule(id: string): Promise<void> {
-    await this.ruleRepository.update({ id }, { isActive: false });
-  }
-
-  async getActionByRuleIdAndOrder(ruleId: string, executionOrder: number): Promise<RuleAction> {
-    return this.ruleSharedService.getActionByRuleIdAndOrder(ruleId, executionOrder);
+    this.logger.log(`Startup sync finished! Success: ${successCount}, Failed: ${failCount}`);
   }
 }

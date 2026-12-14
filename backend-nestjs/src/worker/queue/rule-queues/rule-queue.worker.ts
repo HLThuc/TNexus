@@ -1,16 +1,18 @@
+import { AttributeService } from '@/attributes/attribute.service';
 import { AttributeScopeEnum, SaveAttributeType } from '@/attributes/constants/attribute.data';
+import { RuleQueueService } from '@/queue/rule-queues/rule-queue.service';
 import { RedisService } from '@/redis/redis.service';
 import { RuleActionType } from '@/rules/constants/rule-action.data';
 import { ChannelNofityEnum, QueuedActionRule, QueuedRule, RuleActionTypeEnum } from '@/rules/constants/rule.data';
+import { RuleService } from '@/rules/rule.service';
 import { bullMqRedisClient } from '@/shared/configs/redis.config';
 import { TelemetryScopeEnum } from '@/shared/data/common.enum';
 import { EmailTemplateTypeEnum, EmailThresholdWarning } from '@/shared/email/constants/email.data';
 import { sendEmail } from '@/shared/email/email.util';
-import { RuleQueueSharedService } from '@/shared/rule-queue/rule-queue.shared.service';
 import { RedisKey } from '@/shared/utils/redis-key.util';
 import { telemetryToAttributeScope } from '@/shared/utils/scope.mapper';
 import { SaveTelemetryType } from '@/telemetry/constants/telemetry.data';
-import { RuleWorkerService } from '@/worker/rules/rule.worker.service';
+import { TelemetryService } from '@/telemetry/telemetry.service';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Cron } from '@nestjs/schedule';
@@ -31,10 +33,12 @@ export class RuleQueueWorker implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(RuleQueueWorker.name);
 
   constructor(
-    private readonly ruleWorkerService: RuleWorkerService,
-    private readonly ruleQueueSharedService: RuleQueueSharedService,
     private readonly eventEmitter: EventEmitter2,
     private readonly redisService: RedisService,
+    private readonly telemetryService: TelemetryService,
+    private readonly attributeService: AttributeService,
+    private readonly ruleQueueService: RuleQueueService,
+    private readonly ruleService: RuleService,
   ) {}
 
   /**
@@ -85,7 +89,7 @@ export class RuleQueueWorker implements OnModuleInit, OnModuleDestroy {
    * @param payload The telemetry data to save
    */
   private async saveTelemetry(deviceId: string, payload: SaveTelemetryType): Promise<void> {
-    const url = `http://localhost:3000/internal/telemetry/devices/${deviceId}`;
+    const url = `http://backend:3456/internal/telemetry/devices/${deviceId}`;
 
     const response = await fetch(url, {
       method: 'POST',
@@ -108,7 +112,7 @@ export class RuleQueueWorker implements OnModuleInit, OnModuleDestroy {
    * @param payload The attribute data to save
    */
   private async saveAttribute(deviceId: string, scope: AttributeScopeEnum, payload: SaveAttributeType): Promise<void> {
-    const url = `http://localhost:3000/internal/attributes/${scope}/devices/${deviceId}`;
+    const url = `http://backend:3456/internal/attributes/${scope}/devices/${deviceId}`;
 
     const response = await fetch(url, {
       method: 'POST',
@@ -158,10 +162,10 @@ export class RuleQueueWorker implements OnModuleInit, OnModuleDestroy {
     allKeys.forEach((key) => {
       ruleIds.push(key.split(':')[2]);
     });
-    const record = await this.ruleWorkerService.getRuleRecord();
+    const record = await this.ruleService.getRuleRecord();
     for (const ruleId of ruleIds) {
       if (!record[ruleId]) {
-        await this.ruleQueueSharedService.removeRule(ruleId);
+        await this.ruleQueueService.removeRule(ruleId);
         this.logger.log(`clean redis cronjob: removed ruleId ${ruleId}`);
         removedIds.push(ruleId);
       }
@@ -175,9 +179,15 @@ export class RuleQueueWorker implements OnModuleInit, OnModuleDestroy {
    */
   async handeRuleExecution(job: Job<QueuedRule>): Promise<void> {
     if (job.data.disableRuleAtRun) {
-      await this.ruleWorkerService.disableRule(job.data.ruleId);
+      await this.ruleService.disableRule(job.data.ruleId);
     }
-    await this.ruleQueueSharedService.addRuleAction(job.data.ruleId, 0, job.data.totalActionNumber);
+    await this.ruleQueueService.addRuleAction(
+      this.telemetryService,
+      this.attributeService,
+      job.data.ruleId,
+      0,
+      job.data.totalActionNumber,
+    );
   }
 
   /**
@@ -186,11 +196,7 @@ export class RuleQueueWorker implements OnModuleInit, OnModuleDestroy {
    */
   async handeRuleActionExecution(job: Job<QueuedActionRule>): Promise<void> {
     const { ruleId, executingActionOrder } = job.data;
-    const action = (await this.ruleWorkerService.getActionByRuleIdAndOrder(
-      ruleId,
-      executingActionOrder,
-    )) as RuleActionType;
-
+    const action = (await this.ruleService.getActionByRuleIdAndOrder(ruleId, executingActionOrder)) as RuleActionType;
     if (action.actionType === RuleActionTypeEnum.SET_DATA) {
       if (action.actionConfig.scope === TelemetryScopeEnum.TELEMETRY) {
         const actionConfig = action.actionConfig;
@@ -207,7 +213,7 @@ export class RuleQueueWorker implements OnModuleInit, OnModuleDestroy {
       }
     } else if (action.actionType === RuleActionTypeEnum.NOTIFICATION) {
       if (action.actionConfig.channel === ChannelNofityEnum.EMAIL) {
-        const rule = await this.ruleWorkerService.getRuleById(ruleId);
+        const rule = await this.ruleService.getRuleById(ruleId);
         if (!rule) {
           this.logger.error('cannot find parent rule');
           // maybe parent rule has been delete or disabled
@@ -227,15 +233,19 @@ export class RuleQueueWorker implements OnModuleInit, OnModuleDestroy {
         sendEmail(this.eventEmitter, emailData);
       }
     }
-
     // Clean up the job reference from Redis
     await this.redisService.redisClient.hdel(RedisKey.ruleJobId(ruleId), job.id!);
 
     // If this is the last action, don't schedule next action
     if (executingActionOrder >= job.data.totalActionNumber - 1) return;
-
     // Schedule next action in the rule
-    await this.ruleQueueSharedService.addRuleAction(ruleId, executingActionOrder + 1, job.data.totalActionNumber);
+    await this.ruleQueueService.addRuleAction(
+      this.telemetryService,
+      this.attributeService,
+      ruleId,
+      executingActionOrder + 1,
+      job.data.totalActionNumber,
+    );
   }
 
   async onModuleDestroy() {

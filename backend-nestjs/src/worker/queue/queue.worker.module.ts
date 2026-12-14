@@ -1,15 +1,19 @@
-import { EventModule } from '@/events/event.module';
 import { EmailQueueService } from '@/queue/email-queues/email-queue.service';
+import { RuleCreateListener } from '@/queue/listeners/rule-create.listener';
+import { RuleDeleteListener } from '@/queue/listeners/rule-delete.listener';
 import { SendEmailListener } from '@/queue/listeners/send-email.listener';
+import { RuleQueueService } from '@/queue/rule-queues/rule-queue.service';
 import { RedisModule } from '@/redis/redis.module';
 import { RpcPersistent } from '@/rpc/entities/rpc-persistent.entity';
-import { RuleQueueSharedModule } from '@/shared/rule-queue/rule-queue.shared.module';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { AttributeWorkerModule } from '../attributes/attribute.worker.module';
 import { DeviceWorkerModule } from '../devices/device.worker.module';
 import { EmailService } from '../email/email.service';
+import { EventWorkerModule } from '../events/event.worker.module';
 import { RpcWorkerModule } from '../rpc/rpc.worker.module';
 import { RuleWorkerModule } from '../rules/rule.worker.module';
+import { TelemetryWorkerModule } from '../telemetry/telemetry.worker.module';
 import { CommonQueueWorker } from './common/common-queue.worker';
 import { CommonQueueService } from './common/common.queue.service';
 import { EmailQueueWorker } from './email-queues/email-queue.worker';
@@ -20,10 +24,11 @@ import { RuleQueueWorker } from './rule-queues/rule-queue.worker';
     DeviceWorkerModule,
     TypeOrmModule.forFeature([RpcPersistent]),
     RpcWorkerModule,
-    EventModule,
+    EventWorkerModule,
     RuleWorkerModule,
-    RuleQueueSharedModule,
     RedisModule,
+    TelemetryWorkerModule,
+    AttributeWorkerModule,
   ],
   controllers: [],
   providers: [
@@ -35,6 +40,9 @@ import { RuleQueueWorker } from './rule-queues/rule-queue.worker';
     EmailQueueWorker,
     EmailService,
     SendEmailListener,
+    RuleQueueService,
+    RuleCreateListener,
+    RuleDeleteListener,
   ],
 })
 export class QueueWorkerModule {}

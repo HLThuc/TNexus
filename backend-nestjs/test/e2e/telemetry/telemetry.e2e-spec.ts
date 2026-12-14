@@ -195,7 +195,6 @@ describe('Telemetry (e2e)', () => {
       .post(`/api/v1/telemetry/devices/${device.id}`)
       .set('Authorization', `Bearer ${userLogin.accessToken}`)
       .send({ data: { humidity: 65, battery: 90 } });
-    console.log('res: ', saveResponse.text, ` /api/v1/telemetry/devices/${device.id}  `, userLogin.accessToken);
 
     expect(saveResponse.statusCode).toBe(201);
 

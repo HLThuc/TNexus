@@ -16,8 +16,6 @@ import { RateLimitModule } from './rate-limit/rate-limit.module';
 import { RedisModule } from './redis/redis.module';
 import { RpcModule } from './rpc/rpc.module';
 import { RulesModule } from './rules/rule.module';
-import { RuleQueueSharedModule } from './shared/rule-queue/rule-queue.shared.module';
-import { RuleSharedModule } from './shared/rules/rule.shared.module';
 import { TelemetryModule } from './telemetry/telemetry.module';
 import { UserModule } from './users/user.module';
 
@@ -47,8 +45,6 @@ import { UserModule } from './users/user.module';
     EventModule,
     RateLimitModule,
     DashboardModule,
-    RuleSharedModule,
-    RuleQueueSharedModule,
   ],
   controllers: [],
   providers: [],

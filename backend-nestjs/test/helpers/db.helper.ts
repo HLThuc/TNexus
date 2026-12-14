@@ -53,3 +53,24 @@ export async function closeDatabase(): Promise<void> {
     await AppDataSource.destroy();
   }
 }
+
+export async function waitForDatabaseRows<T = Record<string, unknown>>(
+  query: string,
+  parameters: unknown[] = [],
+  timeoutMs: number = 15000,
+  intervalMs: number = 200,
+): Promise<T[]> {
+  const startedAt = Date.now();
+
+  while (true) {
+    await initDatabase();
+    const rows: T[] = await AppDataSource.query(query, parameters);
+    if (rows.length > 0) return rows;
+
+    if (Date.now() - startedAt >= timeoutMs) {
+      throw new Error(`Timed out waiting for database rows: ${query}`);
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, intervalMs));
+  }
+}

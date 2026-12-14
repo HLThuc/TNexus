@@ -6,7 +6,7 @@ services:
       dockerfile: Dockerfile
       target: dev
     env_file:
-      - .env.test
+      - .env
       - ./backend-nestjs/.env
     ports:
       - "${BACKEND_PORT:-3000}:3456"
@@ -37,7 +37,7 @@ services:
       dockerfile: Dockerfile
       target: dev
     env_file:
-      - .env.test
+      - .env
       - ./backend-nestjs/.env
     expose:
       - 3000
@@ -154,7 +154,7 @@ services:
       retries: 3
       start_period: 10s
     volumes:
-      - ./caddy/test/Caddyfile:/etc/caddy/Caddyfile
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile
       - ./caddy/data:/data
       - caddy_config:/config
     networks:

@@ -56,6 +56,10 @@ export class RedisKey {
   static genRuleActionJobId(ruleId: string): string {
     return `ra:${ruleId}-${crypto.randomUUID().substring(0, 8)}`;
   }
+  // use for e2e test only
+  static emailSend(email: string): string {
+    return `send:${email}`;
+  }
 }
 
 export const RedisChannel = {

@@ -1,4 +1,6 @@
+import { execFileSync } from 'child_process';
 import { DataSource } from 'typeorm';
+import { projectRoot } from '../setup/global-setup';
 
 export const AppDataSource = new DataSource({
   type: 'postgres',
@@ -16,6 +18,21 @@ export async function initDatabase(): Promise<void> {
   if (!AppDataSource.isInitialized) {
     await AppDataSource.initialize();
   }
+}
+
+function runInWorker(command: string) {
+  execFileSync('docker', ['compose', '-f', 'docker-compose.test.yml', 'exec', '-T', 'worker', 'sh', '-c', command], {
+    stdio: 'inherit',
+    cwd: projectRoot,
+  });
+}
+
+export function runMigration() {
+  runInWorker('yarn migration:run:prod');
+}
+
+export function runSeed() {
+  runInWorker('yarn seed:superadmin:prod');
 }
 
 export async function resetDatabase(keepUser: boolean): Promise<void> {

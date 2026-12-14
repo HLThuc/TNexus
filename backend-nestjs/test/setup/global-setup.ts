@@ -1,10 +1,12 @@
 import { execFileSync } from 'child_process';
 import * as path from 'path';
 import 'tsconfig-paths/register';
+import { runMigration, runSeed } from '../helpers/db.helper';
 import { setupRootEnv } from './setup-env';
 
+export const projectRoot = path.resolve(process.cwd(), '..');
+
 function ensureDatabase(): void {
-  const projectRoot = path.resolve(process.cwd(), '..');
   const envFile = path.resolve(projectRoot, '.env.test');
 
   const composeArgs = [
@@ -34,23 +36,6 @@ function ensureDatabase(): void {
     stdio: 'inherit',
     cwd: projectRoot,
   });
-}
-
-function runInWorker(command: string) {
-  const projectRoot = path.resolve(process.cwd(), '..');
-
-  execFileSync('docker', ['compose', '-f', 'docker-compose.test.yml', 'exec', '-T', 'worker', 'sh', '-c', command], {
-    stdio: 'inherit',
-    cwd: projectRoot,
-  });
-}
-
-function runMigration() {
-  runInWorker('yarn migration:run:prod');
-}
-
-function runSeed() {
-  runInWorker('yarn seed:superadmin:prod');
 }
 
 export default async function globalSetup(): Promise<void> {

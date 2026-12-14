@@ -29,7 +29,7 @@ export class EmailService {
   }
 
   async sendEmail(to: string, subject: string, html: string): Promise<boolean> {
-    if (process.env.ENVIRONMENT !== 'production') {
+    if (process.env.ENVIRONMENT === 'test') {
       const data = { subject, html };
       await this.redisService.redisClient.hsetex(
         RedisKey.emailSend(to),
@@ -41,13 +41,14 @@ export class EmailService {
       );
       return true;
     }
-    const data = await this.resend.emails.send({
+    const res = await this.resend.emails.send({
       from: this.emailFrom,
       to: [to],
       subject: subject,
       html: html,
     });
-    if (!data.error) return true;
+    if (res.data && !res.error) return true;
+    this.logger.error(`send email failed with error: ${JSON.stringify(res.error)}`);
     return false;
   }
 }

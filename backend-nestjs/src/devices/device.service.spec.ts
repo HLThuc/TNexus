@@ -22,6 +22,10 @@ import { RedisPipelineMock, RedisServiceMock } from '@/redis/constants/redis.dat
 import { MockTransactionManager } from '@/shared/data/common.data.mock';
 import { MqttPublish } from '@/shared/utils/mqtt.util';
 
+type MockTransaction = MockTransactionManager & {
+  findOne: jest.Mock;
+};
+
 describe('DeviceService', () => {
   let service: DeviceService;
   let deviceRepository: {
@@ -52,6 +56,7 @@ describe('DeviceService', () => {
   let userService: {
     validateAndGetUser: jest.Mock;
     validateUserManager: jest.Mock;
+    validateManagerAndGet: jest.Mock;
     getSuperAdminId: jest.Mock;
   };
   let dataSource: { transaction: jest.Mock };
@@ -139,6 +144,7 @@ describe('DeviceService', () => {
     userService = {
       validateAndGetUser: jest.fn(),
       validateUserManager: jest.fn(),
+      validateManagerAndGet: jest.fn(),
       getSuperAdminId: jest.fn().mockReturnValue('1'),
     };
 
@@ -147,7 +153,7 @@ describe('DeviceService', () => {
         Promise<{ id: string; name: string; status: DeviceStatusEnum; token: string; userId: string }>,
         [
           (
-            manager: MockTransactionManager,
+            manager: MockTransaction,
           ) => Promise<{ id: string; name: string; status: DeviceStatusEnum; token: string; userId: string }>,
         ]
       >(),
@@ -174,8 +180,12 @@ describe('DeviceService', () => {
     jest.clearAllMocks();
   });
 
-  // Helper tạo mock chuỗi createQueryBuilder
-  function mockQueryBuilder(overrides: { getRawOne?: any; getOne?: any; getMany?: any; getCount?: any }) {
+  function mockQueryBuilder(overrides: {
+    getRawOne?: unknown;
+    getOne?: unknown;
+    getMany?: unknown;
+    getCount?: unknown;
+  }) {
     const chain = {
       select: jest.fn().mockReturnThis(),
       where: jest.fn().mockReturnThis(),
@@ -201,9 +211,13 @@ describe('DeviceService', () => {
   });
 
   describe('onApplicationBootstrap', () => {
-    it('should load config values', () => {
+    it('should load config values and define lua command', () => {
       service.onApplicationBootstrap();
       expect(configService.get).toHaveBeenCalledWith('NORMAL_USER_MAX_DEVICE', 2);
+      expect(redisService.redisClient.defineCommand).toHaveBeenCalledWith(
+        'getDeviceByToken',
+        expect.objectContaining({ numberOfKeys: 1 }),
+      );
     });
   });
 
@@ -213,11 +227,12 @@ describe('DeviceService', () => {
       const created = { ...mockDevice, userId: mockJwtPayload.id };
       deviceRepository.create.mockReturnValue(created);
       dataSource.transaction.mockImplementation(
-        async (cb: (manager: MockTransactionManager) => Promise<unknown>): Promise<unknown> => {
-          const manager: MockTransactionManager = {
+        async (cb: (manager: MockTransaction) => Promise<unknown>): Promise<unknown> => {
+          const manager: MockTransaction = {
             query: jest.fn().mockResolvedValue(undefined),
             count: jest.fn().mockResolvedValue(0),
             save: jest.fn().mockResolvedValue(created),
+            findOne: jest.fn().mockResolvedValue(created),
             createQueryBuilder: jest.fn(),
             update: jest.fn(),
           };
@@ -245,11 +260,12 @@ describe('DeviceService', () => {
       const created = { ...mockDevice };
       deviceRepository.create.mockReturnValue(created);
       dataSource.transaction.mockImplementation(
-        async (cb: (manager: MockTransactionManager) => Promise<unknown>): Promise<unknown> => {
+        async (cb: (manager: MockTransaction) => Promise<unknown>): Promise<unknown> => {
           const manager = {
             query: jest.fn(),
             count: jest.fn(),
             save: jest.fn().mockResolvedValue(created),
+            findOne: jest.fn().mockResolvedValue(created),
             update: jest.fn(),
             createQueryBuilder: jest.fn(),
           };
@@ -267,11 +283,12 @@ describe('DeviceService', () => {
       const created = { ...mockDevice };
       deviceRepository.create.mockReturnValue(created);
       dataSource.transaction.mockImplementation(
-        async (cb: (manager: MockTransactionManager) => Promise<unknown>): Promise<unknown> => {
+        async (cb: (manager: MockTransaction) => Promise<unknown>): Promise<unknown> => {
           const manager = {
             query: jest.fn().mockResolvedValue(undefined),
             count: jest.fn().mockResolvedValue(2),
             save: jest.fn(),
+            findOne: jest.fn(),
             update: jest.fn(),
             createQueryBuilder: jest.fn(),
           };
@@ -282,15 +299,16 @@ describe('DeviceService', () => {
       await expect(service.createDevice(payload, userPayload)).rejects.toBeInstanceOf(BadRequestException);
     });
 
-    it('should throw when save returns falsy', async () => {
+    it('should throw when transaction returns null', async () => {
       const payload: CreateDeviceData = { name: 'device 1', userId: '1' };
       deviceRepository.create.mockReturnValue({});
       dataSource.transaction.mockImplementation(
-        async (cb: (manager: MockTransactionManager) => Promise<unknown>): Promise<unknown> => {
+        async (cb: (manager: MockTransaction) => Promise<unknown>): Promise<unknown> => {
           const manager = {
             query: jest.fn(),
             count: jest.fn(),
-            save: jest.fn().mockResolvedValue(null),
+            save: jest.fn().mockResolvedValue({ id: 'x' }),
+            findOne: jest.fn().mockResolvedValue(null),
             update: jest.fn(),
             createQueryBuilder: jest.fn(),
           };
@@ -308,33 +326,27 @@ describe('DeviceService', () => {
       const result = await service.getDeviceFromUserId(undefined, mockJwtPayload, 1, 10);
       expect(result.data).toEqual([]);
       expect(result.pagination.totalItem).toBe(0);
+      expect(result.pagination.totalPage).toBe(0);
     });
 
     it('should return empty when page > totalPage', async () => {
       mockQueryBuilder({ getCount: 5, getMany: [] });
       const result = await service.getDeviceFromUserId(undefined, mockJwtPayload, 3, 10);
+      expect(result.data).toEqual([]);
       expect(result.pagination.totalPage).toBe(0);
-    });
-
-    it('should throw when offset >= total', async () => {
-      mockQueryBuilder({ getCount: 5, getMany: [] });
-      const result = await service.getDeviceFromUserId(undefined, mockJwtPayload, 1, 10);
-      expect(result).toBeDefined();
     });
 
     it('should validate manager when userId differs', async () => {
       mockQueryBuilder({ getCount: 0, getMany: [] });
-      userService.validateUserManager.mockResolvedValue(true);
+      userService.validateManagerAndGet.mockResolvedValue({ ...mockSafeUser, role: UserRoleEnum.USER });
       await service.getDeviceFromUserId('3', mockJwtPayload, 1, 10);
-      expect(userService.validateUserManager).toHaveBeenCalledWith(mockJwtPayload, '3');
+      expect(userService.validateManagerAndGet).toHaveBeenCalledWith(mockJwtPayload, '3');
     });
 
     it('should return devices with status mapping', async () => {
-      // findAll true cho super admin với userId = currentUser.id
       deviceRepository.count = jest.fn().mockResolvedValue(1);
       const devices = [{ ...mockDevice }];
       mockQueryBuilder({ getCount: 1, getMany: devices });
-      // Mock getStatusMultiDevices trả về mapping token => true
       jest.spyOn(service, 'getStatusMultiDevices').mockResolvedValue({ 'token-1': true });
 
       const result = await service.getDeviceFromUserId(undefined, mockJwtPayload, 1, 10);
@@ -386,12 +398,23 @@ describe('DeviceService', () => {
 
     it('should update device and delete cache', async () => {
       jest.spyOn(service, 'validateDeviceOwnership').mockResolvedValue({ ...mockDevice });
-      deviceRepository.save.mockImplementation((d): unknown => d);
+      deviceRepository.update.mockResolvedValue({ affected: 1 });
       const deleteCacheSpy = jest.spyOn(service, 'deleteCache').mockResolvedValue(undefined);
 
       const result = await service.updateDevice('dev-1', { name: 'new' }, mockJwtPayload);
       expect(result.name).toBe('new');
+      expect(deviceRepository.update).toHaveBeenCalledWith({ id: 'dev-1' }, expect.objectContaining({ name: 'new' }));
       expect(deleteCacheSpy).toHaveBeenCalled();
+    });
+
+    it('should return early when nothing changes', async () => {
+      jest.spyOn(service, 'validateDeviceOwnership').mockResolvedValue({ ...mockDevice });
+      const deleteCacheSpy = jest.spyOn(service, 'deleteCache').mockResolvedValue(undefined);
+
+      const result = await service.updateDevice('dev-1', { name: mockDevice.name }, mockJwtPayload);
+      expect(result).toEqual(mockDevice);
+      expect(deviceRepository.update).not.toHaveBeenCalled();
+      expect(deleteCacheSpy).not.toHaveBeenCalled();
     });
   });
 
@@ -458,7 +481,6 @@ describe('DeviceService', () => {
 
   describe('isDeviceOwner', () => {
     it('should return true when cached', async () => {
-      // Service uses redisClient.getex, not hgetallEx
       redisService.redisClient.getex.mockResolvedValue(JSON.stringify(['dev-1']));
       const result = await service.isDeviceOwner('dev-1', mockJwtPayload);
       expect(result).toBe(true);
@@ -466,19 +488,17 @@ describe('DeviceService', () => {
     });
 
     it('should fetch from db and cache when not cached', async () => {
-      redisService.redisClient.getex.mockResolvedValue(null); // cache miss
+      redisService.redisClient.getex.mockResolvedValue(null);
       const chain = mockQueryBuilder({ getMany: [{ id: 'dev-1' }] });
       redisService.set.mockResolvedValue('OK');
 
       const result = await service.isDeviceOwner('dev-1', mockJwtPayload);
 
       expect(result).toBe(true);
-      // Verify DB query builder was used
       expect(chain.select).toHaveBeenCalledWith('d.id');
       expect(chain.where).toHaveBeenCalledWith('d.userId = :userId', {
         userId: mockJwtPayload.id,
       });
-      // Verify cache write via redisService.set (not pipeline)
       expect(redisService.set).toHaveBeenCalledWith(expect.any(String), ['dev-1'], 3600);
     });
 
@@ -487,6 +507,12 @@ describe('DeviceService', () => {
       mockQueryBuilder({ getMany: [{ id: 'dev-2' }] });
       redisService.set.mockResolvedValue('OK');
 
+      const result = await service.isDeviceOwner('dev-1', mockJwtPayload);
+      expect(result).toBe(false);
+    });
+
+    it('should return false when cached JSON is invalid', async () => {
+      redisService.redisClient.getex.mockResolvedValue('not-json');
       const result = await service.isDeviceOwner('dev-1', mockJwtPayload);
       expect(result).toBe(false);
     });
@@ -500,9 +526,13 @@ describe('DeviceService', () => {
 
     it('should cache and return device', async () => {
       deviceRepository.findOne.mockResolvedValue(mockDevice);
+      const pipeline = redisService.redisClient.pipeline();
       const result = await service.cacheDeviceById('dev-1');
       expect(result.id).toBe(mockDevice.id);
-      expect(redisService.redisClient.pipeline).toHaveBeenCalled();
+      expect(pipeline.hset).toHaveBeenCalled();
+      expect(pipeline.expire).toHaveBeenCalled();
+      expect(pipeline.setex).toHaveBeenCalled();
+      expect(pipeline.exec).toHaveBeenCalled();
     });
   });
 
@@ -514,8 +544,11 @@ describe('DeviceService', () => {
 
     it('should cache and return device', async () => {
       deviceRepository.findOne.mockResolvedValue(mockDevice);
+      const pipeline = redisService.redisClient.pipeline();
       const result = await service.cacheDeviceByToken('token-1');
       expect(result.token).toBe('token-1');
+      expect(pipeline.hset).toHaveBeenCalled();
+      expect(pipeline.setex).toHaveBeenCalled();
     });
   });
 
@@ -524,7 +557,15 @@ describe('DeviceService', () => {
       const arr = ['id', 'dev-1', 'userId', '2', 'token', 't', 'name', 'n', 'status', 'OFFLINE'];
       redisService.redisClient.getDeviceByToken.mockResolvedValue(arr);
       const result = await service.getDeviceCacheByToken('token-1');
-      expect(result).toBeDefined();
+      expect(result).toEqual(
+        expect.objectContaining({
+          id: 'dev-1',
+          userId: '2',
+          token: 't',
+          name: 'n',
+          status: 'OFFLINE',
+        }),
+      );
     });
 
     it('should fallback to cacheDeviceByToken when no result', async () => {
@@ -539,7 +580,7 @@ describe('DeviceService', () => {
     it('should return data from redis when present', async () => {
       redisService.hgetallEx.mockResolvedValue({ ...mockDevice });
       const result = await service.getDeviceCacheById('dev-1');
-      expect(result).toBeDefined();
+      expect(result).toEqual(expect.objectContaining({ id: 'dev-1', token: 'token-1' }));
     });
 
     it('should fallback to cacheDeviceById when empty', async () => {
@@ -553,7 +594,6 @@ describe('DeviceService', () => {
   describe('getStatusMultiDevices', () => {
     it('should resolve when handleStatusResponse called', async () => {
       (MqttPublish.deviceStatus as jest.Mock).mockImplementation((_e, reqId: string) => {
-        // simulate async response
         setTimeout(() => {
           service.handleStatusResponse(reqId, JSON.stringify({ 'token-1': true }));
         }, 0);
@@ -609,20 +649,50 @@ describe('DeviceService', () => {
 
   describe('getDeviceOwners', () => {
     it('should return [superAdminId] when device owner is super admin', async () => {
-      jest.spyOn(service, 'getDeviceCacheById').mockResolvedValue({ ...mockDevice, userId: '1' });
-      userService.validateAndGetUser.mockResolvedValue({ ...mockSafeUser, parentId: null });
+      jest.spyOn(service, 'getDeviceCacheById').mockResolvedValue({
+        ...mockDevice,
+        userId: '1',
+        userRole: UserRoleEnum.SUPER_ADMIN,
+        userParentId: null,
+      });
       const result = await service.getDeviceOwners('dev-1');
       expect(result).toEqual(['1']);
     });
 
     it('should return [userId, superAdminId] when no parent', async () => {
-      jest.spyOn(service, 'getDeviceCacheById').mockResolvedValue({ ...mockDevice, userId: '2' });
-      userService.validateAndGetUser.mockResolvedValue({ ...mockSafeUser, parentId: null });
+      jest.spyOn(service, 'getDeviceCacheById').mockResolvedValue({
+        ...mockDevice,
+        userId: '2',
+        userRole: UserRoleEnum.USER,
+        userParentId: null,
+      });
       const result = await service.getDeviceOwners('dev-1');
       expect(result).toEqual(['2', '1']);
     });
 
     it('should return 3 ids for user role with parent', async () => {
+      jest.spyOn(service, 'getDeviceCacheById').mockResolvedValue({
+        ...mockDevice,
+        userId: '2',
+        userRole: UserRoleEnum.USER,
+        userParentId: '1',
+      });
+      const result = await service.getDeviceOwners('dev-1');
+      expect(result).toEqual(['2', '1', '1']);
+    });
+
+    it('should return 2 ids for admin role', async () => {
+      jest.spyOn(service, 'getDeviceCacheById').mockResolvedValue({
+        ...mockDevice,
+        userId: '3',
+        userRole: UserRoleEnum.ADMIN,
+        userParentId: '1',
+      });
+      const result = await service.getDeviceOwners('dev-1');
+      expect(result).toEqual(['3', '1']);
+    });
+
+    it('should fetch user and cache role/parent when missing', async () => {
       jest.spyOn(service, 'getDeviceCacheById').mockResolvedValue({ ...mockDevice, userId: '2' });
       userService.validateAndGetUser.mockResolvedValue({
         ...mockSafeUser,
@@ -630,18 +700,9 @@ describe('DeviceService', () => {
         parentId: '1',
       });
       const result = await service.getDeviceOwners('dev-1');
+      expect(userService.validateAndGetUser).toHaveBeenCalledWith('2');
+      expect(redisService.redisClient.hset).toHaveBeenCalled();
       expect(result).toEqual(['2', '1', '1']);
-    });
-
-    it('should return 2 ids for admin role', async () => {
-      jest.spyOn(service, 'getDeviceCacheById').mockResolvedValue({ ...mockDevice, userId: '3' });
-      userService.validateAndGetUser.mockResolvedValue({
-        ...mockSafeUser,
-        role: UserRoleEnum.ADMIN,
-        parentId: '1',
-      });
-      const result = await service.getDeviceOwners('dev-1');
-      expect(result).toEqual(['3', '1']);
     });
   });
 });

@@ -10,7 +10,7 @@ import { ConfigService } from '@nestjs/config';
 import { readFile } from 'fs/promises';
 import request from 'supertest';
 import { parseToken } from '../../helpers/auth.helper';
-import { closeDatabase, resetDatabase } from '../../helpers/db.helper';
+import { closeDatabase, resetDatabase, runSeed } from '../../helpers/db.helper';
 import { createRedisClient } from '../../helpers/redis.helper';
 
 const api = () => request('http://api.localhost');
@@ -25,13 +25,16 @@ describe('Auth (e2e)', () => {
   let refreshToken: string;
   if (!adminEmail) throw new Error('admin email is empty');
 
-  beforeEach(async () => {
-    await resetDatabase(true);
+  beforeEach(async () => {});
+
+  beforeAll(async () => {
+    await resetDatabase(false);
+    runSeed();
   });
 
   afterAll(async () => {
     await closeDatabase();
-    await resetDatabase(false);
+    await redisClient.quit();
   });
 
   it('should force admin change default password', async () => {

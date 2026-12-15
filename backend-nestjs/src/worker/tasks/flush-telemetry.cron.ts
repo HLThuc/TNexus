@@ -59,6 +59,55 @@ export class FlushTelemetryCron implements OnModuleInit, OnModuleDestroy {
     if (this.timer) clearInterval(this.timer);
   }
 
+  private getErrorMessage(error: unknown): string {
+    return error instanceof Error ? error.message : String(error);
+  }
+
+  private getErrorStack(error: unknown): string | undefined {
+    return error instanceof Error ? error.stack : undefined;
+  }
+
+  private isRetryableDbError(err: any): boolean {
+    if (!err || typeof err !== 'object') return false;
+
+    const error = err as {
+      code?: string;
+      driverError?: { code?: string };
+    };
+
+    const code = error.driverError?.code ?? error.code;
+
+    // Connection exceptions
+    if (code?.startsWith('08')) return true;
+
+    // Transaction rollback
+    if (code === '40001') return true; // Serialization failure
+    if (code === '40P01') return true; // Deadlock
+
+    // Resource unavailable
+    const retryableCodes = new Set([
+      '53300', // Too many connections
+      '53400', // Configuration limit exceeded
+      '55P03', // Lock not available
+      '57P01', // Admin shutdown
+      '57P02', // Crash shutdown
+      '57P03', // Cannot connect now
+    ]);
+
+    // Network errors
+    const networkCodes = new Set([
+      'ECONNRESET',
+      'ECONNREFUSED',
+      'ETIMEDOUT',
+      'EPIPE',
+      'EHOSTUNREACH',
+      'ENETUNREACH',
+      'EAI_AGAIN',
+    ]);
+    if (!code) return false;
+    return retryableCodes.has(code) || networkCodes.has(code);
+  }
+
   private async saveProcessedBatchData(
     records: Partial<Telemetry>[],
     latestRecordsOnly: Partial<Telemetry>[],
@@ -100,9 +149,17 @@ export class FlushTelemetryCron implements OnModuleInit, OnModuleDestroy {
             .execute();
         });
         return true;
-      } catch (err) {
-        const retryMsg = i && i < this.flushRetryTime + 1 ? `(retry after ${i} second) ` : '';
-        this.logger.error(retryMsg + `error when flushing telemetry data to DB: ${err}`);
+      } catch (err: unknown) {
+        const message = this.getErrorMessage(err);
+        const stack = this.getErrorStack(err);
+
+        if (!this.isRetryableDbError(err)) {
+          this.logger.error(`Non-retryable DB error, dropping batch (${records.length} records): ${message}`, stack);
+          return false;
+        }
+
+        this.logger.error(`Retryable DB error (${i + 1}/${this.flushRetryTime}): ${message}`, stack);
+
         if (i < this.flushRetryTime - 1) {
           await sleep(1000 * (i + 1));
         } else {
@@ -110,7 +167,7 @@ export class FlushTelemetryCron implements OnModuleInit, OnModuleDestroy {
         }
       }
     }
-    if (!success) this.logger.error(`unable to save telemetry, ${records.length} records has been dropped`);
+    if (!success) this.logger.error(`DB retry exhausted, dropping batch (${records.length} records)`);
     return success;
   }
 
@@ -124,7 +181,7 @@ export class FlushTelemetryCron implements OnModuleInit, OnModuleDestroy {
     const deviceObj: TelemetryMetricObjType = {};
     try {
       for (const [err, rawData] of results) {
-        if (err === null || rawData !== null) {
+        if (!err && rawData) {
           let data: TelemetryBufferDto;
           try {
             data = validateInstance(TelemetryBufferDto, rawData);
@@ -138,7 +195,13 @@ export class FlushTelemetryCron implements OnModuleInit, OnModuleDestroy {
             deviceId,
             metricName,
           };
-          const parsedVal = JSON.parse(value) as MetricDataType;
+          let parsedVal: MetricDataType | undefined;
+          try {
+            parsedVal = JSON.parse(value) as MetricDataType;
+          } catch (err) {
+            this.logger.error(`Invalid telemetry record: ${err}`);
+            continue;
+          }
           const dataType = getDataType(parsedVal);
           if (dataType === DataTypeEnum.INT && typeof parsedVal === 'number') record.valInt = parsedVal;
           else if (dataType === DataTypeEnum.DOUBLE && typeof parsedVal === 'number') record.valDouble = parsedVal;

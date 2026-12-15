@@ -29,6 +29,7 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
   private maxBatchSize: number = 2500;
   private flushIntervalSecond: number = 5;
   private flushRetryTime: number = 0;
+  private lastNotifyTs: number = 0;
   private idxExecutionCb = async () => {
     await this.indexTelemetryHash();
   };
@@ -186,8 +187,13 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
     if (llen && Number(llen) >= this.maxBatchSize) {
       if (shouldThrow) {
         throw new HttpException(
-          'System is currently experiencing high load. Please retry later.',
-          HttpStatus.TOO_MANY_REQUESTS,
+          {
+            statusCode: HttpStatus.SERVICE_UNAVAILABLE,
+            error: 'Service Unavailable',
+            code: 'TELEMETRY_QUEUE_FULL',
+            message: 'System is currently experiencing high load. Please retry later.',
+          },
+          HttpStatus.SERVICE_UNAVAILABLE,
         );
       }
       return;
@@ -225,7 +231,9 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
     if (!len) {
       throw new InternalServerErrorException(ExceptionMessages.SYSTEM_BUSY_BUFFER_FAILED);
     }
-    if (llen + pairs.length >= this.flushBatchSize) {
+    const nowTs = Date.now();
+    if (llen + pairs.length >= this.flushBatchSize && nowTs - this.lastNotifyTs >= 500) {
+      this.lastNotifyTs = nowTs;
       await this.redisService.redisClient.publish(this.FLUSH_TELEMTRY_CHANEL, 'flush');
     }
   }

@@ -130,7 +130,7 @@ services:
       - REDIS_PASSWORD=${REDIS_PASSWORD:-redis_password}
     command: sh -c 'redis-server /etc/redis/redis.conf --requirepass "$$REDIS_PASSWORD"'
     volumes:
-      - ./redis/redis.conf:/etc/redis/redis.conf
+      - ./redis/config/common/telemetry/redis.conf:/etc/redis/redis.conf
       - redis_data:/data
     healthcheck:
       test: ["CMD-SHELL", 'redis-cli -a "$$REDIS_PASSWORD" ping | grep PONG']

@@ -140,7 +140,38 @@ services:
     deploy:
       resources:
         limits:
-          cpus: "0.2"
+          cpus: "0.3"
+          memory: 256M
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    restart: unless-stopped
+    networks:
+      - tnexus-network
+
+  redis-telemetry:
+    image: redis:8.2.13-alpine
+    environment:
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-redis_password}
+    command: sh -c 'redis-server /etc/redis/redis.conf --requirepass "$$REDIS_PASSWORD"'
+    volumes:
+      - ./redis/config/telemetry/redis.conf:/etc/redis/redis.conf
+      - redis_tl_data:/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'redis-cli -p 6380 -a "$$REDIS_PASSWORD" ping | grep PONG',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: "0.3"
           memory: 256M
     logging:
       driver: json-file
@@ -229,6 +260,7 @@ volumes:
   postgres_data:
   redis_data:
   caddy_config:
+  redis_tl_data:
 
 networks:
   tnexus-network:

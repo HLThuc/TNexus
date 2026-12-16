@@ -10,7 +10,7 @@ http://api.localhost {
         lb_policy round_robin
         health_uri /internal/health/ready
         health_interval 10s
-        health_timeout 3s
+        health_timeout 10s
     }
 }
 

@@ -162,6 +162,39 @@ services:
     networks:
       - tnexus-test-nw
 
+  redis-telemetry:
+    image: redis:8.2.13-alpine
+    ports:
+      - "${REDIS_TELEMETRY_PORT:-6380}:6380"
+    environment:
+      - REDIS_PASSWORD=${REDIS_PASSWORD:-redis_password}
+    command: sh -c 'redis-server /etc/redis/redis.conf --requirepass "$$REDIS_PASSWORD"'
+    volumes:
+      - ./redis/config/telemetry/redis.conf:/etc/redis/redis.conf
+      - redis_tl_data:/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'redis-cli -p 6380 -a "$$REDIS_PASSWORD" ping | grep PONG',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 256M
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    restart: unless-stopped
+    networks:
+      - tnexus-test-nw
+
   # MQTT Broker Eclipse Mosquitto
   mosquitto:
     stop_grace_period: 10s
@@ -240,6 +273,7 @@ volumes:
   postgres_data:
   redis_data:
   caddy_config:
+  redis_tl_data:
 
 networks:
   tnexus-test-nw:

@@ -25,7 +25,8 @@ services:
     deploy:
       resources:
         limits:
-          memory: 512M
+          cpus: "1.5"
+          memory: 256M
       replicas: ${BACKEND_REPLICAS:-1}
     logging:
       driver: json-file
@@ -65,11 +66,8 @@ services:
     deploy:
       resources:
         limits:
-          cpus: "0.4"
+          cpus: "1.5"
           memory: 256M
-        reservations:
-          cpus: "0.1"
-          memory: 64M
     logging:
       driver: json-file
       options:
@@ -123,8 +121,8 @@ services:
     deploy:
       resources:
         limits:
-          cpus: "0.2"
-          memory: 512M
+          cpus: "0.6"
+          memory: 384M
     logging:
       driver: json-file
       options:
@@ -153,7 +151,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: "0.2"
+          cpus: "1"
           memory: 256M
     logging:
       driver: json-file
@@ -217,11 +215,6 @@ services:
       timeout: 5s
       retries: 3
       start_period: 10s
-    deploy:
-      resources:
-        limits:
-          cpus: "0.3"
-          memory: 128M
     logging:
       driver: json-file
       options:
@@ -235,6 +228,11 @@ services:
     restart: always
     environment:
       - AUTOHEAL_CONTAINER_LABEL=all
+    deploy:
+      resources:
+        limits:
+          cpus: "0.1"
+          memory: 32M
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
 

@@ -8,6 +8,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { DeviceWorkerModule } from '../devices/device.worker.module';
 import { RuleWorkerModule } from '../rules/rule.worker.module';
+import { TelemetryWorkerService } from './telemetry.worker.service';
 
 @Module({
   imports: [
@@ -17,6 +18,6 @@ import { RuleWorkerModule } from '../rules/rule.worker.module';
     RedisModule,
   ],
   exports: [TelemetryService],
-  providers: [TelemetryService, TelemetryBatchService, DeviceLatestMetricCacheService],
+  providers: [TelemetryService, TelemetryBatchService, DeviceLatestMetricCacheService, TelemetryWorkerService],
 })
 export class TelemetryWorkerModule {}

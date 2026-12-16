@@ -19,11 +19,11 @@ export class RuleWorkerService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   async onModuleInit() {
-    await this.redisService.subscribeOnReadyEvent(this.flushAndRecreCb);
+    await this.redisService.subscribeOnReadyEvent('common', this.flushAndRecreCb);
   }
 
   onModuleDestroy() {
-    this.redisService.unsubscribeOnReadyEvent(this.flushAndRecreCb);
+    this.redisService.unsubscribeOnReadyEvent('common', this.flushAndRecreCb);
   }
 
   /**

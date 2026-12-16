@@ -14,13 +14,16 @@ import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm/browser';
 
 @Injectable()
-export class FlushTelemetryCron implements OnModuleInit, OnModuleDestroy {
-  private logger = new Logger(FlushTelemetryCron.name);
+export class TelemetryWorkerService implements OnModuleInit, OnModuleDestroy {
+  private logger = new Logger(TelemetryWorkerService.name);
   private timer?: NodeJS.Timeout;
   private flushBatchSize: number = 500;
   private flushIntervalSecond: number = 5;
   private isFlushing: boolean = false;
   private flushRetryTime: number = 3;
+  private idxExecutionCb = async () => {
+    await this.indexTelemetryHash();
+  };
   constructor(
     private readonly configService: ConfigService,
     private readonly redisService: RedisService,
@@ -40,8 +43,7 @@ export class FlushTelemetryCron implements OnModuleInit, OnModuleDestroy {
         this.logger.error('Error occurred during telemetry batch flush', err);
       });
     }, this.flushIntervalSecond * 1000);
-    await this.redisService.redisClient.subscribe(RedisChannel.FLUSH_TELEMETRY);
-    this.redisService.redisClient.on('message', (channel, message) => {
+    await this.redisService.subscribe(RedisChannel.FLUSH_TELEMETRY, (channel, message) => {
       if (channel === RedisChannel.FLUSH_TELEMETRY) {
         this.logger.log(`Received flush message: ${message}`);
         void (async () => {
@@ -53,10 +55,39 @@ export class FlushTelemetryCron implements OnModuleInit, OnModuleDestroy {
         })();
       }
     });
+    await this.redisService.subscribeOnReadyEvent('telemetry', this.idxExecutionCb);
   }
 
   onModuleDestroy() {
     if (this.timer) clearInterval(this.timer);
+    this.redisService.unsubscribeOnReadyEvent('telemetry', this.idxExecutionCb);
+  }
+
+  // creates a RediSearch index for efficient telemetry data querying.
+  private async indexTelemetryHash(): Promise<void> {
+    try {
+      // prettier-ignore
+      await this.redisService.redisTlClient.call(
+        'FT.CREATE',
+        'idx:telemetry',
+        'ON', 'HASH',
+        'PREFIX', '1', 'tlqueue:',
+        'SCHEMA',
+        'deviceId', 'TAG',
+        'metricName', 'TAG',
+        'status', 'TAG',
+        'timestamp', 'NUMERIC'
+      );
+      this.logger.log('RediSearch Index created successfully.');
+    } catch (error: unknown) {
+      const err = error as Error;
+      if (err.message && err.message.includes('Index already exists')) {
+        this.logger.log('RediSearch Index already exists.');
+      } else {
+        this.logger.error('Error creating index:', err);
+      }
+    }
+    this.logger.log('telemetry data has been indexed');
   }
 
   private getErrorMessage(error: unknown): string {
@@ -226,11 +257,18 @@ export class FlushTelemetryCron implements OnModuleInit, OnModuleDestroy {
 
   async flushTelemetryBatch(): Promise<void> {
     // set isFlushing to prevent race condition redis resource
-    const tlKeys = await this.redisService.lget(RedisKey.telemetryQueue, this.flushBatchSize);
-    if (tlKeys.length === 0) {
+    const tlRecords = await this.redisService.redisTlClient.lmpop(
+      1,
+      RedisKey.telemetryQueue,
+      'LEFT',
+      'COUNT',
+      this.flushBatchSize,
+    );
+    if (!tlRecords || tlRecords[0] !== RedisKey.telemetryQueue || !tlRecords[1].length) {
       return;
     }
-    const redisPipeline = this.redisService.redisClient.pipeline();
+    const tlKeys = tlRecords[1];
+    const redisPipeline = this.redisService.redisTlClient.pipeline();
     tlKeys.forEach((tlKey) => {
       redisPipeline.hgetall(tlKey);
     });
@@ -294,7 +332,7 @@ export class FlushTelemetryCron implements OnModuleInit, OnModuleDestroy {
       // delete cache field limit
       Object.keys(deviceIds).forEach((deviceId) => delKeys.push(RedisKey.telemetryLimit(deviceId)));
     }
-    const newPipeline = this.redisService.redisClient.pipeline();
+    const newPipeline = this.redisService.redisTlClient.pipeline();
     newPipeline.del(delKeys);
     tlKeys.forEach((tlKey) => newPipeline.del(tlKey));
     await newPipeline.exec();
@@ -306,10 +344,10 @@ export class FlushTelemetryCron implements OnModuleInit, OnModuleDestroy {
     this.isFlushing = true;
     try {
       await this.flushTelemetryBatch();
-      let len = await this.redisService.redisClient.llen(RedisKey.telemetryQueue);
+      let len = await this.redisService.redisTlClient.llen(RedisKey.telemetryQueue);
       while (len && Number(len) >= this.flushBatchSize) {
         await this.flushTelemetryBatch();
-        len = await this.redisService.redisClient.llen(RedisKey.telemetryQueue);
+        len = await this.redisService.redisTlClient.llen(RedisKey.telemetryQueue);
       }
     } catch (err) {
       this.logger.error(`error when processing telemetry: ${err}`);

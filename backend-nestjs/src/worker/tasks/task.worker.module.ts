@@ -9,13 +9,12 @@ import { User } from '@/users/entities/user.entity';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { CleanDatabaseCron } from './clean-database.cron';
-import { FlushTelemetryCron } from './flush-telemetry.cron';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([Telemetry, DeviceLatestMetric, User, Device, Attribute, Rule, Event]),
     RedisModule,
   ],
-  providers: [CleanDatabaseCron, FlushTelemetryCron],
+  providers: [CleanDatabaseCron],
 })
 export class TaskWorkerModule {}

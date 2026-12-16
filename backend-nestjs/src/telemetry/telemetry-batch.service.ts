@@ -8,7 +8,6 @@ import {
   Injectable,
   InternalServerErrorException,
   Logger,
-  OnModuleDestroy,
   OnModuleInit,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -22,7 +21,7 @@ import { TelemetryBodyData } from './constants/telemetry.data';
  * managing the flush process.
  */
 @Injectable()
-export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
+export class TelemetryBatchService implements OnModuleInit {
   private readonly FLUSH_TELEMTRY_CHANEL = 'flush-telemetry-chanel';
   private logger = new Logger(TelemetryBatchService.name);
   private flushBatchSize: number = 500;
@@ -30,54 +29,19 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
   private flushIntervalSecond: number = 5;
   private flushRetryTime: number = 0;
   private lastNotifyTs: number = 0;
-  private idxExecutionCb = async () => {
-    await this.indexTelemetryHash();
-  };
 
   constructor(
     private readonly configService: ConfigService,
     private readonly redisService: RedisService,
   ) {}
 
-  async onModuleInit() {
+  onModuleInit() {
     this.flushBatchSize = +this.configService.get<number>('TELEMETRY_BATCH_SIZE', 500);
     this.flushIntervalSecond = +this.configService.get<number>('TELEMETRY_FLUSH_INTERVAL_SEC', 30);
     this.flushRetryTime = +this.configService.get<number>('TELEMETRY_FLUSH_RETRY_TIME', 3);
     if (this.flushRetryTime <= 0) this.flushRetryTime = 1;
 
     this.maxBatchSize = this.flushBatchSize * 50;
-    await this.redisService.subscribeOnReadyEvent(this.idxExecutionCb);
-  }
-
-  onModuleDestroy() {
-    this.redisService.unsubscribeOnReadyEvent(this.idxExecutionCb);
-  }
-
-  // creates a RediSearch index for efficient telemetry data querying.
-  private async indexTelemetryHash(): Promise<void> {
-    try {
-      // prettier-ignore
-      await this.redisService.redisClient.call(
-        'FT.CREATE',
-        'idx:telemetry',
-        'ON', 'HASH',
-        'PREFIX', '1', 'tlqueue:',
-        'SCHEMA',
-        'deviceId', 'TAG',
-        'metricName', 'TAG',
-        'status', 'TAG',
-        'timestamp', 'NUMERIC'
-      );
-      this.logger.log('RediSearch Index created successfully.');
-    } catch (error: unknown) {
-      const err = error as Error;
-      if (err.message && err.message.includes('Index already exists')) {
-        this.logger.log('RediSearch Index already exists.');
-      } else {
-        this.logger.error('Error creating index:', err);
-      }
-    }
-    this.logger.log('telemetry data has been indexed');
   }
 
   /**
@@ -139,7 +103,7 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
     const metricListStr = metricNames.join(' | ');
     metricQuery = metricNames.length ? `@metricName:{${metricListStr}}` : '';
     const query = `@deviceId:{${deviceId}} @timestamp:[${startTs} ${endTs}] ${metricQuery}`;
-    const result = await this.redisService.redisClient.call('FT.SEARCH', 'idx:telemetry', query);
+    const result = await this.redisService.redisTlClient.call('FT.SEARCH', 'idx:telemetry', query);
     return this.parseSearchResult(result);
   }
 
@@ -183,7 +147,7 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
   async saveData(deviceId: string, data: TelemetryBodyData, ts: Date, shouldThrow: boolean): Promise<void> {
     const pairs = Object.entries(data);
     if (!pairs.length) return;
-    const llen = await this.redisService.redisClient.llen(RedisKey.telemetryQueue);
+    const llen = await this.redisService.redisTlClient.llen(RedisKey.telemetryQueue);
     if (llen && Number(llen) >= this.maxBatchSize) {
       if (shouldThrow) {
         throw new HttpException(
@@ -199,7 +163,7 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
       return;
     }
     const now = ts.getTime();
-    const redisPipeline = this.redisService.redisClient.pipeline();
+    const redisPipeline = this.redisService.redisTlClient.pipeline();
     const redisTimeout = this.flushIntervalSecond * 2 * 1000;
     for (const [key, val] of pairs) {
       const itemData: TelemetryEntity = {
@@ -234,7 +198,7 @@ export class TelemetryBatchService implements OnModuleInit, OnModuleDestroy {
     const nowTs = Date.now();
     if (llen + pairs.length >= this.flushBatchSize && nowTs - this.lastNotifyTs >= 500) {
       this.lastNotifyTs = nowTs;
-      await this.redisService.redisClient.publish(this.FLUSH_TELEMTRY_CHANEL, 'flush');
+      await this.redisService.publish(this.FLUSH_TELEMTRY_CHANEL, 'flush');
     }
   }
 }

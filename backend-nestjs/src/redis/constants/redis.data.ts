@@ -21,3 +21,5 @@ declare module 'ioredis' {
     checkTelemetryLimit(hkey: string, ...args: (string | number)[]): Promise<number>;
   }
 }
+
+export type RedisType = 'common' | 'telemetry';

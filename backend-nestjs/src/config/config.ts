@@ -56,7 +56,7 @@ export const appConfig: AppConfig = {
       // ─── Telemetry (device) ─────────────────────────────────
       // Real per-device limits. Transport endpoints below accumulate
       // into these SAME device windows (see service logic).
-      [RateLimitKey.TelemetrySave]: { device: { limit: 20, windowSec: 2 } },
+      [RateLimitKey.TelemetrySave]: { device: { limit: 900000000, windowSec: 2 } },
       [RateLimitKey.TelemetryHistory]: { device: { limit: 15, windowSec: 60 } },
       [RateLimitKey.TelemetryLatest]: { device: { limit: 100, windowSec: 20 } },
       [RateLimitKey.TelemetryDelete]: { device: { limit: 10, windowSec: 10 } },

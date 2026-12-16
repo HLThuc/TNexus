@@ -1,4 +1,4 @@
-import { getRedisConfig } from '@/shared/configs/redis.config';
+import { getRedisConfig, getRedisTelemetryConfig } from '@/shared/configs/redis.config';
 import { ExceptionMessages } from '@/shared/data/common.constant';
 import {
   BadGatewayException,
@@ -9,7 +9,7 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import Redis from 'ioredis';
-import { RedisPubSubOnMsgCb, RedisSubscription } from './constants/redis.data';
+import { RedisPubSubOnMsgCb, RedisSubscription, RedisType } from './constants/redis.data';
 
 /**
  * Service for handling Redis operations including pub/sub, hash operations and basic key-value operations
@@ -43,6 +43,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   private logger = new Logger(RedisService.name);
   private client!: Redis;
   private pubSubClient!: Redis;
+  private telemetryClient!: Redis;
   private unsubscribeSet: Set<string> = new Set<string>();
 
   /**
@@ -53,21 +54,26 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   /**
    * Set of callbacks to be called when Redis client is ready
    */
-  private mapOnRedisReady: Set<() => Promise<void>> = new Set<() => Promise<void>>();
+  private mapOnRedisReady: Map<RedisType, Set<() => Promise<void>>> = new Map<RedisType, Set<() => Promise<void>>>();
 
-  private isClientReady: boolean = false;
+  private isClientReady: Record<RedisType, boolean> = { common: false, telemetry: false };
 
   /**
    * Initialize Redis clients on module initialization
    */
   onModuleInit() {
+    // common client
     this.client = new Redis(getRedisConfig());
     this.client.on('ready', () => {
-      this.onClientReady().catch((err) => this.logger.error(`error when handling redis client on ready event: ${err}`));
+      this.onClientReady('common').catch((err) =>
+        this.logger.error(`error when handling common redis client on ready event: ${err}`),
+      );
     });
     this.client.on('close', () => {
-      this.isClientReady = false;
+      this.isClientReady.common = false;
     });
+
+    // pubsub client
     this.pubSubClient = new Redis(getRedisConfig());
     this.pubSubClient.on('message', (c, m) => {
       this.onMessage(c, m).catch((reason) => this.logger.error(`redis on message error: ${reason}`));
@@ -78,17 +84,32 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
       );
     });
     this.pubSubClient.on('error', (err) => this.logger.error(`redis pubsub error: ${err}`));
+
+    // telemetry client
+    this.telemetryClient = new Redis(getRedisTelemetryConfig());
+    this.telemetryClient.on('ready', () => {
+      this.onClientReady('telemetry').catch((err) =>
+        this.logger.error(`error when handling telemetry redis client telemetry on ready event: ${err}`),
+      );
+    });
+    this.telemetryClient.on('close', () => {
+      this.isClientReady.telemetry = false;
+    });
+
+    // define command
     this.client.defineCommand('hgetallexp', { lua: this.luaHgetAllExp, numberOfKeys: 1 });
     this.client.defineCommand('acquireLockAndGetVal', { lua: this.luaAcquireLockAndGetVal, numberOfKeys: 2 });
   }
 
-  private async onClientReady() {
-    this.isClientReady = true;
-    for (const cb of this.mapOnRedisReady) {
-      try {
-        await cb();
-      } catch (err) {
-        this.logger.error(`An error occurred in a callback function during the Redis 'on ready' event.: ${err}`);
+  private async onClientReady(type: RedisType) {
+    this.isClientReady[type] = true;
+    for (const type of this.mapOnRedisReady.values()) {
+      for (const cb of type) {
+        try {
+          await cb();
+        } catch (err) {
+          this.logger.error(`An error occurred in a callback function during the Redis 'on ready' event.: ${err}`);
+        }
       }
     }
   }
@@ -104,6 +125,11 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     }
     try {
       await this.pubSubClient.quit();
+    } catch (err) {
+      this.logger.error(err);
+    }
+    try {
+      await this.telemetryClient.quit();
     } catch (err) {
       this.logger.error(err);
     }
@@ -134,6 +160,10 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
    */
   get redisClient(): Redis {
     return this.client;
+  }
+
+  get redisTlClient(): Redis {
+    return this.telemetryClient;
   }
 
   /**
@@ -200,16 +230,17 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   /**
    * Subscribe to Redis ready event
    */
-  async subscribeOnReadyEvent(callback: () => Promise<void>) {
-    this.mapOnRedisReady.add(callback);
-    if (this.isClientReady) await callback();
+  async subscribeOnReadyEvent(type: RedisType, callback: () => Promise<void>) {
+    if (!this.mapOnRedisReady.has(type)) this.mapOnRedisReady.set(type, new Set<() => Promise<void>>());
+    this.mapOnRedisReady.get(type)!.add(callback);
+    if (this.isClientReady[type]) await callback();
   }
 
   /**
    * Unsubscribe from Redis ready event
    */
-  unsubscribeOnReadyEvent(callback: () => Promise<void>) {
-    this.mapOnRedisReady.delete(callback);
+  unsubscribeOnReadyEvent(type: RedisType, callback: () => Promise<void>) {
+    this.mapOnRedisReady.get(type)?.delete(callback);
   }
 
   /**
@@ -311,25 +342,5 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   async rpush(key: string, data: unknown): Promise<number> {
     const payload = this.transfromData(data);
     return await this.client.rpush(key, payload);
-  }
-
-  /**
-   * Retrieves a range of elements from a Redis list and optionally trims the list.
-   *
-   * @param key - The name of the Redis list
-   * @param size - The number of elements to retrieve (default: 500)
-   * @param pop - If true, removes the retrieved elements from the list (default: true)
-   * @returns A promise that resolves to an array of string values representing the list elements
-   */
-  async lget(key: string, size: number = 500, pop: boolean = true): Promise<string[]> {
-    const pipeline = this.client.pipeline();
-    pipeline.lrange(key, 0, size - 1);
-    if (pop) {
-      pipeline.ltrim(key, size, -1);
-    }
-    const res = await pipeline.exec();
-    if (!res) return [];
-    const rawData = res[0][1] as string[];
-    return rawData;
   }
 }

@@ -11,6 +11,12 @@ export const getRedisConfig = (): RedisOptions => ({
   password: process.env.REDIS_PASSWORD || undefined,
 });
 
+export const getRedisTelemetryConfig = (): RedisOptions => ({
+  host: process.env.REDIS_TELEMETRY_HOST ?? 'localhost',
+  port: parseInt(process.env.REDIS_TELEMETRY_PORT ?? '6380', 10),
+  password: process.env.REDIS_PASSWORD || undefined,
+});
+
 // Custom configuration for BullMQ (Queue / Worker)
 export const getBullMQConfig = (): ConnectionOptions =>
   ({

@@ -1,7 +1,7 @@
 import { check } from 'k6';
 import http from 'k6/http';
 import { authHeaders, login } from '../libs/auth.js';
-import { ADMIN_EMAIL, ADMIN_PASSWORD, BASE_URL, THRESHOLDS } from '../libs/config.js';
+import { BASE_URL, K6_USER_EMAIL, K6_USER_PASSWORD, THRESHOLDS } from '../libs/config.js';
 
 export const options = {
   vus: 50,
@@ -10,7 +10,7 @@ export const options = {
 };
 
 export function setup() {
-  const token = login(BASE_URL, ADMIN_EMAIL, ADMIN_PASSWORD);
+  const token = login(BASE_URL, K6_USER_EMAIL, K6_USER_PASSWORD);
   return { token, deviceId: __ENV.DEVICE_ID || '1' };
 }
 

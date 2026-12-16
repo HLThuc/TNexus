@@ -1,7 +1,7 @@
 import { check } from 'k6';
 import http from 'k6/http';
 import { authHeaders, login } from '../libs/auth.js';
-import { ADMIN_EMAIL, ADMIN_PASSWORD, BASE_URL } from '../libs/config.js';
+import { BASE_URL, K6_USER_EMAIL, K6_USER_PASSWORD } from '../libs/config.js';
 
 const RATE = +(__ENV.RATE || 500);
 const DEVICE_IDS = (__ENV.DEVICE_IDS || '1,2,3,4,5,6,7,8,9,10').split(',');
@@ -22,7 +22,7 @@ export const options = {
 };
 
 export function setup() {
-  return { token: login(BASE_URL, ADMIN_EMAIL, ADMIN_PASSWORD) };
+  return { token: login(BASE_URL, K6_USER_EMAIL, K6_USER_PASSWORD) };
 }
 
 export default function (data) {

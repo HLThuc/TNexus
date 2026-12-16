@@ -8,6 +8,10 @@ export const DEVICE_TOKEN = __ENV.DEVICE_TOKEN || '';
 export const ADMIN_EMAIL = __ENV.ADMIN_EMAIL || 'admin@example.com';
 export const ADMIN_PASSWORD = __ENV.ADMIN_PASSWORD || 'admin1234';
 
+// Dedicated normal account created by the Node setup helper.
+export const K6_USER_EMAIL = __ENV.K6_USER_EMAIL || 'k6-user@example.com';
+export const K6_USER_PASSWORD = __ENV.K6_USER_PASSWORD || __ENV.K6_NEW_PASSWORD || ADMIN_PASSWORD;
+
 // Shared thresholds
 export const THRESHOLDS = {
   smoke: {

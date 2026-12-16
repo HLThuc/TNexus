@@ -8,7 +8,9 @@ Load and stress testing suite for the TNexus IoT backend, built with [k6](https:
 test/k6/
 ├── libs/
 │   ├── auth.js          # login + auth headers helper
-│   └── config.js        # BASE_URL, credentials, thresholds
+│   ├── config.js        # BASE_URL, credentials, thresholds
+│   ├── test-db.cjs      # Node helpers for test DB connection, ensureDatabase(), migrations
+│   └── k6-data.cjs      # resetDb() and prepareK6Data() Node helper functions
 ├── scripts/
 │   ├── smoke.js                  # sanity check (1 VU, 10s)
 │   ├── rest-telemetry-write.js   # telemetry write (main bottleneck)
@@ -25,47 +27,66 @@ test/k6/
 
 1. **k6** installed:
    - Ubuntu/Debian: see [k6 install guide](https://k6.io/docs/get-started/installation/)
-2. **API running** at `http://localhost:3000` (e.g. `yarn start:dev` or `yarn start:prod`).
-3. **Test data seeded**:
-   - 1 admin user (default: `admin@test.com` / `Admin@12345`)
-   - At least 10 devices (IDs `1`–`10`, or custom via `DEVICE_IDS` env)
+2. **Test API and dependencies running**; the E2E setup routes through `http://api.localhost`.
+3. **Test data prepared** (recommended): run the helper below to seed one normal user and owned devices directly in PostgreSQL.
 
 ## Quick Start
 
 ```bash
 # From backend-nestjs/ directory
 
-# 1. Start the API
-docker compose up -d
+# 1. Start the dedicated test stack first using docker-compose.test.yml and .env.test.
 
-# 2. Run smoke test (sanity check, 1 VU, 10s)
-k6 run test/k6/scripts/smoke.js
+# 2. Reset, seed the superadmin, rotate its initial password, then insert a normal load user + devices.
+# Pass settings as a JS object; no helper-specific environment variables are used.
+node -e "const { prepareK6Data } = require('./test/k6/libs/k6-data.cjs'); prepareK6Data({ confirmation: 'RESET TEST DATABASE', adminEmail: 'superadmin@example.com', newPassword: 'Choose-A-Test-Password', deviceCount: 10 }).then(console.log).catch((error) => { console.error(error); process.exitCode = 1; });"
 
-# 3. Run telemetry write test (200 VUs, ~1,400 RPS)
-k6 run test/k6/scripts/rest-telemetry-write.js
+# 3. Run smoke test (sanity check, 1 VU, 10s) using the prepared normal account
+# Replace DEVICE_IDS with the IDs returned by prepareK6Data().
+K6_USER_EMAIL=k6-user@example.com K6_NEW_PASSWORD='Choose-A-Test-Password' \
+   DEVICE_IDS='id1,id2,...' k6 run test/k6/scripts/smoke.js
 
-# 4. Find breaking point (ramp 100 → 5,000 RPS)
-k6 run test/k6/scripts/stress-breaking-point.js
+# 4. Run telemetry write test (200 VUs, ~1,400 RPS)
+K6_USER_EMAIL=k6-user@example.com K6_NEW_PASSWORD='Choose-A-Test-Password' \
+   DEVICE_IDS='id1,id2,...' k6 run test/k6/scripts/rest-telemetry-write.js
+
+# 5. Find breaking point (ramp 100 → 5,000 RPS)
+K6_USER_EMAIL=k6-user@example.com K6_NEW_PASSWORD='Choose-A-Test-Password' \
+   DEVICE_IDS='id1,id2,...' k6 run test/k6/scripts/stress-breaking-point.js
 ```
+
+The helper functions are Node.js utilities, not k6 scenarios; the load-test scenarios remain JavaScript executed by k6. Run them from `backend-nestjs/`, against the dedicated `docker-compose.test.yml` services. They ensure the test database exists and run migrations before truncating/seeding, matching the database bootstrap performed by E2E `global-setup.ts`. The helpers parse `.env.test` as a config without setting `process.env`; database-specific settings can instead be supplied with the `config` option. They require the test API, worker, and PostgreSQL services to be running; Redis is also required by `prepareK6Data()`. The load user and devices are inserted directly into PostgreSQL; no user/device API calls are made. The load user's password is the new superadmin password, copied from the seeded superadmin password hash after the documented forgot/reset flow.
+
+Reset without reseeding by calling the helper with its explicit destructive-action confirmation:
+
+```bash
+node -e "const { resetDb } = require('./test/k6/libs/k6-data.cjs'); resetDb({ confirmation: 'RESET TEST DATABASE' }).then(console.log).catch((error) => { console.error(error); process.exitCode = 1; });"
+```
+
+Both helpers refuse to truncate tables unless `confirmation: 'RESET TEST DATABASE'` is passed explicitly. `prepareK6Data()` accepts `adminEmail`, `newPassword`, `userEmail`, `userName`, `deviceCount`, `devicePrefix`, and `baseUrl` as options. It returns the generated `deviceIds`; pass those to k6. Never run these helpers against a production database.
+
+For a manually prepared existing account, set `K6_USER_EMAIL` and `K6_USER_PASSWORD`; the scripts no longer assume that a normal user can access devices owned by an administrator.
 
 ## Environment Variables
 
-| Variable         | Default                        | Description                                   |
-| ---------------- | ------------------------------ | --------------------------------------------- |
-| `BASE_URL`       | `http://localhost:3000/api/v1` | API base URL                                  |
-| `ADMIN_EMAIL`    | `admin@test.com`               | Admin login email                             |
-| `ADMIN_PASSWORD` | `Admin@12345`                  | Admin password                                |
-| `DEVICE_IDS`     | `1,2,3,4,5,6,7,8,9,10`         | Comma-separated device IDs                    |
-| `RATE`           | `500`                          | Target RPS for `fixed-rate.js`                |
-| `MQTT_BROKER`    | `localhost:1883`               | MQTT broker address (for `mqtt-telemetry.js`) |
-| `DEVICE_TOKEN`   | (empty)                        | Device UUID for MQTT auth                     |
+| Variable           | Default                                  | Description                                            |
+| ------------------ | ---------------------------------------- | ------------------------------------------------------ |
+| `BASE_URL`         | `http://api.localhost/api/v1`            | API base URL                                           |
+| `ADMIN_EMAIL`      | `admin@example.com`                      | Legacy admin login email                               |
+| `ADMIN_PASSWORD`   | `admin1234`                              | Legacy admin password                                  |
+| `K6_USER_EMAIL`    | `k6-user@example.com`                    | Normal load-test user created by `prepare-k6-data.cjs` |
+| `K6_USER_PASSWORD` | `K6_NEW_PASSWORD`, then `ADMIN_PASSWORD` | Load-test user password                                |
+| `DEVICE_IDS`       | `1,2,3,4,5,6,7,8,9,10`                   | Comma-separated device IDs                             |
+| `RATE`             | `500`                                    | Target RPS for `fixed-rate.js`                         |
+| `MQTT_BROKER`      | `localhost:1883`                         | MQTT broker address (for `mqtt-telemetry.js`)          |
+| `DEVICE_TOKEN`     | (empty)                                  | Device UUID for MQTT auth                              |
 
 Example:
 
 ```bash
 BASE_URL=https://api.example.com/api/v1 \
-  ADMIN_EMAIL=admin@example.com \
-  ADMIN_PASSWORD=Secret123 \
+   K6_USER_EMAIL=load-user@example.com \
+   K6_USER_PASSWORD=Secret123 \
   DEVICE_IDS=1,2,3,4,5 \
   k6 run test/k6/scripts/rest-telemetry-write.js
 ```

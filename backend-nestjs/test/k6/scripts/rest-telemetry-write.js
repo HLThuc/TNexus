@@ -3,7 +3,7 @@ import exec from 'k6/execution';
 import http from 'k6/http';
 
 import { authHeaders, login } from '../libs/auth.js';
-import { ADMIN_EMAIL, BASE_URL } from '../libs/config.js';
+import { BASE_URL } from '../libs/config.js';
 
 const DEVICE_IDS = (__ENV.DEVICE_IDS || '').split(',').filter(Boolean);
 
@@ -17,7 +17,7 @@ const DEVICE_IDS = (__ENV.DEVICE_IDS || '').split(',').filter(Boolean);
 // 2 backends + 5 records/save -> 1700 RPS, 0 failures
 const TARGET_RATE = Number(__ENV.TARGET_RATE || 5000);
 const DURATION = __ENV.DURATION || '10m';
-const SINGLE_RECORD = true;
+const METRIC_COUNT = Number(__ENV.METRIC_COUNT || 1);
 
 // ============================================================
 // K6 OPTIONS
@@ -56,7 +56,7 @@ export function setup() {
     throw new Error('DEVICE_IDS is required. Run through run-k6-test.cjs.');
   }
 
-  const email = ADMIN_EMAIL;
+  const email = __ENV.K6_USER_EMAIL;
   const password = __ENV.K6_USER_PASSWORD;
 
   if (!email || !password) {
@@ -76,18 +76,15 @@ export function setup() {
 // PAYLOAD
 // ============================================================
 
-function buildPayload(single) {
-  const records = {
-    temp: +(Math.random() * 100).toFixed(2),
-    humidity: +(Math.random() * 100).toFixed(2),
-    pressure: +(Math.random() * 1000).toFixed(2),
-    voltage: +(220 + Math.random() * 10).toFixed(2),
-    current: +(Math.random() * 10).toFixed(2),
-  };
+function buildPayload() {
+  const data = {};
 
-  return single ? { data: { temp: records.temp } } : { data: records };
+  for (let i = 0; i < METRIC_COUNT; i++) {
+    data[`k6-metric-${i}`] = Math.floor(Date.now() / 1000);
+  }
+
+  return { data };
 }
-
 // ============================================================
 // MAIN TEST
 // ============================================================
@@ -100,7 +97,7 @@ export default function (data) {
   const deviceIndex = iteration % data.deviceIds.length;
   const deviceId = data.deviceIds[deviceIndex];
 
-  const payload = buildPayload(SINGLE_RECORD);
+  const payload = buildPayload();
 
   const res = http.post(`${BASE_URL}/telemetry/devices/${deviceId}`, JSON.stringify(payload), {
     headers,

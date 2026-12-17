@@ -102,7 +102,10 @@ describe('RuleService', () => {
     transaction: jest.Mock<Promise<unknown>, [(m: TransactionManagerMock) => Promise<unknown>]>;
   };
   let deviceService: { validateDeviceOwnership: jest.Mock<Promise<unknown>, [string, JwtPayload]> };
-  let userService: { validateUserManager: jest.Mock<Promise<unknown>, [JwtPayload, string]> };
+  let userService: {
+    validateUserManager: jest.Mock<Promise<unknown>, [JwtPayload, string]>;
+    validateManagerAndGet: jest.Mock<Promise<unknown>, [JwtPayload, string]>;
+  };
   let redisService: RedisServiceMock & {
     redisClient: RedisServiceMock['redisClient'] & {
       exists: jest.Mock<Promise<number>, [string]>;
@@ -160,7 +163,10 @@ describe('RuleService', () => {
     };
 
     deviceService = { validateDeviceOwnership: jest.fn<Promise<unknown>, [string, JwtPayload]>() };
-    userService = { validateUserManager: jest.fn<Promise<unknown>, [JwtPayload, string]>() };
+    userService = {
+      validateUserManager: jest.fn<Promise<unknown>, [JwtPayload, string]>(),
+      validateManagerAndGet: jest.fn<Promise<unknown>, [JwtPayload, string]>(),
+    };
 
     redisService = {
       get: jest.fn<Promise<string | null>, [string]>(),
@@ -263,7 +269,7 @@ describe('RuleService', () => {
 
       await service.createNewRule(payloadWithUser, mockJwtPayload);
 
-      expect(userService.validateUserManager).toHaveBeenCalledWith(mockJwtPayload, '2');
+      expect(userService.validateManagerAndGet).toHaveBeenCalledWith(mockJwtPayload, '2');
     });
 
     it('should NOT validate manager when payload.userId missing', async () => {
@@ -399,7 +405,7 @@ describe('RuleService', () => {
 
       await service.getRulesByUserId('2', mockJwtPayload);
 
-      expect(userService.validateUserManager).toHaveBeenCalledWith(mockJwtPayload, '2');
+      expect(userService.validateManagerAndGet).toHaveBeenCalledWith(mockJwtPayload, '2');
     });
 
     it('should NOT validate manager when userId missing', async () => {
@@ -459,7 +465,7 @@ describe('RuleService', () => {
 
       await service.updateRule('rule-1', payloadWithUser, mockJwtPayload);
 
-      expect(userService.validateUserManager).toHaveBeenCalledWith(mockJwtPayload, '2');
+      expect(userService.validateManagerAndGet).toHaveBeenCalledWith(mockJwtPayload, '2');
     });
 
     it('should throw when executionOrder not sequential', async () => {

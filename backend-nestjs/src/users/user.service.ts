@@ -440,15 +440,15 @@ export class UserService implements OnApplicationBootstrap, OnApplicationShutdow
    * @returns {Promise<SafeUser>} The retrieved SafeUser object.
    */
   async validateAndGetUser(id: string, includeDeleted: boolean = false): Promise<SafeUser> {
-    const query = this.userRepository
-      .createQueryBuilder('u')
-      .select(['u.id', 'u.email', 'u.name', 'u.role', 'u.status', 'u.parentId', 'u.createdAt'])
-      .where('id = :id', { id });
-    if (includeDeleted) query.withDeleted();
     let user: SafeUser | null | undefined = await this.cache.get<SafeUser>(
       LocalCacheKey.validateAndGetUser(id, includeDeleted),
     );
     if (!user) {
+      const query = this.userRepository
+        .createQueryBuilder('u')
+        .select(['u.id', 'u.email', 'u.name', 'u.role', 'u.status', 'u.parentId', 'u.createdAt'])
+        .where('u.id = :id', { id });
+      if (includeDeleted) query.withDeleted();
       user = await query.getOne();
       if (user) await this.cache.set(LocalCacheKey.validateAndGetUser(id, includeDeleted), user, 60_000);
     }

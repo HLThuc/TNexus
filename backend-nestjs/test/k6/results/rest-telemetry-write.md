@@ -7,7 +7,6 @@
 - **Payload:** Varies by run; 1 record/request in the 5k RPS runs and 5 records/request in the 1,333 RPS production run
 - **Duration:** 10 minutes per sustained-load run
 - **Primary comparison:** 1 Redis container vs separate main and telemetry Redis containers
-- **Source result:** [`rest-telemetry-write.txt`](./rest-telemetry-write.txt)
 
 The test file uses these k6 thresholds:
 
@@ -226,10 +225,130 @@ These comparisons are observed development runs with the same 5k RPS target and 
 - The 1,333 RPS production run with separate telemetry Redis was fully stable: 0 dropped iterations and 0% HTTP failures.
 - The production run measured strong p95 latency of 36.80 ms and p99 latency of 52.48 ms.
 
-## Recommended Next Steps
+## Latest Optimized Rerun — 4.5k RPS, 1 Record per Request
 
-1. Keep separate telemetry Redis for telemetry buffering and queue isolation.
-2. Retest 5k RPS with additional load-generator VUs or greater load-generator CPU to eliminate dropped iterations.
-3. Repeat the split-Redis 5k RPS run with longer and repeated samples to verify latency and drop improvements.
-4. Continue monitoring `tiot-redis-1` and `tiot-redis-telemetry-1` separately for CPU and memory saturation.
-5. Monitor Caddy and backend CPU under the stable 1,333 RPS production load while increasing to higher known-safe targets.
+### Environment
+
+- Request payload: 1 telemetry record per HTTP request (`1 rc/rq`)
+- Target rate: 4,500 RPS
+- Duration: 10 minutes
+- Redis topology: separate general Redis and telemetry Redis containers
+- Host: Ryzen 7 5700X, 32 GB RAM
+- k6 load generator: Ryzen 5 5600H, 16 GB RAM
+
+The reruns cover 6 and 7 backend instances. The second 6-backend run and both 7-backend runs show the effect of load variability and added backend capacity.
+
+### 6 Backend Instances
+
+#### Run 1
+
+- HTTP requests: 2,692,683
+- Actual throughput: 4,484.54 RPS
+- Dropped iterations: 7,321
+- HTTP failure rate: 0.00%
+- Check success rate: 100.00%
+- Average latency: 204.71 ms
+- p95 latency: 1.09 s
+- p99 latency: 2.77 s
+- Maximum latency: 5.78 s
+- Maximum VUs: 3,669
+
+At the test snapshot, Caddy CPU reached 228.72%, Redis reached 72%, and the six backend instances reached approximately 114–123% CPU each. PostgreSQL remained at 28.78% CPU. The worker was at 71.27% CPU.
+
+#### Run 2
+
+- HTTP requests: 2,636,594
+- Actual throughput: 4,391.73 RPS
+- Dropped iterations: 63,410
+- HTTP failure rate: 0.99% (26,288 failures)
+- Check success rate: 99.34% (51,606 failed checks out of 7,909,779)
+- Average latency: 918.12 ms
+- Expected-response average: 692.39 ms
+- p95 latency: 5.27 s
+- p99 latency: 13.04 s
+- Maximum latency: 60 s
+- Maximum VUs: 5,400
+
+This run was unstable: 26,288 telemetry requests failed, and dropped iterations increased to 63,410. The HTTP failure and check thresholds still passed only because k6's configured failure threshold is 1% and the measured result was 0.99%, but it is operationally close to the threshold and should not be considered stable.
+
+### 7 Backend Instances
+
+#### Run 1
+
+- HTTP requests: 2,695,121
+- Actual throughput: 4,489.59 RPS
+- Dropped iterations: 4,884
+- HTTP failure rate: 0.00%
+- Check success rate: 100.00%
+- Average latency: 91.23 ms
+- p95 latency: 239.43 ms
+- p99 latency: 1.01 s
+- Maximum latency: 5 s
+- Maximum VUs: 3,029
+
+At the snapshot, Caddy CPU was 160.76%, compared with 228.72% in the 6-backend first run. Redis general CPU was 81.88%, while telemetry Redis CPU was 25.65%. PostgreSQL remained at 28.93% and worker CPU was 66.15%. Individual backend CPU varied from 75.40% to 123.48%.
+
+#### Run 2
+
+- HTTP requests: 2,684,307
+- Actual throughput: 4,472.11 RPS
+- Dropped iterations: 15,697
+- HTTP failure rate: 0.00%
+- Check success rate: 100.00%
+- Average latency: 96.96 ms
+- p95 latency: 296.50 ms
+- p99 latency: 1.28 s
+- Maximum latency: 7.06 s
+- Maximum VUs: 5,400
+
+The second 7-backend run remained failure-free but had higher latency and more dropped iterations than the first run.
+
+### 7 Backend Instances with Local Cache
+
+- HTTP requests: 2,690,458
+- Actual throughput: 4,483.20 RPS
+- Dropped iterations: 9,546
+- HTTP failure rate: 0.00%
+- Check success rate: 100.00%
+- Average latency: 33.46 ms
+- p95 latency: 70.23 ms
+- p99 latency: 256.14 ms
+- Maximum latency: 6.73 s
+- Maximum VUs: 3,921
+- Devices used: 2,000
+
+The local-cache run was the most stable and lowest-latency 4.5k RPS configuration. It eliminated HTTP failures and reduced average latency from approximately 91–97 ms in the 7-backend runs to 33.46 ms.
+
+At its snapshot, Caddy CPU was 157.43%, general Redis CPU was 60.48%, telemetry Redis CPU was 27.58%, worker CPU was 69.77%, and PostgreSQL CPU was 29%. Backend CPU varied from 51.28% to 109.44%.
+
+### Benchmark Detail
+
+| Run                      |    Checks succeeded | Checks failed | HTTP requests | HTTP RPS | Dropped iterations | Iteration RPS | Max VUs | p99.9 latency | Network received | Network sent |
+| ------------------------ | ------------------: | ------------: | ------------: | -------: | -----------------: | ------------: | ------: | ------------: | ---------------: | -----------: |
+| 6 backends, run 1        | 8,078,046 / 100.00% |             0 |     2,692,683 | 4,484.54 |              7,321 |      4,484.54 |   3,669 |        4.02 s |           692 MB |       1.1 GB |
+| 6 backends, run 2        |  7,858,173 / 99.34% |        51,606 |     2,636,594 | 4,391.73 |             63,410 |      4,391.72 |   5,400 |       52.56 s |           673 MB |       1.1 GB |
+| 7 backends, run 1        | 8,085,360 / 100.00% |             0 |     2,695,121 | 4,489.59 |              4,884 |      4,489.59 |   3,029 |        3.42 s |           693 MB |       1.1 GB |
+| 7 backends, run 2        | 8,052,918 / 100.00% |             0 |     2,684,307 | 4,472.11 |             15,697 |      4,472.11 |   5,400 |        3.36 s |           690 MB |       1.1 GB |
+| 7 backends + local cache | 8,071,371 / 100.00% |             0 |     2,690,458 | 4,483.20 |              9,546 |      4,483.19 |   3,921 |        2.52 s |           691 MB |       1.1 GB |
+
+#### HTTP Latency Percentiles
+
+| Run                      |   Average |     Min |    Median |       p90 |       p95 |       p99 |   p99.9 | Maximum |
+| ------------------------ | --------: | ------: | --------: | --------: | --------: | --------: | ------: | ------: |
+| 6 backends, run 1        | 204.71 ms | 3.93 ms |  77.80 ms | 314.13 ms |    1.09 s |    2.77 s |  4.02 s |  5.78 s |
+| 6 backends, run 2        | 918.12 ms | 4.23 ms | 117.73 ms |    3.33 s |    5.27 s |   13.04 s | 52.56 s |    60 s |
+| 7 backends, run 1        |  91.23 ms | 3.50 ms |  51.40 ms | 121.17 ms | 239.43 ms |    1.01 s |  3.42 s |     5 s |
+| 7 backends, run 2        |  96.96 ms | 3.74 ms |  46.40 ms | 126.33 ms | 296.50 ms |    1.28 s |  3.36 s |  7.06 s |
+| 7 backends + local cache |  33.46 ms | 2.55 ms |  14.75 ms |  49.48 ms |  70.23 ms | 256.14 ms |  2.52 s |  6.73 s |
+
+#### Check and Threshold Detail
+
+| Run                      | Telemetry 2xx                             | Not 429 | Not 500                                   | HTTP failure threshold | Check threshold |
+| ------------------------ | ----------------------------------------- | ------- | ----------------------------------------- | ---------------------- | --------------- |
+| 6 backends, run 1        | Passed                                    | Passed  | Passed                                    | Passed, 0.00%          | Passed, 100.00% |
+| 6 backends, run 2        | 99.00% — 2,610,305 passed / 26,288 failed | Passed  | 99.00% — 2,611,275 passed / 25,318 failed | Passed, 0.99%          | Passed, 99.34%  |
+| 7 backends, run 1        | Passed                                    | Passed  | Passed                                    | Passed, 0.00%          | Passed, 100.00% |
+| 7 backends, run 2        | Passed                                    | Passed  | Passed                                    | Passed, 0.00%          | Passed, 100.00% |
+| 7 backends + local cache | Passed                                    | Passed  | Passed                                    | Passed, 0.00%          | Passed, 100.00% |
+
+Note: k6 reported 26,288 HTTP failures in the second 6-backend run, while the result text shows 25,318 failures for the `not 500` check. These numbers differ because they measure overlapping but distinct failed-response/check categories.

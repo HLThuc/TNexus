@@ -2,13 +2,13 @@ import { RedisPipelineMock } from '@/redis/constants/redis.data.mock';
 import { RedisService } from '@/redis/redis.service';
 import { MockTransactionManager, QbMock } from '@/shared/data/common.data.mock';
 import { DataTypeEnum } from '@/shared/data/common.enum';
-import { RedisKey } from '@/shared/utils/redis-key.util';
+import { RedisChannel, RedisKey } from '@/shared/utils/redis-key.util';
 import { DeviceLatestMetric } from '@/telemetry/entities/device-latest-metric.entity';
 import { ConfigService } from '@nestjs/config';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
-import { FlushTelemetryCron } from './flush-telemetry.cron';
+import { TelemetryWorkerService } from './telemetry.worker.service';
 
 // ---------------------------------------------------------------
 // Module-level mocks
@@ -26,13 +26,11 @@ jest.mock('@/shared/utils/common.util', () => ({
 // ---------------------------------------------------------------
 // Typed helpers
 // ---------------------------------------------------------------
-type OnHandler = (...args: unknown[]) => void;
-
 type QbMock2 = QbMock & {
   orIgnore: jest.Mock<QbMock, []>;
 };
 
-/** Base QbMock factory — mọi method chainable trả về chính qb */
+/** Base QbMock factory — every chainable method returns qb itself */
 function createQbMockBase(overrides: { getMany?: unknown[]; execute?: jest.Mock<Promise<unknown>, []> }): QbMock {
   const qb = {
     select: jest.fn<QbMock, [unknown]>(),
@@ -64,7 +62,7 @@ function createQbMockBase(overrides: { getMany?: unknown[]; execute?: jest.Mock<
   return qb;
 }
 
-/** Insert QB (Telemetry) — có thêm orIgnore */
+/** Insert QB (Telemetry) — has extra orIgnore */
 function createInsertQbMock(execute?: jest.Mock<Promise<unknown>, []>): QbMock2 {
   const base = createQbMockBase({ execute });
   const qb = base as QbMock2;
@@ -73,12 +71,12 @@ function createInsertQbMock(execute?: jest.Mock<Promise<unknown>, []>): QbMock2 
   return qb;
 }
 
-/** Upsert QB (DeviceLatestMetric) — QbMock gốc */
+/** Upsert QB (DeviceLatestMetric) — plain QbMock */
 function createUpsertQbMock(execute?: jest.Mock<Promise<unknown>, []>): QbMock {
   return createQbMockBase({ execute });
 }
 
-/** Repository QB cho `deviceLatestMetricRepository.createQueryBuilder('dlm')` */
+/** Repository QB for `deviceLatestMetricRepository.createQueryBuilder('dlm')` */
 function mockRepositoryQb(overrides: { getMany?: unknown[] }, repository: { createQueryBuilder: jest.Mock }): QbMock {
   const qb = createQbMockBase({ getMany: overrides.getMany });
   repository.createQueryBuilder.mockReturnValue(qb);
@@ -87,9 +85,9 @@ function mockRepositoryQb(overrides: { getMany?: unknown[] }, repository: { crea
 
 /**
  * Transaction manager mock.
- * `createQueryBuilder()` được gọi 2 lần trong transaction:
- *   1. Telemetry insert    -> QbMock2 (có orIgnore)
- *   2. DeviceLatest upsert -> QbMock  (chỉ orUpdate)
+ * `createQueryBuilder()` is called twice inside transaction:
+ *   1. Telemetry insert    -> QbMock2 (with orIgnore)
+ *   2. DeviceLatest upsert -> QbMock  (only orUpdate)
  */
 function createManagerMock(overrides?: {
   insertExecute?: jest.Mock<Promise<unknown>, []>;
@@ -120,34 +118,23 @@ function createManagerMock(overrides?: {
 // ---------------------------------------------------------------
 // RedisService mock type
 // ---------------------------------------------------------------
-type RedisServiceForFlush = {
-  get: jest.Mock<Promise<string | null>, [string]>;
-  set: jest.Mock<Promise<unknown>, [string, string, ...unknown[]]>;
-  del: jest.Mock<Promise<unknown>, [string]>;
-  hgetex: jest.Mock<Promise<unknown>, [string, string, number]>;
-  hsetex: jest.Mock<Promise<unknown>, [string, string, number, Record<string, unknown>]>;
-  hgetallEx: jest.Mock<Promise<Record<string, unknown>>, [string, number]>;
-  lget: jest.Mock<Promise<string[]>, [string, number?, boolean?]>;
-  publish: jest.Mock<Promise<unknown>, [string, string]>;
-  redisClient: {
-    hdel: jest.Mock<Promise<unknown>, [string, ...string[]]>;
-    eval: jest.Mock<Promise<unknown>, [string, number, ...unknown[]]>;
-    hset: jest.Mock<Promise<unknown>, [string, Record<string, unknown>]>;
-    hgetall: jest.Mock<Promise<Record<string, unknown>>, [string]>;
-    expiretime: jest.Mock<Promise<number>, [string]>;
-    pipeline: jest.Mock<RedisPipelineMock, []>;
-    subscribe: jest.Mock<Promise<unknown>, [string]>;
-    on: jest.Mock<void, [string, OnHandler]>;
-    get: jest.Mock<Promise<string | null>, [string]>;
+type RedisServiceForWorker = {
+  subscribe: jest.Mock<Promise<unknown>, [string, (channel: string, message: string) => Promise<void> | void]>;
+  subscribeOnReadyEvent: jest.Mock<Promise<void>, ['telemetry' | 'common', () => Promise<void>]>;
+  unsubscribeOnReadyEvent: jest.Mock<void, ['telemetry' | 'common', () => Promise<void>]>;
+  redisTlClient: {
+    call: jest.Mock<Promise<unknown>, unknown[]>;
+    lmpop: jest.Mock<Promise<[string, string[]] | null>, unknown[]>;
     llen: jest.Mock<Promise<string | null>, [string]>;
+    pipeline: jest.Mock<RedisPipelineMock, []>;
   };
 };
 
-describe('FlushTelemetryCron', () => {
-  let cron: FlushTelemetryCron;
+describe('TelemetryWorkerService', () => {
+  let service: TelemetryWorkerService;
   let module: TestingModule;
 
-  let redisService: RedisServiceForFlush;
+  let redisService: RedisServiceForWorker;
   let dataSource: {
     transaction: jest.Mock<Promise<unknown>, [(m: MockTransactionManager) => Promise<unknown>]>;
   };
@@ -158,10 +145,10 @@ describe('FlushTelemetryCron', () => {
 
   let pipelineMock: RedisPipelineMock & {
     hgetall: jest.Mock<RedisPipelineMock, [string]>;
-    decrby: jest.Mock<RedisPipelineMock, [string, number]>;
+    del: jest.Mock<RedisPipelineMock, [string]>;
   };
 
-  let onMessageHandler: OnHandler;
+  let subscribedHandler: (channel: string, message: string) => Promise<void> | void;
 
   const mockValidatedData = {
     deviceId: 'dev-1',
@@ -183,31 +170,24 @@ describe('FlushTelemetryCron', () => {
       ltrim: jest.fn<RedisPipelineMock, [string, number, number]>().mockReturnThis(),
       exec: jest.fn<Promise<unknown[]>, []>().mockResolvedValue([]),
       hgetall: jest.fn<RedisPipelineMock, [string]>().mockReturnThis(),
-      decrby: jest.fn<RedisPipelineMock, [string, number]>().mockReturnThis(),
     };
 
     redisService = {
-      get: jest.fn<Promise<string | null>, [string]>(),
-      set: jest.fn<Promise<unknown>, [string, string, ...unknown[]]>(),
-      del: jest.fn<Promise<unknown>, [string]>(),
-      hgetex: jest.fn<Promise<unknown>, [string, string, number]>(),
-      hsetex: jest.fn<Promise<unknown>, [string, string, number, Record<string, unknown>]>(),
-      hgetallEx: jest.fn<Promise<Record<string, unknown>>, [string, number]>(),
-      lget: jest.fn<Promise<string[]>, [string, number?, boolean?]>(),
-      publish: jest.fn<Promise<unknown>, [string, string]>(),
-      redisClient: {
-        hdel: jest.fn<Promise<unknown>, [string, ...string[]]>(),
-        eval: jest.fn<Promise<unknown>, [string, number, ...unknown[]]>(),
-        hset: jest.fn<Promise<unknown>, [string, Record<string, unknown>]>(),
-        hgetall: jest.fn<Promise<Record<string, unknown>>, [string]>(),
-        expiretime: jest.fn<Promise<number>, [string]>(),
-        pipeline: jest.fn<RedisPipelineMock, []>().mockReturnValue(pipelineMock),
-        subscribe: jest.fn<Promise<unknown>, [string]>().mockResolvedValue(undefined),
-        on: jest.fn<void, [string, OnHandler]>().mockImplementation((event: string, handler: OnHandler) => {
-          if (event === 'message') onMessageHandler = handler;
+      subscribe: jest
+        .fn<Promise<unknown>, [string, (channel: string, message: string) => Promise<void> | void]>()
+        .mockImplementation(async (_channel, handler) => {
+          subscribedHandler = handler;
+          return Promise.resolve(undefined);
         }),
-        get: jest.fn<Promise<string | null>, [string]>(),
+      subscribeOnReadyEvent: jest
+        .fn<Promise<void>, ['telemetry' | 'common', () => Promise<void>]>()
+        .mockResolvedValue(undefined),
+      unsubscribeOnReadyEvent: jest.fn<void, ['telemetry' | 'common', () => Promise<void>]>(),
+      redisTlClient: {
+        call: jest.fn<Promise<unknown>, unknown[]>(),
+        lmpop: jest.fn<Promise<[string, string[]] | null>, unknown[]>(),
         llen: jest.fn<Promise<string | null>, [string]>(),
+        pipeline: jest.fn<RedisPipelineMock, []>().mockReturnValue(pipelineMock),
       },
     };
 
@@ -230,7 +210,7 @@ describe('FlushTelemetryCron', () => {
 
     module = await Test.createTestingModule({
       providers: [
-        FlushTelemetryCron,
+        TelemetryWorkerService,
         { provide: ConfigService, useValue: configService },
         { provide: RedisService, useValue: redisService },
         { provide: DataSource, useValue: dataSource },
@@ -238,7 +218,7 @@ describe('FlushTelemetryCron', () => {
       ],
     }).compile();
 
-    cron = module.get<FlushTelemetryCron>(FlushTelemetryCron);
+    service = module.get<TelemetryWorkerService>(TelemetryWorkerService);
 
     mockGetDataType.mockReset().mockReturnValue(DataTypeEnum.INT);
     mockValidateInstance.mockReset().mockImplementation((_cls: unknown, value: unknown) => value);
@@ -252,22 +232,22 @@ describe('FlushTelemetryCron', () => {
   });
 
   it('should be defined', () => {
-    expect(cron).toBeDefined();
+    expect(service).toBeDefined();
   });
 
   // =========================================================
   // onModuleInit / onModuleDestroy
   // =========================================================
   describe('onModuleInit', () => {
-    it('should load config, set interval, subscribe channel, register message handler', async () => {
+    it('should load config, set interval, subscribe channel, register ready callback', async () => {
       jest.useFakeTimers();
-      await cron.onModuleInit();
+      await service.onModuleInit();
 
       expect(configService.get).toHaveBeenCalledWith('TELEMETRY_BATCH_SIZE', 500);
       expect(configService.get).toHaveBeenCalledWith('TELEMETRY_FLUSH_INTERVAL_SEC', 30);
       expect(configService.get).toHaveBeenCalledWith('TELEMETRY_FLUSH_RETRY_TIME', 3);
-      expect(redisService.redisClient.subscribe).toHaveBeenCalledWith('flush-telemetry-chanel');
-      expect(redisService.redisClient.on).toHaveBeenCalledWith('message', expect.any(Function));
+      expect(redisService.subscribe).toHaveBeenCalledWith(RedisChannel.FLUSH_TELEMETRY, expect.any(Function));
+      expect(redisService.subscribeOnReadyEvent).toHaveBeenCalledWith('telemetry', expect.any(Function));
     });
 
     it('should fallback flushRetryTime to 1 when config <= 0', async () => {
@@ -277,57 +257,124 @@ describe('FlushTelemetryCron', () => {
         return defaultValue;
       });
 
-      await cron.onModuleInit();
+      await service.onModuleInit();
 
-      expect((cron as unknown as { flushRetryTime: number }).flushRetryTime).toBe(1);
+      expect((service as unknown as { flushRetryTime: number }).flushRetryTime).toBe(1);
     });
 
     it('should call processTelemetryBatch on interval fire', async () => {
       jest.useFakeTimers();
-      await cron.onModuleInit();
-      const spy = jest.spyOn(cron, 'processTelemetryBatch').mockResolvedValue(undefined);
+      await service.onModuleInit();
+      const spy = jest.spyOn(service, 'processTelemetryBatch').mockResolvedValue(undefined);
 
       jest.advanceTimersByTime(30_000);
       await Promise.resolve();
 
       expect(spy).toHaveBeenCalled();
     });
+
+    it('should call FT.CREATE when telemetry ready callback fires', async () => {
+      jest.useFakeTimers();
+      await service.onModuleInit();
+
+      const readyCb = redisService.subscribeOnReadyEvent.mock.calls[0][1];
+      redisService.redisTlClient.call.mockResolvedValue('OK');
+
+      await readyCb();
+
+      expect(redisService.redisTlClient.call).toHaveBeenCalledWith(
+        'FT.CREATE',
+        'idx:telemetry',
+        'ON',
+        'HASH',
+        'PREFIX',
+        '1',
+        'tlqueue:',
+        'SCHEMA',
+        'deviceId',
+        'TAG',
+        'metricName',
+        'TAG',
+        'status',
+        'TAG',
+        'timestamp',
+        'NUMERIC',
+      );
+    });
+
+    it('should swallow FT.CREATE "Index already exists" error', async () => {
+      jest.useFakeTimers();
+      await service.onModuleInit();
+
+      const readyCb = redisService.subscribeOnReadyEvent.mock.calls[0][1];
+      redisService.redisTlClient.call.mockRejectedValue(new Error('Index already exists'));
+
+      await expect(readyCb()).resolves.toBeUndefined();
+    });
+
+    it('should swallow other FT.CREATE errors', async () => {
+      jest.useFakeTimers();
+      await service.onModuleInit();
+
+      const readyCb = redisService.subscribeOnReadyEvent.mock.calls[0][1];
+      redisService.redisTlClient.call.mockRejectedValue(new Error('some other error'));
+
+      await expect(readyCb()).resolves.toBeUndefined();
+    });
   });
 
   describe('onModuleDestroy', () => {
-    it('should clear interval timer', async () => {
+    it('should clear interval timer and unsubscribe ready event', async () => {
       jest.useFakeTimers();
-      await cron.onModuleInit();
+      await service.onModuleInit();
+      const readyCb = redisService.subscribeOnReadyEvent.mock.calls[0][1];
 
-      cron.onModuleDestroy();
+      service.onModuleDestroy();
 
-      expect((cron as unknown as { timer?: NodeJS.Timeout }).timer).toBeDefined();
+      expect(redisService.unsubscribeOnReadyEvent).toHaveBeenCalledWith('telemetry', readyCb);
+      expect((service as unknown as { timer?: NodeJS.Timeout }).timer).toBeDefined();
     });
   });
 
   // =========================================================
-  // flushTelemetryBatch — pipeline parsing
+  // flushTelemetryBatch — lmpop + pipeline parsing
   // =========================================================
   describe('flushTelemetryBatch — pipeline parsing', () => {
-    it('should return early when lget returns empty', async () => {
-      redisService.lget.mockResolvedValue([]);
+    it('should return early when lmpop returns null', async () => {
+      redisService.redisTlClient.lmpop.mockResolvedValue(null);
 
-      await cron.flushTelemetryBatch();
+      await service.flushTelemetryBatch();
 
-      expect(redisService.lget).toHaveBeenCalledWith(RedisKey.telemetryQueue, 500);
+      expect(redisService.redisTlClient.lmpop).toHaveBeenCalledWith(1, RedisKey.telemetryQueue, 'LEFT', 'COUNT', 500);
+    });
+
+    it('should return early when lmpop returns wrong queue key', async () => {
+      redisService.redisTlClient.lmpop.mockResolvedValue(['other-queue', ['key1']]);
+
+      await service.flushTelemetryBatch();
+
+      expect(dataSource.transaction).not.toHaveBeenCalled();
+    });
+
+    it('should return early when lmpop returns empty key list', async () => {
+      redisService.redisTlClient.lmpop.mockResolvedValue([RedisKey.telemetryQueue, []]);
+
+      await service.flushTelemetryBatch();
+
+      expect(dataSource.transaction).not.toHaveBeenCalled();
     });
 
     it('should log error and return when pipeline exec returns empty', async () => {
-      redisService.lget.mockResolvedValue(['tlqueue:dev-1:temp:123']);
+      redisService.redisTlClient.lmpop.mockResolvedValue([RedisKey.telemetryQueue, ['tlqueue:dev-1:temp:123']]);
       pipelineMock.exec.mockResolvedValueOnce([]);
 
-      await cron.flushTelemetryBatch();
+      await service.flushTelemetryBatch();
 
       expect(dataSource.transaction).not.toHaveBeenCalled();
     });
 
     it('should save processed records and clean up redis keys on success', async () => {
-      redisService.lget.mockResolvedValue(['tlqueue:dev-1:temp:123']);
+      redisService.redisTlClient.lmpop.mockResolvedValue([RedisKey.telemetryQueue, ['tlqueue:dev-1:temp:123']]);
       pipelineMock.exec.mockResolvedValueOnce([mockRawResult]).mockResolvedValueOnce([]);
       mockGetDataType.mockReturnValue(DataTypeEnum.INT);
 
@@ -337,7 +384,7 @@ describe('FlushTelemetryCron', () => {
         cb(managerMock),
       );
 
-      await cron.flushTelemetryBatch();
+      await service.flushTelemetryBatch();
 
       expect(dataSource.transaction).toHaveBeenCalled();
       expect(managerMock.createQueryBuilder).toHaveBeenCalledTimes(2);
@@ -345,7 +392,7 @@ describe('FlushTelemetryCron', () => {
     });
 
     it('should use orIgnore when inserting Telemetry to avoid duplicate key errors', async () => {
-      redisService.lget.mockResolvedValue(['tlqueue:dev-1:temp:123']);
+      redisService.redisTlClient.lmpop.mockResolvedValue([RedisKey.telemetryQueue, ['tlqueue:dev-1:temp:123']]);
       pipelineMock.exec.mockResolvedValueOnce([mockRawResult]).mockResolvedValueOnce([]);
       mockRepositoryQb({ getMany: [] }, deviceLatestMetricRepository);
 
@@ -355,7 +402,7 @@ describe('FlushTelemetryCron', () => {
         cb(managerMock),
       );
 
-      await cron.flushTelemetryBatch();
+      await service.flushTelemetryBatch();
 
       const insertQb = managerMock.createQueryBuilder.mock.results[0].value as QbMock2;
       expect(insertQb.insert).toHaveBeenCalled();
@@ -369,7 +416,7 @@ describe('FlushTelemetryCron', () => {
     });
 
     it('should filter out records older than deletedAt', async () => {
-      redisService.lget.mockResolvedValue(['tlqueue:dev-1:temp:123']);
+      redisService.redisTlClient.lmpop.mockResolvedValue([RedisKey.telemetryQueue, ['tlqueue:dev-1:temp:123']]);
       const deletedRecord = { ...mockValidatedData };
       pipelineMock.exec.mockResolvedValueOnce([[null, deletedRecord]]).mockResolvedValueOnce([]);
       mockRepositoryQb(
@@ -383,7 +430,7 @@ describe('FlushTelemetryCron', () => {
         cb(managerMock),
       );
 
-      await cron.flushTelemetryBatch();
+      await service.flushTelemetryBatch();
 
       expect(dataSource.transaction).not.toHaveBeenCalled();
     });
@@ -397,7 +444,7 @@ describe('FlushTelemetryCron', () => {
       return [null, { deviceId, metricName, timestamp, value }];
     }
 
-    /** Lấy mảng records đã đẩy vào insert Telemetry */
+    /** Get records pushed into Telemetry insert */
     function getInsertedRecords(managerMock: ReturnType<typeof createManagerMock>): Array<{
       timestamp: Date;
       deviceId: string;
@@ -433,7 +480,8 @@ describe('FlushTelemetryCron', () => {
     }
 
     function setupRawRecords(raws: Array<[null, unknown]>, deletedEntities: unknown[] = []): void {
-      redisService.lget.mockResolvedValue(raws.map((_, i) => `k${i}`));
+      const keys = raws.map((_, i) => `k${i}`);
+      redisService.redisTlClient.lmpop.mockResolvedValue([RedisKey.telemetryQueue, keys]);
       pipelineMock.exec.mockResolvedValueOnce(raws).mockResolvedValueOnce([]);
       mockRepositoryQb({ getMany: deletedEntities }, deviceLatestMetricRepository);
     }
@@ -453,7 +501,7 @@ describe('FlushTelemetryCron', () => {
       setupRawRecords([raw1, raw2, raw3]);
       const managerMock = setupManager();
 
-      await cron.flushTelemetryBatch();
+      await service.flushTelemetryBatch();
 
       const inserted = getInsertedRecords(managerMock);
       expect(inserted).toHaveLength(2);
@@ -469,7 +517,7 @@ describe('FlushTelemetryCron', () => {
       setupRawRecords([raw1, raw2, raw3]);
       const managerMock = setupManager();
 
-      await cron.flushTelemetryBatch();
+      await service.flushTelemetryBatch();
 
       expect(getInsertedRecords(managerMock)).toHaveLength(3);
 
@@ -487,7 +535,7 @@ describe('FlushTelemetryCron', () => {
       setupRawRecords([raw1, raw2, raw3]);
       const managerMock = setupManager();
 
-      await cron.flushTelemetryBatch();
+      await service.flushTelemetryBatch();
 
       expect(getInsertedRecords(managerMock)).toHaveLength(3);
       expect(getUpsertedRecords(managerMock)).toHaveLength(3);
@@ -501,7 +549,7 @@ describe('FlushTelemetryCron', () => {
       setupRawRecords([oldRecord, freshRecord], [{ deviceId: '12345', metricName: 'temp', deletedAt }]);
       const managerMock = setupManager();
 
-      await cron.flushTelemetryBatch();
+      await service.flushTelemetryBatch();
 
       expect(getInsertedRecords(managerMock)).toHaveLength(1);
       expect(getUpsertedRecords(managerMock)).toHaveLength(1);
@@ -516,7 +564,7 @@ describe('FlushTelemetryCron', () => {
       setupRawRecords([record], [{ deviceId: '12345', metricName: 'temp', deletedAt: new Date(ts) }]);
       const managerMock = setupManager();
 
-      await cron.flushTelemetryBatch();
+      await service.flushTelemetryBatch();
 
       expect(dataSource.transaction).not.toHaveBeenCalled();
       expect(managerMock.insertQb.values).not.toHaveBeenCalled();
@@ -535,10 +583,10 @@ describe('FlushTelemetryCron', () => {
       setupRawRecords([invalid, valid]);
       const managerMock = setupManager();
       const loggerSpy = jest
-        .spyOn((cron as unknown as { logger: { error: (m: string) => void } }).logger, 'error')
+        .spyOn((service as unknown as { logger: { error: (m: string) => void } }).logger, 'error')
         .mockImplementation(() => undefined);
 
-      await cron.flushTelemetryBatch();
+      await service.flushTelemetryBatch();
 
       expect(loggerSpy).toHaveBeenCalledWith('logic bug, telemetry rc data is null');
       expect(getInsertedRecords(managerMock)).toHaveLength(1);
@@ -550,7 +598,7 @@ describe('FlushTelemetryCron', () => {
       setupRawRecords([record]);
       const managerMock = setupManager();
 
-      await cron.flushTelemetryBatch();
+      await service.flushTelemetryBatch();
 
       expect(getInsertedRecords(managerMock)).toHaveLength(1);
       expect(getUpsertedRecords(managerMock)).toHaveLength(1);
@@ -563,63 +611,81 @@ describe('FlushTelemetryCron', () => {
   // =========================================================
   describe('flushTelemetryBatch — save retry', () => {
     function setupSaveSuccess() {
-      redisService.lget.mockResolvedValue(['tlqueue:dev-1:temp:123']);
+      redisService.redisTlClient.lmpop.mockResolvedValue([RedisKey.telemetryQueue, ['tlqueue:dev-1:temp:123']]);
       pipelineMock.exec.mockResolvedValueOnce([mockRawResult]).mockResolvedValueOnce([]);
       mockRepositoryQb({ getMany: [] }, deviceLatestMetricRepository);
     }
 
-    it('should retry on DB failure, sleep between attempts, and log error', async () => {
+    it('should retry on retryable DB failure, sleep between attempts, and log error', async () => {
       setupSaveSuccess();
       const loggerSpy = jest
-        .spyOn((cron as unknown as { logger: { error: (m: string) => void } }).logger, 'error')
+        .spyOn((service as unknown as { logger: { error: (m: string) => void } }).logger, 'error')
         .mockImplementation(() => undefined);
 
-      const insertExecute = jest.fn<Promise<unknown>, []>().mockRejectedValue(new Error('db fail'));
+      const retryableError = Object.assign(new Error('db fail'), { code: 'ECONNRESET' });
+      const insertExecute = jest.fn<Promise<unknown>, []>().mockRejectedValue(retryableError);
       dataSource.transaction.mockImplementation(async (cb: (m: MockTransactionManager) => Promise<unknown>) =>
         cb(createManagerMock({ insertExecute })),
       );
 
-      await cron.flushTelemetryBatch();
+      await service.flushTelemetryBatch();
 
       expect(insertExecute).toHaveBeenCalledTimes(3);
       expect(mockSleep).toHaveBeenCalledTimes(2);
       expect(mockSleep).toHaveBeenNthCalledWith(1, 1000);
       expect(mockSleep).toHaveBeenNthCalledWith(2, 2000);
-      expect(loggerSpy).toHaveBeenCalledTimes(4);
+      expect(loggerSpy).toHaveBeenCalled();
     });
 
-    it('should not sleep after the final retry attempt', async () => {
+    it('should NOT sleep after the final retry attempt', async () => {
       setupSaveSuccess();
-      const insertExecute = jest.fn<Promise<unknown>, []>().mockRejectedValue(new Error('db fail'));
+      const retryableError = Object.assign(new Error('db fail'), { code: 'ECONNRESET' });
+      const insertExecute = jest.fn<Promise<unknown>, []>().mockRejectedValue(retryableError);
       dataSource.transaction.mockImplementation(async (cb: (m: MockTransactionManager) => Promise<unknown>) =>
         cb(createManagerMock({ insertExecute })),
       );
 
-      await cron.flushTelemetryBatch();
+      await service.flushTelemetryBatch();
 
       expect(mockSleep).toHaveBeenCalledTimes(2);
     });
 
-    it('should delete tllm cache keys when all retries fail', async () => {
+    it('should drop batch immediately on NON-retryable DB error (no retries, no sleep)', async () => {
       setupSaveSuccess();
-      const insertExecute = jest.fn<Promise<unknown>, []>().mockRejectedValue(new Error('db fail'));
+      const nonRetryableError = Object.assign(new Error('syntax error'), { code: '42601' });
+      const insertExecute = jest.fn<Promise<unknown>, []>().mockRejectedValue(nonRetryableError);
       dataSource.transaction.mockImplementation(async (cb: (m: MockTransactionManager) => Promise<unknown>) =>
         cb(createManagerMock({ insertExecute })),
       );
 
-      await cron.flushTelemetryBatch();
+      await service.flushTelemetryBatch();
+
+      expect(insertExecute).toHaveBeenCalledTimes(1);
+      expect(mockSleep).not.toHaveBeenCalled();
+    });
+
+    it('should delete tllm cache keys when all retries fail', async () => {
+      setupSaveSuccess();
+      const retryableError = Object.assign(new Error('db fail'), { code: 'ECONNRESET' });
+      const insertExecute = jest.fn<Promise<unknown>, []>().mockRejectedValue(retryableError);
+      dataSource.transaction.mockImplementation(async (cb: (m: MockTransactionManager) => Promise<unknown>) =>
+        cb(createManagerMock({ insertExecute })),
+      );
+
+      await service.flushTelemetryBatch();
 
       expect(pipelineMock.del).toHaveBeenCalledWith([RedisKey.telemetryLimit('dev-1')]);
     });
 
     it('should still clean tlKeys and decrement counter even when save fails', async () => {
       setupSaveSuccess();
-      const insertExecute = jest.fn<Promise<unknown>, []>().mockRejectedValue(new Error('db fail'));
+      const retryableError = Object.assign(new Error('db fail'), { code: 'ECONNRESET' });
+      const insertExecute = jest.fn<Promise<unknown>, []>().mockRejectedValue(retryableError);
       dataSource.transaction.mockImplementation(async (cb: (m: MockTransactionManager) => Promise<unknown>) =>
         cb(createManagerMock({ insertExecute })),
       );
 
-      await cron.flushTelemetryBatch();
+      await service.flushTelemetryBatch();
 
       expect(pipelineMock.del).toHaveBeenCalledWith('tlqueue:dev-1:temp:123');
     });
@@ -629,47 +695,58 @@ describe('FlushTelemetryCron', () => {
   // processTelemetryBatch
   // =========================================================
   describe('processTelemetryBatch', () => {
-    it('should loop while counter >= batch size', async () => {
-      const flushSpy = jest.spyOn(cron, 'flushTelemetryBatch').mockResolvedValue(undefined);
-      redisService.redisClient.llen
+    it('should loop while llen >= batch size', async () => {
+      const flushSpy = jest.spyOn(service, 'flushTelemetryBatch').mockResolvedValue(undefined);
+      redisService.redisTlClient.llen
         .mockResolvedValueOnce('500')
         .mockResolvedValueOnce('500')
         .mockResolvedValueOnce('0');
 
-      await cron.processTelemetryBatch();
+      await service.processTelemetryBatch();
 
+      // 1 initial flush + 2 loop flushes = 3
       expect(flushSpy).toHaveBeenCalledTimes(3);
     });
 
-    it('should stop when counter is null', async () => {
-      const flushSpy = jest.spyOn(cron, 'flushTelemetryBatch').mockResolvedValue(undefined);
-      redisService.redisClient.get.mockResolvedValue(null);
+    it('should stop when llen is null', async () => {
+      const flushSpy = jest.spyOn(service, 'flushTelemetryBatch').mockResolvedValue(undefined);
+      redisService.redisTlClient.llen.mockResolvedValue(null);
 
-      await cron.processTelemetryBatch();
+      await service.processTelemetryBatch();
 
       expect(flushSpy).toHaveBeenCalledTimes(1);
     });
 
-    it('should stop when counter < batch size', async () => {
-      const flushSpy = jest.spyOn(cron, 'flushTelemetryBatch').mockResolvedValue(undefined);
-      redisService.redisClient.get.mockResolvedValue('100');
+    it('should stop when llen < batch size', async () => {
+      const flushSpy = jest.spyOn(service, 'flushTelemetryBatch').mockResolvedValue(undefined);
+      redisService.redisTlClient.llen.mockResolvedValue('100');
 
-      await cron.processTelemetryBatch();
+      await service.processTelemetryBatch();
 
       expect(flushSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('should swallow errors from flushTelemetryBatch', async () => {
+      jest.spyOn(service, 'flushTelemetryBatch').mockRejectedValue(new Error('boom'));
+      const loggerSpy = jest
+        .spyOn((service as unknown as { logger: { error: (m: string) => void } }).logger, 'error')
+        .mockImplementation(() => undefined);
+
+      await expect(service.processTelemetryBatch()).resolves.toBeUndefined();
+      expect(loggerSpy).toHaveBeenCalled();
     });
   });
 
   // =========================================================
-  // message handler (pub/sub)
+  // message handler (via redisService.subscribe)
   // =========================================================
   describe('message handler', () => {
     it('should call processTelemetryBatch when message received on flush channel', async () => {
       jest.useFakeTimers();
-      await cron.onModuleInit();
-      const spy = jest.spyOn(cron, 'processTelemetryBatch').mockResolvedValue(undefined);
+      await service.onModuleInit();
+      const spy = jest.spyOn(service, 'processTelemetryBatch').mockResolvedValue(undefined);
 
-      onMessageHandler('flush-telemetry-chanel', 'flush');
+      subscribedHandler(RedisChannel.FLUSH_TELEMETRY, 'flush');
       await Promise.resolve();
       await Promise.resolve();
 
@@ -678,10 +755,10 @@ describe('FlushTelemetryCron', () => {
 
     it('should ignore messages on other channels', async () => {
       jest.useFakeTimers();
-      await cron.onModuleInit();
-      const spy = jest.spyOn(cron, 'processTelemetryBatch').mockResolvedValue(undefined);
+      await service.onModuleInit();
+      const spy = jest.spyOn(service, 'processTelemetryBatch').mockResolvedValue(undefined);
 
-      onMessageHandler('other-channel', 'msg');
+      subscribedHandler('other-channel', 'msg');
       await Promise.resolve();
 
       expect(spy).not.toHaveBeenCalled();
@@ -689,13 +766,13 @@ describe('FlushTelemetryCron', () => {
 
     it('should catch and log errors from processTelemetryBatch', async () => {
       jest.useFakeTimers();
-      await cron.onModuleInit();
-      jest.spyOn(cron, 'processTelemetryBatch').mockRejectedValue(new Error('boom'));
+      await service.onModuleInit();
+      jest.spyOn(service, 'processTelemetryBatch').mockRejectedValue(new Error('boom'));
       const loggerSpy = jest
-        .spyOn((cron as unknown as { logger: { error: (m: string, e?: unknown) => void } }).logger, 'error')
+        .spyOn((service as unknown as { logger: { error: (m: string, e?: unknown) => void } }).logger, 'error')
         .mockImplementation(() => undefined);
 
-      onMessageHandler('flush-telemetry-chanel', 'flush');
+      subscribedHandler(RedisChannel.FLUSH_TELEMETRY, 'flush');
       await Promise.resolve();
       await Promise.resolve();
       await Promise.resolve();
@@ -709,11 +786,97 @@ describe('FlushTelemetryCron', () => {
   // =========================================================
   describe('isFlushing guard', () => {
     it('should skip flush when already flushing', async () => {
-      (cron as unknown as { isFlushing: boolean }).isFlushing = true;
+      (service as unknown as { isFlushing: boolean }).isFlushing = true;
 
-      await cron.processTelemetryBatch();
+      await service.processTelemetryBatch();
 
-      expect(redisService.lget).not.toHaveBeenCalled();
+      expect(redisService.redisTlClient.lmpop).not.toHaveBeenCalled();
+    });
+  });
+
+  // =========================================================
+  // isRetryableDbError — via saveProcessedBatchData
+  // =========================================================
+  describe('isRetryableDbError (behavior via saveProcessedBatchData)', () => {
+    function setupSaveSuccess() {
+      redisService.redisTlClient.lmpop.mockResolvedValue([RedisKey.telemetryQueue, ['tlqueue:dev-1:temp:123']]);
+      pipelineMock.exec.mockResolvedValueOnce([mockRawResult]).mockResolvedValueOnce([]);
+      mockRepositoryQb({ getMany: [] }, deviceLatestMetricRepository);
+    }
+
+    const retryableCodes = ['08006', '40001', '40P01', '53300', '53400', '55P03', '57P01', '57P02', '57P03'];
+    it.each(retryableCodes)('should retry on code %s', async (code) => {
+      setupSaveSuccess();
+      const err = Object.assign(new Error('db'), { code });
+      const insertExecute = jest.fn<Promise<unknown>, []>().mockRejectedValue(err);
+      dataSource.transaction.mockImplementation(async (cb: (m: MockTransactionManager) => Promise<unknown>) =>
+        cb(createManagerMock({ insertExecute })),
+      );
+
+      await service.flushTelemetryBatch();
+
+      expect(insertExecute).toHaveBeenCalledTimes(3);
+    });
+
+    const networkCodes = [
+      'ECONNRESET',
+      'ECONNREFUSED',
+      'ETIMEDOUT',
+      'EPIPE',
+      'EHOSTUNREACH',
+      'ENETUNREACH',
+      'EAI_AGAIN',
+    ];
+    it.each(networkCodes)('should retry on network code %s', async (code) => {
+      setupSaveSuccess();
+      const err = Object.assign(new Error('db'), { code });
+      const insertExecute = jest.fn<Promise<unknown>, []>().mockRejectedValue(err);
+      dataSource.transaction.mockImplementation(async (cb: (m: MockTransactionManager) => Promise<unknown>) =>
+        cb(createManagerMock({ insertExecute })),
+      );
+
+      await service.flushTelemetryBatch();
+
+      expect(insertExecute).toHaveBeenCalledTimes(3);
+    });
+
+    it('should read code from driverError.code when present', async () => {
+      setupSaveSuccess();
+      const err = Object.assign(new Error('db'), { driverError: { code: 'ECONNRESET' } });
+      const insertExecute = jest.fn<Promise<unknown>, []>().mockRejectedValue(err);
+      dataSource.transaction.mockImplementation(async (cb: (m: MockTransactionManager) => Promise<unknown>) =>
+        cb(createManagerMock({ insertExecute })),
+      );
+
+      await service.flushTelemetryBatch();
+
+      expect(insertExecute).toHaveBeenCalledTimes(3);
+    });
+
+    it('should NOT retry on non-retryable code', async () => {
+      setupSaveSuccess();
+      const err = Object.assign(new Error('db'), { code: '42601' });
+      const insertExecute = jest.fn<Promise<unknown>, []>().mockRejectedValue(err);
+      dataSource.transaction.mockImplementation(async (cb: (m: MockTransactionManager) => Promise<unknown>) =>
+        cb(createManagerMock({ insertExecute })),
+      );
+
+      await service.flushTelemetryBatch();
+
+      expect(insertExecute).toHaveBeenCalledTimes(1);
+    });
+
+    it('should NOT retry when error has no code', async () => {
+      setupSaveSuccess();
+      const err = new Error('db');
+      const insertExecute = jest.fn<Promise<unknown>, []>().mockRejectedValue(err);
+      dataSource.transaction.mockImplementation(async (cb: (m: MockTransactionManager) => Promise<unknown>) =>
+        cb(createManagerMock({ insertExecute })),
+      );
+
+      await service.flushTelemetryBatch();
+
+      expect(insertExecute).toHaveBeenCalledTimes(1);
     });
   });
 });

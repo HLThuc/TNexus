@@ -3,7 +3,6 @@ import { BadGatewayException, InternalServerErrorException } from '@nestjs/commo
 import { Test, TestingModule } from '@nestjs/testing';
 import Redis from 'ioredis';
 import { RedisSubscription } from './constants/redis.data';
-import { RedisPipelineMock } from './constants/redis.data.mock';
 import { RedisService } from './redis.service';
 
 jest.mock('ioredis');
@@ -12,9 +11,11 @@ jest.mock('ioredis');
 // Module-level mocks
 // ---------------------------------------------------------------
 const mockGetRedisConfig = jest.fn();
+const mockGetRedisTelemetryConfig = jest.fn();
 
 jest.mock('@/shared/configs/redis.config', () => ({
   getRedisConfig: (...args: unknown[]): unknown => mockGetRedisConfig(...args),
+  getRedisTelemetryConfig: (...args: unknown[]): unknown => mockGetRedisTelemetryConfig(...args),
 }));
 
 // ---------------------------------------------------------------
@@ -38,7 +39,6 @@ type RedisMock = {
   hgetallexp: jest.Mock<Promise<string[] | null>, unknown[]>;
   acquireLockAndGetVal: jest.Mock<Promise<unknown[]>, unknown[]>;
   defineCommand: jest.Mock<void, [string, { lua: string; numberOfKeys: number }]>;
-  pipeline: jest.Mock<RedisPipelineMock, []>;
 };
 
 function createRedisMock(): RedisMock {
@@ -58,7 +58,6 @@ function createRedisMock(): RedisMock {
     hgetallexp: jest.fn<Promise<string[] | null>, unknown[]>(),
     acquireLockAndGetVal: jest.fn<Promise<unknown[]>, unknown[]>(),
     defineCommand: jest.fn<void, [string, { lua: string; numberOfKeys: number }]>(),
-    pipeline: jest.fn<RedisPipelineMock, []>(),
   };
 }
 
@@ -66,27 +65,6 @@ function getRegisteredHandler(mock: RedisMock, event: string): OnHandler {
   const call = mock.on.mock.calls.find(([evt]) => evt === event);
   if (!call) throw new Error(`No handler registered for event "${event}"`);
   return call[1];
-}
-
-function createPipelineMock(execResult: unknown[]): RedisPipelineMock {
-  const pipeline: RedisPipelineMock = {
-    del: jest.fn<RedisPipelineMock, [string]>(),
-    hset: jest.fn<RedisPipelineMock, [string, Record<string, unknown>]>(),
-    hexpire: jest.fn<RedisPipelineMock, [string, number, string, ...unknown[]]>(),
-    expire: jest.fn<RedisPipelineMock, [string, number]>(),
-    setex: jest.fn<RedisPipelineMock, [string, number, string]>(),
-    lrange: jest.fn<RedisPipelineMock, [string, number, number]>(),
-    ltrim: jest.fn<RedisPipelineMock, [string, number, number]>(),
-    exec: jest.fn<Promise<unknown[]>, []>().mockResolvedValue(execResult),
-  };
-  pipeline.del.mockReturnValue(pipeline);
-  pipeline.hset.mockReturnValue(pipeline);
-  pipeline.hexpire.mockReturnValue(pipeline);
-  pipeline.expire.mockReturnValue(pipeline);
-  pipeline.setex.mockReturnValue(pipeline);
-  pipeline.lrange.mockReturnValue(pipeline);
-  pipeline.ltrim.mockReturnValue(pipeline);
-  return pipeline;
 }
 
 function makeCb(): jest.Mock<Promise<void>, [string, string]> {
@@ -99,19 +77,23 @@ describe('RedisService', () => {
 
   let clientMock: RedisMock;
   let pubSubMock: RedisMock;
+  let telemetryMock: RedisMock;
 
   beforeEach(async () => {
     clientMock = createRedisMock();
     pubSubMock = createRedisMock();
+    telemetryMock = createRedisMock();
 
     let callCount = 0;
     (Redis as unknown as jest.Mock).mockImplementation(() => {
-      const instance = callCount === 0 ? clientMock : pubSubMock;
+      const instances = [clientMock, pubSubMock, telemetryMock];
+      const instance = instances[callCount];
       callCount += 1;
       return instance;
     });
 
     mockGetRedisConfig.mockReturnValue({ host: 'localhost', port: 6379 });
+    mockGetRedisTelemetryConfig.mockReturnValue({ host: 'localhost', port: 6380 });
 
     module = await Test.createTestingModule({
       providers: [RedisService],
@@ -133,15 +115,21 @@ describe('RedisService', () => {
   // lifecycle
   // =========================================================
   describe('lifecycle', () => {
-    it('should create client and pubSubClient with redis config', () => {
+    it('should create common client, pubSub client and telemetry client with redis config', () => {
       service.onModuleInit();
 
       expect(mockGetRedisConfig).toHaveBeenCalledTimes(2);
+      expect(mockGetRedisTelemetryConfig).toHaveBeenCalledTimes(1);
+
       expect(clientMock.on).toHaveBeenCalledWith('ready', expect.any(Function));
       expect(clientMock.on).toHaveBeenCalledWith('close', expect.any(Function));
+
       expect(pubSubMock.on).toHaveBeenCalledWith('message', expect.any(Function));
       expect(pubSubMock.on).toHaveBeenCalledWith('ready', expect.any(Function));
       expect(pubSubMock.on).toHaveBeenCalledWith('error', expect.any(Function));
+
+      expect(telemetryMock.on).toHaveBeenCalledWith('ready', expect.any(Function));
+      expect(telemetryMock.on).toHaveBeenCalledWith('close', expect.any(Function));
     });
 
     it('should define custom commands on client', () => {
@@ -162,10 +150,15 @@ describe('RedisService', () => {
       expect(service.redisClient).toBe(clientMock);
     });
 
-    it('should run ready callbacks when client ready fires', async () => {
+    it('should expose telemetry client via redisTlClient getter', () => {
+      service.onModuleInit();
+      expect(service.redisTlClient).toBe(telemetryMock);
+    });
+
+    it('should run ready callbacks when common client ready fires', async () => {
       service.onModuleInit();
       const onReady = jest.fn<Promise<void>, []>().mockResolvedValue(undefined);
-      await service.subscribeOnReadyEvent(onReady);
+      await service.subscribeOnReadyEvent('common', onReady);
 
       expect(onReady).not.toHaveBeenCalled();
 
@@ -175,7 +168,20 @@ describe('RedisService', () => {
       expect(onReady).toHaveBeenCalled();
     });
 
-    it('should mark client not ready on close', async () => {
+    it('should run ready callbacks when telemetry client ready fires', async () => {
+      service.onModuleInit();
+      const onReady = jest.fn<Promise<void>, []>().mockResolvedValue(undefined);
+      await service.subscribeOnReadyEvent('telemetry', onReady);
+
+      expect(onReady).not.toHaveBeenCalled();
+
+      getRegisteredHandler(telemetryMock, 'ready')();
+      await Promise.resolve();
+
+      expect(onReady).toHaveBeenCalled();
+    });
+
+    it('should mark common client not ready on close', async () => {
       service.onModuleInit();
       getRegisteredHandler(clientMock, 'ready')();
       await Promise.resolve();
@@ -184,21 +190,36 @@ describe('RedisService', () => {
       await Promise.resolve();
 
       const cb = jest.fn<Promise<void>, []>().mockResolvedValue(undefined);
-      await service.subscribeOnReadyEvent(cb);
+      await service.subscribeOnReadyEvent('common', cb);
       expect(cb).not.toHaveBeenCalled();
     });
 
-    it('should quit both clients on destroy', async () => {
+    it('should mark telemetry client not ready on close', async () => {
+      service.onModuleInit();
+      getRegisteredHandler(telemetryMock, 'ready')();
+      await Promise.resolve();
+
+      getRegisteredHandler(telemetryMock, 'close')();
+      await Promise.resolve();
+
+      const cb = jest.fn<Promise<void>, []>().mockResolvedValue(undefined);
+      await service.subscribeOnReadyEvent('telemetry', cb);
+      expect(cb).not.toHaveBeenCalled();
+    });
+
+    it('should quit all three clients on destroy', async () => {
       service.onModuleInit();
       await service.onModuleDestroy();
 
       expect(clientMock.quit).toHaveBeenCalled();
       expect(pubSubMock.quit).toHaveBeenCalled();
+      expect(telemetryMock.quit).toHaveBeenCalled();
     });
 
     it('should swallow quit errors and log', async () => {
       clientMock.quit.mockRejectedValueOnce(new Error('quit fail'));
       pubSubMock.quit.mockRejectedValueOnce(new Error('quit fail'));
+      telemetryMock.quit.mockRejectedValueOnce(new Error('quit fail'));
       service.onModuleInit();
 
       await expect(service.onModuleDestroy()).resolves.toBeUndefined();
@@ -294,6 +315,74 @@ describe('RedisService', () => {
       await Promise.resolve();
 
       expect(cb).not.toHaveBeenCalled();
+    });
+  });
+
+  // =========================================================
+  // pubsub ready retry unsubscribe
+  // =========================================================
+  describe('onPubsubClientReady (retry pending unsubscribes)', () => {
+    let pubsubReadyHandler: OnHandler;
+
+    beforeEach(() => {
+      service.onModuleInit();
+      pubsubReadyHandler = getRegisteredHandler(pubSubMock, 'ready');
+    });
+
+    it('should retry unsubscribing channels added to unsubscribeSet', async () => {
+      const cb = makeCb();
+      await service.subscribe('chan', cb);
+
+      // make unsubscribe fail so channel gets added to unsubscribeSet
+      pubSubMock.unsubscribe.mockRejectedValueOnce(new Error('unsub fail'));
+      await service.unsubscribe('chan', cb);
+
+      // now pubsub ready fires and should retry
+      pubSubMock.unsubscribe.mockResolvedValueOnce(undefined);
+      pubsubReadyHandler();
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(pubSubMock.unsubscribe).toHaveBeenCalledWith('chan');
+      expect(pubSubMock.unsubscribe).toHaveBeenCalledTimes(2);
+    });
+
+    it('should clear channel from unsubscribeSet after successful retry', async () => {
+      const cb = makeCb();
+      await service.subscribe('chan', cb);
+
+      pubSubMock.unsubscribe.mockRejectedValueOnce(new Error('unsub fail'));
+      await service.unsubscribe('chan', cb);
+
+      pubSubMock.unsubscribe.mockResolvedValueOnce(undefined);
+      pubsubReadyHandler();
+      await Promise.resolve();
+      await Promise.resolve();
+
+      // second ready should not retry again
+      pubsubReadyHandler();
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(pubSubMock.unsubscribe).toHaveBeenCalledTimes(2);
+    });
+
+    it('should remove channel from unsubscribeSet when resubscribing', async () => {
+      const cb = makeCb();
+      await service.subscribe('chan', cb);
+
+      pubSubMock.unsubscribe.mockRejectedValueOnce(new Error('unsub fail'));
+      await service.unsubscribe('chan', cb);
+
+      // resubscribe should remove from unsubscribeSet
+      await service.subscribe('chan', cb);
+
+      pubsubReadyHandler();
+      await Promise.resolve();
+      await Promise.resolve();
+
+      // no retry because channel was removed from unsubscribeSet on resubscribe
+      expect(pubSubMock.unsubscribe).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -435,35 +524,67 @@ describe('RedisService', () => {
   // ready event
   // =========================================================
   describe('subscribeOnReadyEvent', () => {
-    it('should invoke callback immediately if client already ready', async () => {
+    it('should invoke callback immediately if common client already ready', async () => {
       service.onModuleInit();
       getRegisteredHandler(clientMock, 'ready')();
       await Promise.resolve();
 
       const cb = jest.fn<Promise<void>, []>().mockResolvedValue(undefined);
-      await service.subscribeOnReadyEvent(cb);
+      await service.subscribeOnReadyEvent('common', cb);
 
       expect(cb).toHaveBeenCalled();
     });
 
-    it('should not invoke callback if client not ready yet', async () => {
+    it('should invoke callback immediately if telemetry client already ready', async () => {
+      service.onModuleInit();
+      getRegisteredHandler(telemetryMock, 'ready')();
+      await Promise.resolve();
+
+      const cb = jest.fn<Promise<void>, []>().mockResolvedValue(undefined);
+      await service.subscribeOnReadyEvent('telemetry', cb);
+
+      expect(cb).toHaveBeenCalled();
+    });
+
+    it('should not invoke callback if common client not ready yet', async () => {
       service.onModuleInit();
 
       const cb = jest.fn<Promise<void>, []>().mockResolvedValue(undefined);
-      await service.subscribeOnReadyEvent(cb);
+      await service.subscribeOnReadyEvent('common', cb);
+
+      expect(cb).not.toHaveBeenCalled();
+    });
+
+    it('should not invoke callback if telemetry client not ready yet', async () => {
+      service.onModuleInit();
+
+      const cb = jest.fn<Promise<void>, []>().mockResolvedValue(undefined);
+      await service.subscribeOnReadyEvent('telemetry', cb);
 
       expect(cb).not.toHaveBeenCalled();
     });
   });
 
   describe('unsubscribeOnReadyEvent', () => {
-    it('should remove callback from ready set', async () => {
+    it('should remove callback from common ready set', async () => {
       service.onModuleInit();
       const cb = jest.fn<Promise<void>, []>().mockResolvedValue(undefined);
-      await service.subscribeOnReadyEvent(cb);
-      service.unsubscribeOnReadyEvent(cb);
+      await service.subscribeOnReadyEvent('common', cb);
+      service.unsubscribeOnReadyEvent('common', cb);
 
       getRegisteredHandler(clientMock, 'ready')();
+      await Promise.resolve();
+
+      expect(cb).not.toHaveBeenCalled();
+    });
+
+    it('should remove callback from telemetry ready set', async () => {
+      service.onModuleInit();
+      const cb = jest.fn<Promise<void>, []>().mockResolvedValue(undefined);
+      await service.subscribeOnReadyEvent('telemetry', cb);
+      service.unsubscribeOnReadyEvent('telemetry', cb);
+
+      getRegisteredHandler(telemetryMock, 'ready')();
       await Promise.resolve();
 
       expect(cb).not.toHaveBeenCalled();
@@ -478,6 +599,13 @@ describe('RedisService', () => {
       service.onModuleInit();
       await service.publish('chan', 'msg');
       expect(pubSubMock.publish).toHaveBeenCalledWith('chan', 'msg');
+    });
+
+    it('should swallow publish errors', async () => {
+      service.onModuleInit();
+      pubSubMock.publish.mockRejectedValueOnce(new Error('pub fail'));
+
+      await expect(service.publish('chan', 'msg')).resolves.toBeUndefined();
     });
   });
 
@@ -664,53 +792,6 @@ describe('RedisService', () => {
       await service.rpush('list', 'raw');
 
       expect(clientMock.rpush).toHaveBeenCalledWith('list', 'raw');
-    });
-  });
-
-  // =========================================================
-  // lget
-  // =========================================================
-  describe('lget', () => {
-    beforeEach(() => service.onModuleInit());
-
-    it('should lrange + ltrim when pop=true and return data', async () => {
-      const pipeline = createPipelineMock([
-        [null, ['a', 'b']],
-        [null, 'OK'],
-      ]);
-      clientMock.pipeline.mockReturnValue(pipeline);
-
-      const result = await service.lget('list', 2, true);
-
-      expect(pipeline.lrange).toHaveBeenCalledWith('list', 0, 1);
-      expect(pipeline.ltrim).toHaveBeenCalledWith('list', 2, -1);
-      expect(result).toEqual(['a', 'b']);
-    });
-
-    it('should NOT ltrim when pop=false', async () => {
-      const pipeline = createPipelineMock([[null, ['a', 'b']]]);
-      clientMock.pipeline.mockReturnValue(pipeline);
-
-      await service.lget('list', 2, false);
-
-      expect(pipeline.ltrim).not.toHaveBeenCalled();
-    });
-
-    it('should use default size 500 when not provided', async () => {
-      const pipeline = createPipelineMock([[null, []]]);
-      clientMock.pipeline.mockReturnValue(pipeline);
-
-      await service.lget('list');
-
-      expect(pipeline.lrange).toHaveBeenCalledWith('list', 0, 499);
-      expect(pipeline.ltrim).toHaveBeenCalledWith('list', 500, -1);
-    });
-
-    it('should return [] when exec returns null', async () => {
-      clientMock.pipeline.mockReturnValue(createPipelineMock(null as unknown as unknown[]));
-
-      const result = await service.lget('list');
-      expect(result).toEqual([]);
     });
   });
 });

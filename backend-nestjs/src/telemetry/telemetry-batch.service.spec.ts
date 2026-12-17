@@ -52,22 +52,15 @@ function createPipelineMock(): PipelineMock {
 }
 
 // ---------------------------------------------------------------
-// Shared callback type used by ready-event hooks
-// ---------------------------------------------------------------
-type ReadyCb = () => Promise<void>;
-
-// ---------------------------------------------------------------
 // Typed RedisService mock surface
 // ---------------------------------------------------------------
 type RedisServiceForBatch = {
-  redisClient: {
+  redisTlClient: {
     call: jest.Mock<Promise<unknown>, unknown[]>;
     llen: jest.Mock<Promise<number>, [string]>;
-    publish: jest.Mock<Promise<unknown>, [string, string]>;
     pipeline: jest.Mock<PipelineMock, []>;
   };
-  subscribeOnReadyEvent: jest.Mock<Promise<void>, [ReadyCb]>;
-  unsubscribeOnReadyEvent: jest.Mock<void, [ReadyCb]>;
+  publish: jest.Mock<Promise<void>, [string, string]>;
 };
 
 describe('TelemetryBatchService', () => {
@@ -82,14 +75,12 @@ describe('TelemetryBatchService', () => {
     pipeline = createPipelineMock();
 
     redisService = {
-      redisClient: {
+      redisTlClient: {
         call: jest.fn<Promise<unknown>, unknown[]>(),
         llen: jest.fn<Promise<number>, [string]>(),
-        publish: jest.fn<Promise<unknown>, [string, string]>().mockResolvedValue(undefined),
         pipeline: jest.fn<PipelineMock, []>().mockReturnValue(pipeline),
       },
-      subscribeOnReadyEvent: jest.fn<Promise<void>, [ReadyCb]>().mockResolvedValue(undefined),
-      unsubscribeOnReadyEvent: jest.fn<void, [ReadyCb]>(),
+      publish: jest.fn<Promise<void>, [string, string]>().mockResolvedValue(undefined),
     };
 
     configService = {
@@ -124,83 +115,45 @@ describe('TelemetryBatchService', () => {
   });
 
   // =========================================================
-  // onModuleInit / onModuleDestroy
+  // onModuleInit
   // =========================================================
   describe('onModuleInit', () => {
-    it('should load config values and register ready callback', async () => {
-      await service.onModuleInit();
+    it('should load config values from ConfigService', () => {
+      service.onModuleInit();
 
       expect(configService.get).toHaveBeenCalledWith('TELEMETRY_BATCH_SIZE', 500);
       expect(configService.get).toHaveBeenCalledWith('TELEMETRY_FLUSH_INTERVAL_SEC', 30);
       expect(configService.get).toHaveBeenCalledWith('TELEMETRY_FLUSH_RETRY_TIME', 3);
-      expect(redisService.subscribeOnReadyEvent).toHaveBeenCalledWith(expect.any(Function));
-      // FT.CREATE is NOT called during onModuleInit; it runs on the ready callback
-      expect(redisService.redisClient.call).not.toHaveBeenCalled();
     });
 
-    it('should fallback flushRetryTime to 1 when config value <= 0', async () => {
+    it('should compute maxBatchSize as flushBatchSize * 50', () => {
+      configService.get.mockImplementation((key: string, defaultValue?: unknown) => {
+        if (key === 'TELEMETRY_BATCH_SIZE') return 100;
+        return defaultValue;
+      });
+
+      service.onModuleInit();
+
+      expect((service as unknown as { flushBatchSize: number }).flushBatchSize).toBe(100);
+      expect((service as unknown as { maxBatchSize: number }).maxBatchSize).toBe(5000);
+    });
+
+    it('should fallback flushRetryTime to 1 when config value <= 0', () => {
       configService.get.mockImplementation((key: string, defaultValue?: unknown) => {
         if (key === 'TELEMETRY_FLUSH_RETRY_TIME') return 0;
         return defaultValue;
       });
 
-      await service.onModuleInit();
+      service.onModuleInit();
 
       expect((service as unknown as { flushRetryTime: number }).flushRetryTime).toBe(1);
     });
 
-    it('should call FT.CREATE when ready callback fires', async () => {
-      await service.onModuleInit();
-      const cb = redisService.subscribeOnReadyEvent.mock.calls[0][0];
-      redisService.redisClient.call.mockResolvedValue('OK');
+    it('should not call Redis during onModuleInit', () => {
+      service.onModuleInit();
 
-      await cb();
-
-      expect(redisService.redisClient.call).toHaveBeenCalledWith(
-        'FT.CREATE',
-        'idx:telemetry',
-        'ON',
-        'HASH',
-        'PREFIX',
-        '1',
-        'tlqueue:',
-        'SCHEMA',
-        'deviceId',
-        'TAG',
-        'metricName',
-        'TAG',
-        'status',
-        'TAG',
-        'timestamp',
-        'NUMERIC',
-      );
-    });
-
-    it('should not throw when FT.CREATE fails with "Index already exists"', async () => {
-      await service.onModuleInit();
-      const cb = redisService.subscribeOnReadyEvent.mock.calls[0][0];
-      redisService.redisClient.call.mockRejectedValue(new Error('Index already exists'));
-
-      await expect(cb()).resolves.toBeUndefined();
-    });
-
-    it('should not throw on other FT.CREATE errors', async () => {
-      await service.onModuleInit();
-      const cb = redisService.subscribeOnReadyEvent.mock.calls[0][0];
-      redisService.redisClient.call.mockRejectedValue(new Error('some other error'));
-
-      await expect(cb()).resolves.toBeUndefined();
-    });
-  });
-
-  describe('onModuleDestroy', () => {
-    it('should unsubscribe the ready callback', async () => {
-      await service.onModuleInit();
-      const cb = redisService.subscribeOnReadyEvent.mock.calls[0][0];
-
-      service.onModuleDestroy();
-
-      expect(redisService.unsubscribeOnReadyEvent).toHaveBeenCalledWith(cb);
+      expect(redisService.redisTlClient.call).not.toHaveBeenCalled();
+      expect(redisService.redisTlClient.pipeline).not.toHaveBeenCalled();
     });
   });
 
@@ -214,9 +167,10 @@ describe('TelemetryBatchService', () => {
     const redisTimeout = 30 * 2 * 1000;
     const expectedKey = `tlq:${deviceId}:fixed`;
 
-    beforeEach(async () => {
-      redisService.redisClient.call.mockResolvedValue('OK');
-      redisService.redisClient.llen.mockResolvedValue(0);
+    beforeEach(() => {
+      service.onModuleInit();
+
+      redisService.redisTlClient.llen.mockResolvedValue(0);
       pipeline.exec.mockResolvedValue([
         [null, 'OK'],
         [null, 'OK'],
@@ -225,42 +179,42 @@ describe('TelemetryBatchService', () => {
         [null, 'OK'],
         [null, 2],
       ]);
-
-      await service.onModuleInit();
     });
 
     it('should return immediately when data is empty', async () => {
       await expect(service.saveData(deviceId, {}, ts, true)).resolves.toBeUndefined();
 
-      expect(redisService.redisClient.llen).not.toHaveBeenCalled();
-      expect(redisService.redisClient.pipeline).not.toHaveBeenCalled();
+      expect(redisService.redisTlClient.llen).not.toHaveBeenCalled();
+      expect(redisService.redisTlClient.pipeline).not.toHaveBeenCalled();
     });
 
-    it('should throw 429 when queue reaches maxBatchSize and shouldThrow=true', async () => {
+    it('should throw 503 when queue reaches maxBatchSize and shouldThrow=true', async () => {
       // maxBatchSize = flushBatchSize * 50 = 500 * 50 = 25000
-      redisService.redisClient.llen.mockResolvedValue(25000);
+      redisService.redisTlClient.llen.mockResolvedValue(25000);
 
-      await expect(service.saveData(deviceId, data, ts, true)).rejects.toThrow(HttpException);
-      await expect(service.saveData(deviceId, data, ts, true)).rejects.toMatchObject({
-        status: HttpStatus.TOO_MANY_REQUESTS,
+      const promise = service.saveData(deviceId, data, ts, true);
+
+      await expect(promise).rejects.toBeInstanceOf(HttpException);
+      await expect(promise).rejects.toMatchObject({
+        status: HttpStatus.SERVICE_UNAVAILABLE,
       });
 
-      expect(redisService.redisClient.pipeline).not.toHaveBeenCalled();
+      expect(redisService.redisTlClient.pipeline).not.toHaveBeenCalled();
     });
 
     it('should return silently when queue reaches maxBatchSize and shouldThrow=false', async () => {
-      redisService.redisClient.llen.mockResolvedValue(25000);
+      redisService.redisTlClient.llen.mockResolvedValue(25000);
 
       await expect(service.saveData(deviceId, data, ts, false)).resolves.toBeUndefined();
 
-      expect(redisService.redisClient.pipeline).not.toHaveBeenCalled();
+      expect(redisService.redisTlClient.pipeline).not.toHaveBeenCalled();
     });
 
     it('should save all telemetry records to Redis pipeline', async () => {
       await service.saveData(deviceId, data, ts, true);
 
-      expect(redisService.redisClient.llen).toHaveBeenCalledWith(RedisKey.telemetryQueue);
-      expect(redisService.redisClient.pipeline).toHaveBeenCalledTimes(1);
+      expect(redisService.redisTlClient.llen).toHaveBeenCalledWith(RedisKey.telemetryQueue);
+      expect(redisService.redisTlClient.pipeline).toHaveBeenCalledTimes(1);
 
       expect(pipeline.hset).toHaveBeenCalledTimes(2);
       expect(pipeline.expire).toHaveBeenCalledTimes(2);
@@ -288,21 +242,46 @@ describe('TelemetryBatchService', () => {
       expect(pipeline.exec).toHaveBeenCalledTimes(1);
     });
 
-    it('should publish flush event when llen + pairs >= flushBatchSize', async () => {
+    it('should publish flush event via redisService.publish when threshold reached', async () => {
       // flushBatchSize = 500, pairs = 2 -> llen >= 498 triggers publish
-      redisService.redisClient.llen.mockResolvedValue(498);
+      redisService.redisTlClient.llen.mockResolvedValue(498);
 
       await service.saveData(deviceId, data, ts, true);
 
-      expect(redisService.redisClient.publish).toHaveBeenCalledWith('flush-telemetry-chanel', 'flush');
+      expect(redisService.publish).toHaveBeenCalledWith('flush-telemetry-chanel', 'flush');
     });
 
     it('should not publish flush event when queue length is below flushBatchSize', async () => {
-      redisService.redisClient.llen.mockResolvedValue(100);
+      redisService.redisTlClient.llen.mockResolvedValue(100);
 
       await service.saveData(deviceId, data, ts, true);
 
-      expect(redisService.redisClient.publish).not.toHaveBeenCalled();
+      expect(redisService.publish).not.toHaveBeenCalled();
+    });
+
+    it('should throttle flush publish within 500ms window', async () => {
+      redisService.redisTlClient.llen.mockResolvedValue(498);
+
+      await service.saveData(deviceId, data, ts, true);
+      await service.saveData(deviceId, data, ts, true);
+
+      expect(redisService.publish).toHaveBeenCalledTimes(1);
+    });
+
+    it('should publish again after 500ms has elapsed', async () => {
+      jest.useFakeTimers();
+      jest.setSystemTime(new Date(1700000000000));
+
+      redisService.redisTlClient.llen.mockResolvedValue(498);
+
+      await service.saveData(deviceId, data, ts, true);
+      expect(redisService.publish).toHaveBeenCalledTimes(1);
+
+      jest.advanceTimersByTime(600);
+      await service.saveData(deviceId, data, ts, true);
+
+      expect(redisService.publish).toHaveBeenCalledTimes(2);
+      jest.useRealTimers();
     });
 
     it('should throw when pipeline returns zero length', async () => {
@@ -374,20 +353,19 @@ describe('TelemetryBatchService', () => {
     const endTs = 2000;
     const metricNames = ['temp', 'humidity'];
 
-    beforeEach(async () => {
-      redisService.redisClient.call.mockResolvedValue('OK');
-      await service.onModuleInit();
+    beforeEach(() => {
+      service.onModuleInit();
     });
 
     it('should return {} when FT.SEARCH returns total=0', async () => {
-      redisService.redisClient.call.mockResolvedValue(buildSearchResponse([]));
+      redisService.redisTlClient.call.mockResolvedValue(buildSearchResponse([]));
 
       const result = await service.getDataInQueue(deviceId, metricNames, startTs, endTs, {});
       expect(result).toEqual({});
     });
 
     it('should return {} when FT.SEARCH returns non-array', async () => {
-      redisService.redisClient.call.mockResolvedValue(null);
+      redisService.redisTlClient.call.mockResolvedValue(null);
 
       const result = await service.getDataInQueue(deviceId, metricNames, startTs, endTs, {});
       expect(result).toEqual({});
@@ -396,7 +374,7 @@ describe('TelemetryBatchService', () => {
     it('should parse results and group by metricName', async () => {
       const ts1 = 1500;
       const ts2 = 1800;
-      redisService.redisClient.call.mockResolvedValue(
+      redisService.redisTlClient.call.mockResolvedValue(
         buildSearchResponse([
           { deviceId, metricName: 'temp', status: 'ok', timestamp: String(ts1), value: JSON.stringify(25) },
           { deviceId, metricName: 'humidity', status: 'ok', timestamp: String(ts2), value: JSON.stringify(60) },
@@ -413,7 +391,7 @@ describe('TelemetryBatchService', () => {
 
     it('should filter out records older than dataDeletedAt', async () => {
       const deletedAt = new Date(1600);
-      redisService.redisClient.call.mockResolvedValue(
+      redisService.redisTlClient.call.mockResolvedValue(
         buildSearchResponse([
           { deviceId, metricName: 'temp', status: 'ok', timestamp: String(1500), value: JSON.stringify(25) },
           { deviceId, metricName: 'temp', status: 'ok', timestamp: String(1800), value: JSON.stringify(26) },
@@ -425,12 +403,25 @@ describe('TelemetryBatchService', () => {
       expect(result).toEqual({ temp: [{ timestamp: 1800, value: 26 }] });
     });
 
+    it('should keep records when dataDeletedAt is older than record timestamp', async () => {
+      const deletedAt = new Date(1000);
+      redisService.redisTlClient.call.mockResolvedValue(
+        buildSearchResponse([
+          { deviceId, metricName: 'temp', status: 'ok', timestamp: String(1500), value: JSON.stringify(25) },
+        ]),
+      );
+
+      const result = await service.getDataInQueue(deviceId, metricNames, startTs, endTs, { temp: deletedAt });
+
+      expect(result).toEqual({ temp: [{ timestamp: 1500, value: 25 }] });
+    });
+
     it('should build query with metric filter when metricNames provided', async () => {
-      redisService.redisClient.call.mockResolvedValue(buildSearchResponse([]));
+      redisService.redisTlClient.call.mockResolvedValue(buildSearchResponse([]));
 
       await service.getDataInQueue(deviceId, metricNames, startTs, endTs, {});
 
-      expect(redisService.redisClient.call).toHaveBeenCalledWith(
+      expect(redisService.redisTlClient.call).toHaveBeenCalledWith(
         'FT.SEARCH',
         'idx:telemetry',
         `@deviceId:{${deviceId}} @timestamp:[${startTs} ${endTs}] @metricName:{temp | humidity}`,
@@ -438,11 +429,11 @@ describe('TelemetryBatchService', () => {
     });
 
     it('should build query without metric filter when metricNames empty', async () => {
-      redisService.redisClient.call.mockResolvedValue(buildSearchResponse([]));
+      redisService.redisTlClient.call.mockResolvedValue(buildSearchResponse([]));
 
       await service.getDataInQueue(deviceId, [], startTs, endTs, {});
 
-      expect(redisService.redisClient.call).toHaveBeenCalledWith(
+      expect(redisService.redisTlClient.call).toHaveBeenCalledWith(
         'FT.SEARCH',
         'idx:telemetry',
         `@deviceId:{${deviceId}} @timestamp:[${startTs} ${endTs}] `,

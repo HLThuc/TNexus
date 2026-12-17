@@ -38,14 +38,13 @@ async function main() {
     userName: 'k6 load user',
     deviceCount,
     devicePrefix: 'k6-device',
-    baseUrl: process.env.BASE_URL || 'http://192.168.101.187/api/v1',
+    baseUrl: process.env.BASE_URL || 'http://api.localhost/api/v1',
   });
 
   console.log(`Created user: ${result.user.email}`);
   console.log(`Created devices: ${result.deviceIds.length}`);
 
   console.log(`Starting k6 test: ${scriptName}...`);
-  return;
   execFileSync('k6', ['run', scriptPath], {
     stdio: 'inherit',
     env: {

@@ -95,6 +95,7 @@ describe('DashboardService', () => {
   };
   let userService: {
     validateUserManager: jest.Mock;
+    validateManagerAndGet: jest.Mock;
     validateAndGetUser: jest.Mock;
     getDirectChildIds: jest.Mock;
   };
@@ -132,6 +133,7 @@ describe('DashboardService', () => {
     };
     userService = {
       validateUserManager: jest.fn().mockResolvedValue({}),
+      validateManagerAndGet: jest.fn().mockResolvedValue({}),
       validateAndGetUser: jest.fn().mockResolvedValue({}),
       getDirectChildIds: jest.fn().mockResolvedValue([]),
     };
@@ -206,7 +208,7 @@ describe('DashboardService', () => {
 
       await service.createDashboard(payloadWithUser, mockJwtPayload);
 
-      expect(userService.validateUserManager).toHaveBeenCalledWith(mockJwtPayload, '2');
+      expect(userService.validateManagerAndGet).toHaveBeenCalledWith(mockJwtPayload, '2');
     });
 
     it('should use currentUser.id when payload.userId missing', async () => {

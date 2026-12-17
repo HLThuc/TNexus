@@ -40,7 +40,7 @@ npx jest common.util.spec.ts
 npx jest distributed-lock.util.spec.ts
 npx jest mqtt.worker.service.spec.ts --forceExit
 npx jest clean-database.cron.spec.ts --forceExit
-npx jest flush-telemetry.cron.spec.ts --forceExit
+npx jest telemetry.worker.service.spec.ts --forceExit
 npx jest websocket.service.spec.ts --forceExit
 npx jest rule-queue.service.spec.ts --forceExit
 npx jest rule-queue.shared.service.spec.ts --forceExit

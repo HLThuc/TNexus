@@ -510,9 +510,10 @@ export class DeviceService implements OnApplicationBootstrap, OnApplicationShutd
         if (validKeys[key]) data[key] = value;
       }
       deviceData = validateInstance(DeviceDataDto, data);
+    } else {
+      // If cache miss, fallback to DB and cache the result
+      deviceData = await this.cacheDeviceByToken(token);
     }
-    // If cache miss, fallback to DB and cache the result
-    deviceData = await this.cacheDeviceByToken(token);
     await this.cache.set(LocalCacheKey.cacheDeviceByToken(token), deviceData, 60_000);
     return deviceData;
   }

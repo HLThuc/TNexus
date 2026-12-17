@@ -1,12 +1,11 @@
 import { AppDataSource } from '@/database/data-source';
 import { HealthModule } from '@/health/health.module';
-import { CacheModule } from '@nestjs/cache-manager';
+import { LocalCacheModule } from '@/local-cache/local-cache.module';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { ScheduleModule } from '@nestjs/schedule';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { KeyvCacheableMemory } from 'cacheable';
 import * as dotenv from 'dotenv';
 import * as path from 'path';
 import { AttributeWorkerModule } from './attributes/attribute.worker.module';
@@ -37,17 +36,6 @@ if (process.env.ENVIRONMENT === 'development') {
       isGlobal: true,
       validatePredefined: false,
     }),
-    CacheModule.register({
-      isGlobal: true,
-      stores: [
-        new KeyvCacheableMemory({
-          ttl: 30_000,
-          lruSize: 20_000,
-          checkInterval: 60_000,
-          useClone: false,
-        }),
-      ],
-    }),
     MqttWorkerModule,
     TaskWorkerModule,
     DeviceWorkerModule,
@@ -58,6 +46,7 @@ if (process.env.ENVIRONMENT === 'development') {
     AuthWorkerModule,
     AttributeWorkerModule,
     EmailModule,
+    LocalCacheModule,
   ],
   providers: [],
 })

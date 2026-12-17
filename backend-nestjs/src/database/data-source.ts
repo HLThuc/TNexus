@@ -13,4 +13,5 @@ export const AppDataSource = new DataSource({
   entities: ['dist/**/*.entity.js'],
   migrations: ['dist/database/migrations/*.js'],
   synchronize: false, // must false when using Migration
+  poolSize: 15,
 });

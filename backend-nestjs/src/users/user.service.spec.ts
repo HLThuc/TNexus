@@ -1,6 +1,9 @@
 import { JwtPayload } from '@/auth/constants/auth.data';
+import { CacheService } from '@/local-cache/local-cache.service';
 import { RedisService } from '@/redis/redis.service';
-import { RedisKey } from '@/shared/utils/redis-key.util';
+import { LocalCacheKey } from '@/shared/utils/local-cache-key.util';
+import { RedisChannel, RedisKey } from '@/shared/utils/redis-key.util';
+import { deleteWeboskcetTopic } from '@/shared/utils/websocket.ultil';
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -10,6 +13,10 @@ import * as bcrypt from 'bcrypt';
 import { CreateUserData, UserRoleEnum, UserStatusEnum } from './constants/user.data';
 import { User } from './entities/user.entity';
 import { UserService } from './user.service';
+
+jest.mock('@/shared/utils/websocket.ultil', () => ({
+  deleteWeboskcetTopic: jest.fn().mockResolvedValue(undefined),
+}));
 
 describe('UserService', () => {
   let service: UserService;
@@ -22,14 +29,17 @@ describe('UserService', () => {
     update: jest.Mock;
     softDelete: jest.Mock;
   };
+  let cacheService: { get: jest.Mock; set: jest.Mock; del: jest.Mock };
   let redisService: {
-    get: jest.Mock;
     set: jest.Mock;
-    del: jest.Mock;
     hgetex: jest.Mock;
     hsetex: jest.Mock;
     redisClient: { hdel: jest.Mock };
     publish: jest.Mock;
+    subscribe: jest.Mock<
+      Promise<{ unsubscribe: () => Promise<void> }>,
+      [string, (channel: string, message: string) => Promise<void> | void]
+    >;
   };
   let configService: { get: jest.Mock; getOrThrow: jest.Mock };
   let eventEmitter: { emit: jest.Mock };
@@ -66,14 +76,23 @@ describe('UserService', () => {
       softDelete: jest.fn(),
     };
 
-    redisService = {
+    cacheService = {
       get: jest.fn(),
       set: jest.fn(),
       del: jest.fn(),
+    };
+    redisService = {
+      set: jest.fn(),
       hgetex: jest.fn(),
       hsetex: jest.fn(),
       redisClient: { hdel: jest.fn() },
       publish: jest.fn(),
+      subscribe: jest
+        .fn<
+          Promise<{ unsubscribe: () => Promise<void> }>,
+          [string, (channel: string, message: string) => Promise<void> | void]
+        >()
+        .mockResolvedValue({ unsubscribe: jest.fn().mockResolvedValue(undefined) }),
     };
 
     configService = {
@@ -93,6 +112,7 @@ describe('UserService', () => {
       providers: [
         UserService,
         { provide: getRepositoryToken(User), useValue: userRepository },
+        { provide: CacheService, useValue: cacheService },
         { provide: RedisService, useValue: redisService },
         { provide: ConfigService, useValue: configService },
         { provide: EventEmitter2, useValue: eventEmitter },
@@ -101,7 +121,7 @@ describe('UserService', () => {
 
     service = module.get<UserService>(UserService);
 
-    service.onModuleInit();
+    await service.onApplicationBootstrap();
   });
 
   afterEach(async () => {
@@ -109,6 +129,7 @@ describe('UserService', () => {
     jest.clearAllMocks();
   });
 
+  /** Builds a chainable query-builder stub and wires it to userRepository.createQueryBuilder */
   function mockQueryBuilder(overrides: { getRawOne?: any; getOne?: any; getMany?: any; getCount?: any }) {
     const chain = {
       select: jest.fn().mockReturnThis(),
@@ -132,45 +153,65 @@ describe('UserService', () => {
     expect(service).toBeDefined();
   });
 
-  describe('onModuleInit', () => {
-    it('should load config values', () => {
-      service.onModuleInit();
-      expect(configService.getOrThrow).toHaveBeenCalledWith('FRONTEND_URL');
-      expect(configService.get).toHaveBeenCalledWith('SADMIN_TOKEN_RESET_PASSWORD_TTL', 900);
+  describe('lifecycle', () => {
+    it('registers a redis subscription for user-delete broadcasts', () => {
+      expect(redisService.subscribe).toHaveBeenCalledWith(RedisChannel.USER_UPDATE_DEL, expect.any(Function));
+    });
+
+    it('clears local caches when a user-delete broadcast arrives', async () => {
+      const callback = redisService.subscribe.mock.calls[0][1];
+      await callback(RedisChannel.USER_UPDATE_DEL, '42');
+
+      expect(cacheService.del).toHaveBeenCalledWith(LocalCacheKey.userDeleted('42'));
+      expect(cacheService.del).toHaveBeenCalledWith(LocalCacheKey.validateAndGetUser('42', false));
+      expect(cacheService.del).toHaveBeenCalledWith(LocalCacheKey.validateAndGetUser('42', true));
+    });
+
+    it('ignores empty broadcast messages', async () => {
+      const callback = redisService.subscribe.mock.calls[0][1];
+      await callback(RedisChannel.USER_UPDATE_DEL, '');
+      expect(cacheService.del).not.toHaveBeenCalled();
+    });
+
+    it('unsubscribes on application shutdown', async () => {
+      // module.close() triggers onApplicationShutdown via Nest lifecycle
+      const unsubscribe = jest.fn().mockResolvedValue(undefined);
+      redisService.subscribe.mockResolvedValueOnce({ unsubscribe });
+      await service.onApplicationBootstrap();
+      await service.onApplicationShutdown();
+      expect(unsubscribe).toHaveBeenCalled();
     });
   });
 
   describe('findByEmail', () => {
-    it('should return the user when found', async () => {
+    it('returns the user when found', async () => {
       const mockUser = { id: '1', email: 'a@b.com' } as User;
       userRepository.findOne.mockResolvedValue(mockUser);
-      const result = await service.findByEmail('a@b.com');
+      await expect(service.findByEmail('a@b.com')).resolves.toEqual(mockUser);
       expect(userRepository.findOne).toHaveBeenCalledWith({ where: { email: 'a@b.com' } });
-      expect(result).toEqual(mockUser);
     });
 
-    it('should return null when not found', async () => {
+    it('returns null when not found', async () => {
       userRepository.findOne.mockResolvedValue(null);
-      expect(await service.findByEmail('none@b.com')).toBeNull();
+      await expect(service.findByEmail('none@b.com')).resolves.toBeNull();
     });
   });
 
   describe('getSuperAdminId', () => {
-    it('should throw NotFoundException if super admin not found', async () => {
+    it('throws NotFoundException if super admin not found', async () => {
       mockQueryBuilder({ getRawOne: null });
       await expect(service.getSuperAdminId()).rejects.toThrow(NotFoundException);
     });
 
-    it('should return id when super admin found', async () => {
+    it('returns id when super admin found', async () => {
       mockQueryBuilder({ getRawOne: { id: '1' } });
-      expect(await service.getSuperAdminId()).toBe('1');
+      await expect(service.getSuperAdminId()).resolves.toBe('1');
     });
 
-    it('should cache super admin id after first call', async () => {
+    it('caches super admin id after first call', async () => {
       const chain = mockQueryBuilder({ getRawOne: { id: '1' } });
       await service.getSuperAdminId();
-      const result = await service.getSuperAdminId();
-      expect(result).toBe('1');
+      await expect(service.getSuperAdminId()).resolves.toBe('1');
       expect(userRepository.createQueryBuilder).toHaveBeenCalledTimes(1);
       expect(chain.getRawOne).toHaveBeenCalledTimes(1);
     });
@@ -184,17 +225,17 @@ describe('UserService', () => {
       role: UserRoleEnum.USER,
     };
 
-    it('should throw when current user role is not higher', async () => {
+    it('throws ForbiddenException when current user role is not higher', async () => {
       const payload = { ...mockJwtPayload, role: UserRoleEnum.USER };
       await expect(service.createUser(userData, payload)).rejects.toThrow(ForbiddenException);
     });
 
-    it('should throw when email already used', async () => {
+    it('throws ForbiddenException when email already used', async () => {
       userRepository.exists.mockResolvedValue(true);
       await expect(service.createUser(userData, mockJwtPayload)).rejects.toThrow(ForbiddenException);
     });
 
-    it('should create user successfully', async () => {
+    it('creates user, returns safe representation, and emits event', async () => {
       const createdUser = {
         id: '2',
         parentId: '1',
@@ -203,6 +244,7 @@ describe('UserService', () => {
         passwordHash: 'abc',
         role: userData.role,
         status: UserStatusEnum.ACTIVE,
+        createdAt: new Date(),
       };
       userRepository.exists.mockResolvedValue(false);
       userRepository.create.mockReturnValue(createdUser);
@@ -225,10 +267,12 @@ describe('UserService', () => {
         parentId: createdUser.parentId,
         role: createdUser.role,
         status: createdUser.status,
+        createdAt: createdUser.createdAt,
       });
+      expect(eventEmitter.emit).toHaveBeenCalled();
     });
 
-    it('should create user without current user (no event emitted)', async () => {
+    it('creates user without current user and emits no event', async () => {
       const createdUser = {
         id: '2',
         parentId: null,
@@ -237,6 +281,7 @@ describe('UserService', () => {
         passwordHash: 'abc',
         role: userData.role,
         status: UserStatusEnum.ACTIVE,
+        createdAt: new Date(),
       };
       userRepository.exists.mockResolvedValue(false);
       userRepository.create.mockReturnValue(createdUser);
@@ -253,43 +298,38 @@ describe('UserService', () => {
         parentId: createdUser.parentId,
         role: createdUser.role,
         status: createdUser.status,
+        createdAt: createdUser.createdAt,
       });
     });
   });
 
   describe('findById', () => {
-    it('should return user when found', async () => {
+    it('returns user when found', async () => {
       mockQueryBuilder({ getOne: mockSafeUser });
-      expect(await service.findById('2')).toEqual(mockSafeUser);
+      await expect(service.findById('2')).resolves.toEqual(mockSafeUser);
     });
 
-    it('should return null when not found', async () => {
+    it('returns null when not found', async () => {
       mockQueryBuilder({ getOne: null });
-      expect(await service.findById('999')).toBeNull();
+      await expect(service.findById('999')).resolves.toBeNull();
     });
   });
 
   describe('rename', () => {
-    it('should throw NotFoundException when user not found', async () => {
-      jest.spyOn(service, 'validateAndGetUser').mockRejectedValue(new NotFoundException());
+    it('throws NotFoundException when target user does not exist', async () => {
+      cacheService.get.mockResolvedValue(null);
+      mockQueryBuilder({ getOne: null });
       await expect(service.rename('999', 'new', mockJwtPayload)).rejects.toThrow(NotFoundException);
     });
 
-    it('should throw ForbiddenException when no authority', async () => {
-      jest.spyOn(service, 'validateAndGetUser').mockResolvedValue({ ...mockSafeUser, parentId: '999' });
-      await expect(
-        service.rename('2', 'new', { ...mockJwtPayload, id: '3', role: UserRoleEnum.ADMIN }),
-      ).rejects.toThrow(ForbiddenException);
-    });
-
-    it('should throw BadRequestException when update affects 0 rows', async () => {
-      jest.spyOn(service, 'validateAndGetUser').mockResolvedValue({ ...mockSafeUser });
+    it('throws BadRequestException when update affects 0 rows', async () => {
+      cacheService.get.mockResolvedValue(mockSafeUser);
       userRepository.update.mockResolvedValue({ affected: 0 });
       await expect(service.rename('2', 'new', mockJwtPayload)).rejects.toThrow(BadRequestException);
     });
 
-    it('should rename successfully when current user is SUPER_ADMIN', async () => {
-      jest.spyOn(service, 'validateAndGetUser').mockResolvedValue({ ...mockSafeUser });
+    it('renames successfully for SUPER_ADMIN', async () => {
+      cacheService.get.mockResolvedValue(mockSafeUser);
       userRepository.update.mockResolvedValue({ affected: 1 });
 
       const result = await service.rename('2', 'new name', mockJwtPayload);
@@ -298,8 +338,8 @@ describe('UserService', () => {
       expect(result.name).toBe('new name');
     });
 
-    it('should rename successfully when current user is the parent', async () => {
-      jest.spyOn(service, 'validateAndGetUser').mockResolvedValue({ ...mockSafeUser, parentId: '3' });
+    it('renames successfully when current user is the parent (ADMIN)', async () => {
+      cacheService.get.mockResolvedValue({ ...mockSafeUser, parentId: '3' });
       userRepository.update.mockResolvedValue({ affected: 1 });
 
       const result = await service.rename('2', 'new name', {
@@ -310,144 +350,218 @@ describe('UserService', () => {
 
       expect(result.name).toBe('new name');
     });
+
+    it('throws ForbiddenException when ADMIN is not the parent', async () => {
+      cacheService.get.mockResolvedValue({ ...mockSafeUser, parentId: '999' });
+      await expect(
+        service.rename('2', 'new name', { ...mockJwtPayload, id: '3', role: UserRoleEnum.ADMIN }),
+      ).rejects.toThrow(ForbiddenException);
+    });
   });
 
   describe('getUserInfo', () => {
-    it('should return user when currentUser is the same user', async () => {
-      jest.spyOn(service, 'validateAndGetUser').mockResolvedValue(mockSafeUser);
-      const result = await service.getUserInfo('2', { ...mockJwtPayload, id: '2' });
-      expect(result).toEqual(mockSafeUser);
+    it('returns user when current user is the same user', async () => {
+      cacheService.get.mockResolvedValue(mockSafeUser);
+      await expect(service.getUserInfo('2', { ...mockJwtPayload, id: '2', role: UserRoleEnum.USER })).resolves.toEqual(
+        mockSafeUser,
+      );
     });
 
-    it('should return user when currentUser is SUPER_ADMIN', async () => {
-      jest.spyOn(service, 'validateAndGetUser').mockResolvedValue(mockSafeUser);
-      const result = await service.getUserInfo('2', mockJwtPayload);
-      expect(result).toEqual(mockSafeUser);
+    it('returns user when current user is SUPER_ADMIN', async () => {
+      cacheService.get.mockResolvedValue(mockSafeUser);
+      await expect(service.getUserInfo('2', mockJwtPayload)).resolves.toEqual(mockSafeUser);
     });
 
-    it('should throw ForbiddenException when currentUser is USER and not owner', async () => {
-      jest.spyOn(service, 'validateAndGetUser').mockResolvedValue({ ...mockSafeUser, parentId: '999' });
+    it('throws ForbiddenException when USER requests another user', async () => {
+      cacheService.get.mockResolvedValue({ ...mockSafeUser, parentId: '999' });
       await expect(service.getUserInfo('2', { ...mockJwtPayload, id: '3', role: UserRoleEnum.USER })).rejects.toThrow(
         ForbiddenException,
       );
     });
 
-    it('should throw ForbiddenException when admin is not the parent', async () => {
-      jest.spyOn(service, 'validateAndGetUser').mockResolvedValue({ ...mockSafeUser, parentId: '999' });
+    it('throws ForbiddenException when ADMIN is not the parent', async () => {
+      cacheService.get.mockResolvedValue({ ...mockSafeUser, parentId: '999' });
       await expect(service.getUserInfo('2', { ...mockJwtPayload, id: '3', role: UserRoleEnum.ADMIN })).rejects.toThrow(
         ForbiddenException,
       );
     });
 
-    it('should return user when admin is the parent', async () => {
-      jest.spyOn(service, 'validateAndGetUser').mockResolvedValue({ ...mockSafeUser, parentId: '3' });
-      const result = await service.getUserInfo('2', { ...mockJwtPayload, id: '3', role: UserRoleEnum.ADMIN });
-      expect(result).toEqual({ ...mockSafeUser, parentId: '3' });
+    it('returns user when ADMIN is the parent', async () => {
+      cacheService.get.mockResolvedValue({ ...mockSafeUser, parentId: '3' });
+      await expect(service.getUserInfo('2', { ...mockJwtPayload, id: '3', role: UserRoleEnum.ADMIN })).resolves.toEqual(
+        { ...mockSafeUser, parentId: '3' },
+      );
     });
   });
 
   describe('getUsers', () => {
-    it('should use offset-based pagination when page is provided', async () => {
-      const spy = jest.spyOn(service as any, 'getUserOffsetBased').mockResolvedValue({
+    it('uses offset-based pagination when page is provided', async () => {
+      const chain = mockQueryBuilder({ getCount: 1, getMany: [mockSafeUser] });
+
+      const result = await service.getUsers(mockJwtPayload, 1, undefined, 10);
+
+      expect(result.pagination).toEqual(expect.objectContaining({ page: 1, limit: 10, totalItem: 1 }));
+      // offset path calls getCount and uses skip/take
+      expect(chain.getCount).toHaveBeenCalled();
+      expect(chain.skip).toHaveBeenCalledWith(0);
+      expect(chain.take).toHaveBeenCalledWith(10);
+    });
+
+    it('uses offset-based pagination when both page and lastId are undefined', async () => {
+      const chain = mockQueryBuilder({ getCount: 1, getMany: [mockSafeUser] });
+
+      const result = await service.getUsers(mockJwtPayload, undefined, undefined, 10);
+
+      expect(result.pagination).toEqual(expect.objectContaining({ page: 1, limit: 10, totalItem: 1 }));
+      expect(chain.getCount).toHaveBeenCalled();
+    });
+
+    it('uses cursor-based pagination when page is undefined and lastId provided', async () => {
+      const chain = mockQueryBuilder({ getMany: [mockSafeUser] });
+
+      const result = await service.getUsers(mockJwtPayload, undefined, '5', 10);
+
+      expect(result.pagination).toEqual(expect.objectContaining({ limit: 10, lastId: '5', hasNextPage: false }));
+      expect(chain.getCount).not.toHaveBeenCalled();
+      expect(chain.take).toHaveBeenCalledWith(11); // limit + 1 probe
+      expect(chain.where).toHaveBeenCalledWith('u.id > :lastId', { lastId: '5' });
+    });
+
+    it('reports hasNextPage=true when an extra row is returned', async () => {
+      const rows = Array.from({ length: 11 }, (_, i) => ({ ...mockSafeUser, id: String(i + 1) }));
+      mockQueryBuilder({ getMany: rows });
+
+      const result = await service.getUsers(mockJwtPayload, undefined, '0', 10);
+
+      expect(result.data).toHaveLength(10);
+      expect(result.pagination).toEqual(expect.objectContaining({ limit: 10, hasNextPage: true }));
+    });
+
+    it('throws BadRequestException when requested page is out of range', async () => {
+      mockQueryBuilder({ getCount: 5 });
+      await expect(service.getUsers(mockJwtPayload, 5, undefined, 10)).rejects.toThrow(BadRequestException);
+    });
+
+    it('returns empty page when there are no users', async () => {
+      mockQueryBuilder({ getCount: 0 });
+      const result = await service.getUsers(mockJwtPayload, 1, undefined, 10);
+      expect(result).toEqual({
         data: [],
         pagination: { page: 1, limit: 10, totalPage: 0, totalItem: 0, canNext: false, canPrev: false },
       });
-      await service.getUsers(mockJwtPayload, 1, undefined, 10);
-      expect(spy).toHaveBeenCalledWith(mockJwtPayload, 1, 10, undefined, undefined);
     });
 
-    it('should use offset-based pagination when lastId is undefined', async () => {
-      const spy = jest.spyOn(service as any, 'getUserOffsetBased').mockResolvedValue({
-        data: [],
-        pagination: { page: 1, limit: 10, totalPage: 0, totalItem: 0, canNext: false, canPrev: false },
+    it('filters by keyword and role', async () => {
+      const chain = mockQueryBuilder({ getCount: 1, getMany: [mockSafeUser] });
+
+      await service.getUsers(mockJwtPayload, 1, undefined, 10, 'foo', UserRoleEnum.ADMIN);
+
+      expect(chain.andWhere).toHaveBeenCalledWith('u.role = :role', { role: UserRoleEnum.ADMIN });
+      expect(chain.andWhere).toHaveBeenCalledWith('(u.email ILIKE :keyword OR u.name ILIKE :keyword)', {
+        keyword: '%foo%',
       });
-      await service.getUsers(mockJwtPayload, undefined, undefined, 10);
-      expect(spy).toHaveBeenCalledWith(mockJwtPayload, 1, 10, undefined, undefined);
     });
 
-    it('should use cursor-based pagination when page is undefined and lastId provided', async () => {
-      const spy = jest.spyOn(service as any, 'getUserCursorBased').mockResolvedValue({
-        data: [],
-        pagination: { limit: 10, lastId: '5', hasNextPage: false },
+    it('scopes non-super-admins to themselves and their children (offset path)', async () => {
+      const chain = mockQueryBuilder({ getCount: 1, getMany: [mockSafeUser] });
+      const admin = { ...mockJwtPayload, id: '9', role: UserRoleEnum.ADMIN };
+
+      await service.getUsers(admin, 1, undefined, 10);
+
+      expect(chain.where).toHaveBeenCalledWith('u.id = :currentUserId', { currentUserId: '9' });
+      expect(chain.orWhere).toHaveBeenCalledWith('u.parent_id = :currentUserId', {
+        currentUserId: '9',
       });
-      await service.getUsers(mockJwtPayload, undefined, '5', 10);
-      expect(spy).toHaveBeenCalledWith(mockJwtPayload, '5', 10, undefined, undefined);
     });
   });
 
   describe('deleteUser', () => {
-    it('should throw NotFoundException when user not found', async () => {
-      jest.spyOn(service, 'validateAndGetUser').mockRejectedValue(new NotFoundException());
+    it('throws NotFoundException when target user does not exist', async () => {
+      cacheService.get.mockResolvedValue(null);
+      mockQueryBuilder({ getOne: null });
       await expect(service.deleteUser('999', mockJwtPayload)).rejects.toThrow(NotFoundException);
     });
 
-    it('should throw ForbiddenException when no authority', async () => {
-      jest.spyOn(service, 'validateAndGetUser').mockResolvedValue({ ...mockSafeUser, parentId: '999' });
+    it('throws ForbiddenException when ADMIN is not the parent', async () => {
+      cacheService.get.mockResolvedValue({ ...mockSafeUser, parentId: '999' });
       await expect(service.deleteUser('2', { ...mockJwtPayload, id: '3', role: UserRoleEnum.ADMIN })).rejects.toThrow(
         ForbiddenException,
       );
     });
 
-    it('should throw BadRequestException when softDelete affects 0 rows', async () => {
-      jest.spyOn(service, 'validateAndGetUser').mockResolvedValue({ ...mockSafeUser });
+    it('throws BadRequestException when softDelete affects 0 rows', async () => {
+      cacheService.get.mockResolvedValue({ ...mockSafeUser });
       userRepository.softDelete.mockResolvedValue({ affected: 0 });
       await expect(service.deleteUser('2', mockJwtPayload)).rejects.toThrow(BadRequestException);
     });
 
-    it('should delete user and clean up redis/emit event', async () => {
-      jest.spyOn(service, 'validateAndGetUser').mockResolvedValue({ ...mockSafeUser });
+    it('deletes user, cleans redis/websocket topics, and emits event', async () => {
+      cacheService.get.mockResolvedValue({ ...mockSafeUser });
       userRepository.softDelete.mockResolvedValue({ affected: 1 });
       redisService.redisClient.hdel.mockResolvedValue(1);
 
-      const result = await service.deleteUser('2', mockJwtPayload);
+      await expect(service.deleteUser('2', mockJwtPayload)).resolves.toBe(true);
 
-      expect(result).toBe(true);
-      expect(redisService.redisClient.hdel).toHaveBeenCalledWith('user-deleted', '2');
+      expect(redisService.redisClient.hdel).toHaveBeenCalledWith(RedisKey.userDeleted, '2');
+      expect(redisService.publish).toHaveBeenCalledWith(RedisChannel.USER_UPDATE_DEL, '2');
+      expect(deleteWeboskcetTopic).toHaveBeenCalledWith(redisService, '2');
       expect(eventEmitter.emit).toHaveBeenCalled();
+    });
+
+    it('still succeeds when redis cleanup throws', async () => {
+      cacheService.get.mockResolvedValue({ ...mockSafeUser });
+      userRepository.softDelete.mockResolvedValue({ affected: 1 });
+      redisService.redisClient.hdel.mockRejectedValue(new Error('redis down'));
+
+      await expect(service.deleteUser('2', mockJwtPayload)).resolves.toBe(true);
+      expect(deleteWeboskcetTopic).toHaveBeenCalledWith(redisService, '2');
     });
   });
 
   describe('changePassword', () => {
-    it('should throw NotFoundException when user not found', async () => {
+    it('throws NotFoundException when user not found', async () => {
       mockQueryBuilder({ getOne: null });
       await expect(service.changePassword('1', 'old', 'new')).rejects.toThrow(NotFoundException);
     });
 
-    it('should throw ForbiddenException when old password equals new password', async () => {
+    it('throws ForbiddenException when old password equals new password', async () => {
       mockQueryBuilder({ getOne: { id: '1', passwordHash: 'hash' } });
       await expect(service.changePassword('1', 'same', 'same')).rejects.toThrow(ForbiddenException);
     });
 
-    it('should throw ForbiddenException when old password is wrong', async () => {
+    it('throws ForbiddenException when old password is wrong', async () => {
       mockQueryBuilder({ getOne: { id: '1', passwordHash: bcrypt.hashSync('correct', 10) } });
       await expect(service.changePassword('1', 'wrong', 'new')).rejects.toThrow(ForbiddenException);
     });
 
-    it('should change password successfully', async () => {
-      const hashed = bcrypt.hashSync('old', 10);
-      const user = { id: '1', passwordHash: hashed };
+    it('changes password successfully', async () => {
+      const user = { id: '1', passwordHash: bcrypt.hashSync('old', 10) };
       mockQueryBuilder({ getOne: user });
       userRepository.save.mockResolvedValue(user);
 
-      const result = await service.changePassword('1', 'old', 'new');
+      await expect(service.changePassword('1', 'old', 'new')).resolves.toBe(true);
 
-      expect(result).toBe(true);
       expect(userRepository.save).toHaveBeenCalled();
       expect(bcrypt.compareSync('new', user.passwordHash)).toBe(true);
     });
   });
 
   describe('saveUpdatedUser', () => {
-    it('should save and return user', async () => {
+    it('publishes update and saves user', async () => {
       const user = { ...mockSafeUser } as User;
       userRepository.save.mockResolvedValue(user);
-      expect(await service.saveUpdatedUser(user)).toEqual(user);
+
+      const result = await service.saveUpdatedUser(user);
+
+      expect(redisService.publish).toHaveBeenCalledWith(RedisChannel.USER_UPDATE_DEL, user.id);
+      expect(userRepository.save).toHaveBeenCalledWith(user);
+      expect(result).toEqual(user);
     });
   });
 
   describe('generateResetPasswordUrl', () => {
-    it('should generate url and store token', async () => {
-      jest.spyOn(service, 'validateAndGetUser').mockResolvedValue(mockSafeUser);
+    it('generates url with normalized frontend base and stores token', async () => {
+      cacheService.get.mockResolvedValue(mockSafeUser);
       redisService.set.mockResolvedValue('OK');
 
       const result = await service.generateResetPasswordUrl('2');
@@ -455,74 +569,77 @@ describe('UserService', () => {
       expect(redisService.set).toHaveBeenCalledWith(
         RedisKey.forgotPasswordToken(mockSafeUser.email),
         expect.any(String),
-        expect.any(Number),
+        MOCK_RESET_PASSWORD_TTL,
       );
       expect(result).toContain(`${MOCK_FRONTEND_URL}/reset-password?token=`);
       expect(result).toContain(`email=${mockSafeUser.email}`);
     });
 
-    it('should throw NotFoundException when user not found', async () => {
-      jest.spyOn(service, 'validateAndGetUser').mockRejectedValue(new NotFoundException());
+    it('throws NotFoundException when user not found', async () => {
+      cacheService.get.mockResolvedValue(null);
+      mockQueryBuilder({ getOne: null });
       await expect(service.generateResetPasswordUrl('999')).rejects.toThrow(NotFoundException);
     });
   });
 
   describe('validateAndGetUser', () => {
-    it('should return user when found', async () => {
+    it('returns cached user without hitting the db', async () => {
+      cacheService.get.mockResolvedValue(mockSafeUser);
+      await expect(service.validateAndGetUser('2')).resolves.toEqual(mockSafeUser);
+      expect(userRepository.createQueryBuilder).not.toHaveBeenCalled();
+    });
+
+    it('queries db on cache miss and populates local cache', async () => {
+      cacheService.get.mockResolvedValue(null);
       mockQueryBuilder({ getOne: mockSafeUser });
-      expect(await service.validateAndGetUser('2')).toEqual(mockSafeUser);
+
+      await expect(service.validateAndGetUser('2')).resolves.toEqual(mockSafeUser);
+      expect(cacheService.set).toHaveBeenCalledWith(LocalCacheKey.validateAndGetUser('2', false), mockSafeUser, 60_000);
     });
 
-    it('should throw NotFoundException when not found', async () => {
+    it('throws NotFoundException when not found and does not cache', async () => {
+      cacheService.get.mockResolvedValue(null);
       mockQueryBuilder({ getOne: null });
+
       await expect(service.validateAndGetUser('999')).rejects.toThrow(NotFoundException);
+      expect(cacheService.set).not.toHaveBeenCalled();
     });
 
-    it('should include deleted users when includeDeleted is true', async () => {
+    it('includes soft-deleted rows when includeDeleted is true', async () => {
+      cacheService.get.mockResolvedValue(null);
       const chain = mockQueryBuilder({ getOne: mockSafeUser });
+
       await service.validateAndGetUser('2', true);
+
       expect(chain.withDeleted).toHaveBeenCalled();
-    });
-  });
-
-  describe('isExistUser', () => {
-    it('should return true when exists', async () => {
-      userRepository.exists.mockResolvedValue(true);
-      expect(await service.isExistUser('1')).toBe(true);
-      expect(userRepository.exists).toHaveBeenCalledWith({ where: { id: '1' } });
-    });
-
-    it('should return false when not exists', async () => {
-      userRepository.exists.mockResolvedValue(false);
-      expect(await service.isExistUser('1')).toBe(false);
+      expect(cacheService.get).toHaveBeenCalledWith(LocalCacheKey.validateAndGetUser('2', true));
     });
   });
 
   describe('validateUserManager', () => {
-    it('should return when current user is the target user', async () => {
+    it('resolves when current user is the target user', async () => {
       await expect(service.validateUserManager(mockJwtPayload, mockJwtPayload.id)).resolves.toBeUndefined();
     });
 
-    it('should return when current user is SUPER_ADMIN', async () => {
+    it('resolves when current user is SUPER_ADMIN', async () => {
       await expect(service.validateUserManager(mockJwtPayload, '999')).resolves.toBeUndefined();
     });
 
-    it('should throw ForbiddenException when current user is USER', async () => {
-      jest.spyOn(service, 'validateAndGetUser').mockResolvedValue({ ...mockSafeUser, parentId: '999' });
+    it('throws ForbiddenException when current user is USER and not the owner', async () => {
       await expect(
         service.validateUserManager({ ...mockJwtPayload, id: '3', role: UserRoleEnum.USER }, '2'),
       ).rejects.toThrow(ForbiddenException);
     });
 
-    it('should throw ForbiddenException when admin is not the parent', async () => {
-      jest.spyOn(service, 'validateAndGetUser').mockResolvedValue({ ...mockSafeUser, parentId: '999' });
+    it('throws ForbiddenException when ADMIN is not the parent', async () => {
+      cacheService.get.mockResolvedValue({ ...mockSafeUser, parentId: '999' });
       await expect(
         service.validateUserManager({ ...mockJwtPayload, id: '3', role: UserRoleEnum.ADMIN }, '2'),
       ).rejects.toThrow(ForbiddenException);
     });
 
-    it('should pass when admin is the parent', async () => {
-      jest.spyOn(service, 'validateAndGetUser').mockResolvedValue({ ...mockSafeUser, parentId: '3' });
+    it('resolves when ADMIN is the parent', async () => {
+      cacheService.get.mockResolvedValue({ ...mockSafeUser, parentId: '3' });
       await expect(
         service.validateUserManager({ ...mockJwtPayload, id: '3', role: UserRoleEnum.ADMIN }, '2'),
       ).resolves.toBeUndefined();
@@ -530,33 +647,33 @@ describe('UserService', () => {
   });
 
   describe('validateManagerAndGet', () => {
-    it('should return user when current user is the target user', async () => {
-      jest.spyOn(service, 'validateAndGetUser').mockResolvedValue(mockSafeUser);
+    it('returns user when current user is the target user', async () => {
+      cacheService.get.mockResolvedValue(mockSafeUser);
       await expect(service.validateManagerAndGet({ ...mockJwtPayload, id: '2' }, '2')).resolves.toEqual(mockSafeUser);
     });
 
-    it('should return user when current user is SUPER_ADMIN', async () => {
-      jest.spyOn(service, 'validateAndGetUser').mockResolvedValue(mockSafeUser);
+    it('returns user when current user is SUPER_ADMIN', async () => {
+      cacheService.get.mockResolvedValue(mockSafeUser);
       await expect(service.validateManagerAndGet(mockJwtPayload, '2')).resolves.toEqual(mockSafeUser);
     });
 
-    it('should throw ForbiddenException when current user is USER', async () => {
-      jest.spyOn(service, 'validateAndGetUser').mockResolvedValue({ ...mockSafeUser, parentId: '999' });
+    it('throws ForbiddenException when current user is USER and not the owner', async () => {
+      cacheService.get.mockResolvedValue({ ...mockSafeUser, parentId: '999' });
       await expect(
         service.validateManagerAndGet({ ...mockJwtPayload, id: '3', role: UserRoleEnum.USER }, '2'),
       ).rejects.toThrow(ForbiddenException);
     });
 
-    it('should throw ForbiddenException when admin is not the parent', async () => {
-      jest.spyOn(service, 'validateAndGetUser').mockResolvedValue({ ...mockSafeUser, parentId: '999' });
+    it('throws ForbiddenException when ADMIN is not the parent', async () => {
+      cacheService.get.mockResolvedValue({ ...mockSafeUser, parentId: '999' });
       await expect(
         service.validateManagerAndGet({ ...mockJwtPayload, id: '3', role: UserRoleEnum.ADMIN }, '2'),
       ).rejects.toThrow(ForbiddenException);
     });
 
-    it('should return user when admin is the parent', async () => {
+    it('returns user when ADMIN is the parent', async () => {
       const parentUser = { ...mockSafeUser, parentId: '3' };
-      jest.spyOn(service, 'validateAndGetUser').mockResolvedValue(parentUser);
+      cacheService.get.mockResolvedValue(parentUser);
       await expect(
         service.validateManagerAndGet({ ...mockJwtPayload, id: '3', role: UserRoleEnum.ADMIN }, '2'),
       ).resolves.toEqual(parentUser);
@@ -564,69 +681,87 @@ describe('UserService', () => {
   });
 
   describe('getIdAndManagerIds', () => {
-    it('should return only super admin id when user is SUPER_ADMIN', async () => {
-      jest.spyOn(service, 'validateAndGetUser').mockResolvedValue({
-        ...mockSafeUser,
-        role: UserRoleEnum.SUPER_ADMIN,
-      });
-      jest.spyOn(service, 'getSuperAdminId').mockResolvedValue('1');
-      expect(await service.getIdAndManagerIds('2')).toEqual(['1']);
+    it('returns only the super admin id for a SUPER_ADMIN target', async () => {
+      cacheService.get.mockResolvedValue({ ...mockSafeUser, role: UserRoleEnum.SUPER_ADMIN });
+      mockQueryBuilder({ getRawOne: { id: '1' } });
+      await expect(service.getIdAndManagerIds('2')).resolves.toEqual(['1']);
     });
 
-    it('should return super admin and user id when no parent or parent is super admin', async () => {
-      jest.spyOn(service, 'validateAndGetUser').mockResolvedValue({ ...mockSafeUser, parentId: null });
-      jest.spyOn(service, 'getSuperAdminId').mockResolvedValue('1');
-      expect(await service.getIdAndManagerIds('2')).toEqual(['1', '2']);
+    it('returns [superAdmin, self] when target has no parent', async () => {
+      cacheService.get.mockResolvedValue({ ...mockSafeUser, parentId: null });
+      mockQueryBuilder({ getRawOne: { id: '1' } });
+      await expect(service.getIdAndManagerIds('2')).resolves.toEqual(['1', '2']);
     });
 
-    it('should return super admin, parent and user id', async () => {
-      jest.spyOn(service, 'validateAndGetUser').mockResolvedValue({ ...mockSafeUser, parentId: '5' });
-      jest.spyOn(service, 'getSuperAdminId').mockResolvedValue('1');
-      expect(await service.getIdAndManagerIds('2')).toEqual(['1', '5', '2']);
+    it('returns [superAdmin, self] when parent is the super admin', async () => {
+      cacheService.get.mockResolvedValue({ ...mockSafeUser, parentId: '1' });
+      mockQueryBuilder({ getRawOne: { id: '1' } });
+      await expect(service.getIdAndManagerIds('2')).resolves.toEqual(['1', '2']);
+    });
+
+    it('returns [superAdmin, parent, self] for a regular child', async () => {
+      cacheService.get.mockResolvedValue({ ...mockSafeUser, parentId: '5' });
+      mockQueryBuilder({ getRawOne: { id: '1' } });
+      await expect(service.getIdAndManagerIds('2')).resolves.toEqual(['1', '5', '2']);
     });
   });
 
   describe('getDirectChildIds', () => {
-    it('should return array of child ids', async () => {
+    it('returns ids of direct children', async () => {
       mockQueryBuilder({ getMany: [{ id: '3' }, { id: '4' }] });
-      expect(await service.getDirectChildIds('1')).toEqual(['3', '4']);
+      await expect(service.getDirectChildIds('1')).resolves.toEqual(['3', '4']);
     });
   });
 
   describe('isDeleted', () => {
-    it('should return true when redis cache says deleted', async () => {
+    it('returns true when local cache says deleted (skips redis/db)', async () => {
+      cacheService.get.mockResolvedValue('1');
+      await expect(service.isDeleted('2')).resolves.toBe(true);
+      expect(redisService.hgetex).not.toHaveBeenCalled();
+    });
+
+    it('returns false when local cache says not deleted', async () => {
+      cacheService.get.mockResolvedValue('0');
+      await expect(service.isDeleted('2')).resolves.toBe(false);
+    });
+
+    it('returns true from redis and warms local cache', async () => {
+      cacheService.get.mockResolvedValue(null);
       redisService.hgetex.mockResolvedValue('1');
-      expect(await service.isDeleted('2')).toBe(true);
+      await expect(service.isDeleted('2')).resolves.toBe(true);
+      expect(cacheService.set).toHaveBeenCalledWith(LocalCacheKey.userDeleted('2'), '1', 120_000);
     });
 
-    it('should return false when redis cache says not deleted', async () => {
+    it('returns false from redis and warms local cache', async () => {
+      cacheService.get.mockResolvedValue(null);
       redisService.hgetex.mockResolvedValue('0');
-      expect(await service.isDeleted('2')).toBe(false);
+      await expect(service.isDeleted('2')).resolves.toBe(false);
+      expect(cacheService.set).toHaveBeenCalledWith(LocalCacheKey.userDeleted('2'), '0', 120_000);
     });
 
-    it('should query db and cache when redis miss, and return true if deleted', async () => {
+    it('queries db on cache+redis miss, writes through to redis and local cache (deleted)', async () => {
+      cacheService.get.mockResolvedValue(null);
       redisService.hgetex.mockResolvedValue(null);
       mockQueryBuilder({ getRawOne: { deletedAt: new Date().toISOString() } });
       redisService.hsetex.mockResolvedValue(1);
 
-      const result = await service.isDeleted('2');
-
-      expect(result).toBe(true);
-      expect(redisService.hsetex).toHaveBeenCalledWith('user-deleted', '2', 1, 3 * 60 * 60);
+      await expect(service.isDeleted('2')).resolves.toBe(true);
+      expect(redisService.hsetex).toHaveBeenCalledWith(RedisKey.userDeleted, '2', '1', 3 * 60 * 60);
+      expect(cacheService.set).toHaveBeenCalledWith(LocalCacheKey.userDeleted('2'), '1', 120_000);
     });
 
-    it('should query db and cache when redis miss, and return false if not deleted', async () => {
+    it('queries db on cache+redis miss, writes through to redis and local cache (not deleted)', async () => {
+      cacheService.get.mockResolvedValue(null);
       redisService.hgetex.mockResolvedValue(null);
       mockQueryBuilder({ getRawOne: { deletedAt: null } });
       redisService.hsetex.mockResolvedValue(1);
 
-      const result = await service.isDeleted('2');
-
-      expect(result).toBe(false);
-      expect(redisService.hsetex).toHaveBeenCalledWith('user-deleted', '2', 0, 3 * 60 * 60);
+      await expect(service.isDeleted('2')).resolves.toBe(false);
+      expect(redisService.hsetex).toHaveBeenCalledWith(RedisKey.userDeleted, '2', '0', 3 * 60 * 60);
     });
 
-    it('should throw NotFoundException when user not found in db', async () => {
+    it('throws NotFoundException when user not found in db', async () => {
+      cacheService.get.mockResolvedValue(null);
       redisService.hgetex.mockResolvedValue(null);
       mockQueryBuilder({ getRawOne: null });
       await expect(service.isDeleted('999')).rejects.toThrow(NotFoundException);

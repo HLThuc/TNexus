@@ -1,5 +1,4 @@
 import { CurrentUser } from '@/auth/decorators/current-user.decorator';
-import { DeviceOwnerShipGuard } from '@/devices/guards/device-ownership.guard';
 import { RateLimitKey } from '@/rate-limit/constants/rate-limit-key';
 import { DeviceRateLimit, RateLimitExtraKey } from '@/rate-limit/constants/rate-limit.data';
 import { DeviceRateLimitGuard } from '@/rate-limit/guards/device-rate-limit.guard';
@@ -17,7 +16,7 @@ import { TelemetryService } from './telemetry.service';
 @ApiTags('4. telemetry')
 @Controller(`${ApiV1Prefix}/telemetry`)
 @ApiBearerAuth('JWT-auth')
-@UseGuards(AuthGuard('jwt'), DeviceOwnerShipGuard, DeviceRateLimitGuard)
+@UseGuards(AuthGuard('jwt'), DeviceRateLimitGuard)
 export class TelemetryController {
   constructor(private readonly telemetryService: TelemetryService) {}
 

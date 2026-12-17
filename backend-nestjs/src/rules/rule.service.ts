@@ -70,7 +70,7 @@ export class RuleService implements OnModuleInit {
   async createNewRule(payload: CreateRuleDto, currentUser: JwtPayload): Promise<Rule> {
     const userId = payload.userId || currentUser.id;
     if (payload.userId && payload.userId !== currentUser.id) {
-      await this.userService.validateUserManager(currentUser, payload.userId);
+      await this.userService.validateManagerAndGet(currentUser, payload.userId);
     }
     if (payload.condition.type === RuleConditionTypeEnum.THRESHOLD) {
       const ruleCondition = payload.condition;
@@ -184,7 +184,7 @@ export class RuleService implements OnModuleInit {
    */
   async getRulesByUserId(userId: string | undefined, currentUser: JwtPayload): Promise<Rule[]> {
     if (userId) {
-      await this.userService.validateUserManager(currentUser, userId);
+      await this.userService.validateManagerAndGet(currentUser, userId);
     }
     return await this.ruleRepository
       .createQueryBuilder('rule')
@@ -202,7 +202,7 @@ export class RuleService implements OnModuleInit {
   async updateRule(id: string, payload: UpdateRuleDto, currentUser: JwtPayload): Promise<Rule> {
     const userId = payload.userId || currentUser.id;
     if (payload.userId && payload.userId !== currentUser.id) {
-      await this.userService.validateUserManager(currentUser, payload.userId);
+      await this.userService.validateManagerAndGet(currentUser, payload.userId);
     }
     return await this.dataSource.transaction(async (manager) => {
       // if threshold type, validate device owner

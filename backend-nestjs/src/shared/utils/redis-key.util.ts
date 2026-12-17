@@ -4,6 +4,7 @@ import { TelemetryScopeEnum } from '../data/common.enum';
 
 export class RedisKey {
   static readonly telemetryQueue = 'telemetry:queue';
+  static readonly userDeleted = 'user-deleted';
   static telemetryLimit(deviceId: string): string {
     return `tllm:${deviceId}`;
   }
@@ -64,6 +65,9 @@ export class RedisKey {
 
 export const RedisChannel = {
   FLUSH_TELEMETRY: 'flush-telemetry-chanel',
+  USER_UPDATE_DEL: 'user-update-del',
+  DEVICE_UPDATE_DEL: 'dv-update-del',
+  DEVICE_CHANGE_OWNER: 'dv-change-owner',
 } as const;
 
 export type RedisChannel = (typeof RedisChannel)[keyof typeof RedisChannel];

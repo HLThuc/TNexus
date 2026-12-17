@@ -1,18 +1,23 @@
 import { JwtPayload } from '@/auth/constants/auth.data';
 import { EventStatusEnum, EventTypeEnum } from '@/events/constants/event.data';
+import { RedisSubscription } from '@/redis/constants/redis.data';
 import { RedisService } from '@/redis/redis.service';
 import { ExceptionMessages } from '@/shared/data/common.constant';
 import { CursorBasedPagiResponse, PaginationResponse } from '@/shared/dto/pagination.dto';
 import { EventUtil } from '@/shared/utils/event.util';
-import { RedisKey } from '@/shared/utils/redis-key.util';
+import { LocalCacheKey } from '@/shared/utils/local-cache-key.util';
+import { RedisChannel, RedisKey } from '@/shared/utils/redis-key.util';
 import { deleteWeboskcetTopic } from '@/shared/utils/websocket.ultil';
+import { Cache, CACHE_MANAGER } from '@nestjs/cache-manager';
 import {
   BadRequestException,
   ForbiddenException,
+  Inject,
   Injectable,
   Logger,
   NotFoundException,
-  OnModuleInit,
+  OnApplicationBootstrap,
+  OnApplicationShutdown,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -24,24 +29,41 @@ import { CreateUserData, SafeUser, UserRoleEnum, UserRoleMap } from './constants
 import { User } from './entities/user.entity';
 
 @Injectable()
-export class UserService implements OnModuleInit {
+export class UserService implements OnApplicationBootstrap, OnApplicationShutdown {
   private readonly logger = new Logger(UserService.name);
   private superAdminId: string | null = null;
   private sadminTokenResetPasswordTtl: number = 0;
   private frontEndUrl: string = '';
+  private subScriptions: RedisSubscription[] = [];
 
   constructor(
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
+    @Inject(CACHE_MANAGER)
+    private readonly cache: Cache,
     private readonly redisService: RedisService,
     private readonly configService: ConfigService,
     private readonly eventEmitter: EventEmitter2,
   ) {}
 
-  onModuleInit() {
+  async onApplicationBootstrap() {
     this.frontEndUrl = this.configService.getOrThrow<string>('FRONTEND_URL');
     if (this.frontEndUrl[this.frontEndUrl.length - 1] !== '/') this.frontEndUrl += '/';
     this.sadminTokenResetPasswordTtl = +this.configService.get<number>('SADMIN_TOKEN_RESET_PASSWORD_TTL', 900);
+    this.subScriptions.push(
+      await this.redisService.subscribe(RedisChannel.USER_UPDATE_DEL, async (_channel, message) => {
+        if (!message) return;
+        await this.cache.del(LocalCacheKey.userDeleted(message));
+        await this.cache.del(LocalCacheKey.validateAndGetUser(message, false));
+        await this.cache.del(LocalCacheKey.validateAndGetUser(message, true));
+      }),
+    );
+  }
+
+  async onApplicationShutdown() {
+    for (const sub of this.subScriptions) {
+      await sub.unsubscribe();
+    }
   }
 
   /**
@@ -338,7 +360,8 @@ export class UserService implements OnModuleInit {
 
     // Clean up related data
     try {
-      await this.redisService.redisClient.hdel('user-deleted', id);
+      await this.redisService.redisClient.hdel(RedisKey.userDeleted, id);
+      await this.redisService.publish(RedisChannel.USER_UPDATE_DEL, id);
     } catch (err) {
       this.logger.error(`error when hset user delete to redis: ${err}`);
     }
@@ -392,6 +415,7 @@ export class UserService implements OnModuleInit {
    * @returns {Promise<User>} The saved User entity.
    */
   async saveUpdatedUser(user: User): Promise<User> {
+    await this.redisService.publish(RedisChannel.USER_UPDATE_DEL, user.id);
     return await this.userRepository.save(user);
   }
 
@@ -423,24 +447,17 @@ export class UserService implements OnModuleInit {
       .select(['u.id', 'u.email', 'u.name', 'u.role', 'u.status', 'u.parentId', 'u.createdAt'])
       .where('id = :id', { id });
     if (includeDeleted) query.withDeleted();
-    const user = await query.getOne();
+    let user: SafeUser | null | undefined = await this.cache.get<SafeUser>(
+      LocalCacheKey.validateAndGetUser(id, includeDeleted),
+    );
+    if (!user) {
+      user = await query.getOne();
+      if (user) await this.cache.set(LocalCacheKey.validateAndGetUser(id, includeDeleted), user, 60_000);
+    }
     if (!user) {
       throw new NotFoundException(ExceptionMessages.USER_ID_NOT_EXIST);
     }
     return user;
-  }
-
-  /**
-   * Checks if a user with the given ID exists.
-   * @param {string} id - The ID of the user to check for existence.
-   * @returns {Promise<boolean>} True if the user exists, false otherwise.
-   */
-  async isExistUser(id: string): Promise<boolean> {
-    return await this.userRepository.exists({
-      where: {
-        id,
-      },
-    });
   }
 
   /**
@@ -522,9 +539,11 @@ export class UserService implements OnModuleInit {
    * @returns {Promise<boolean>} True if the user is deleted, false otherwise.
    */
   async isDeleted(id: string): Promise<boolean> {
-    const hkey = 'user-deleted';
+    const hkey = RedisKey.userDeleted;
     const ttl = 3 * 60 * 60;
-    const isDeleted = await this.redisService.hgetex(hkey, id, ttl);
+    const lcIsDel = await this.cache.get<string>(LocalCacheKey.userDeleted(id));
+    if (lcIsDel) return lcIsDel === '1';
+    let isDeleted = await this.redisService.hgetex(hkey, id, ttl);
     if (isDeleted === null) {
       const user = await this.userRepository
         .createQueryBuilder('u')
@@ -535,12 +554,10 @@ export class UserService implements OnModuleInit {
       if (!user) {
         throw new NotFoundException(ExceptionMessages.USER_NOT_FOUND);
       }
-      await this.redisService.hsetex(hkey, id, user.deletedAt ? 1 : 0, ttl);
-      if (user.deletedAt) {
-        return true;
-      }
-      return false;
+      isDeleted = user.deletedAt ? '1' : '0';
+      await this.redisService.hsetex(hkey, id, isDeleted, ttl);
     }
+    await this.cache.set(LocalCacheKey.userDeleted(id), isDeleted, 120_000);
     return isDeleted === '1';
   }
 }

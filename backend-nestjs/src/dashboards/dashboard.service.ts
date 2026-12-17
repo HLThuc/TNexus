@@ -47,7 +47,7 @@ export class DashboardService implements OnModuleInit {
   async createDashboard(payload: CreateDashboardData, currentUser: JwtPayload): Promise<Dashboard> {
     const { isCustom, isDefault, name, customHtml, presetConfig } = payload;
     let userId = payload.userId;
-    if (userId) await this.userService.validateUserManager(currentUser, userId);
+    if (userId) await this.userService.validateManagerAndGet(currentUser, userId);
     else userId = currentUser.id;
     return await this.dataSource.transaction(async (manager) => {
       // For regular users, check dashboard limit and acquire lock for concurrency control

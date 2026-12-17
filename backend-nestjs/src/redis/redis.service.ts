@@ -247,7 +247,11 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
    * Publish a message to a Redis channel
    */
   async publish(channel: string, message: string): Promise<void> {
-    await this.pubSubClient.publish(channel, message);
+    try {
+      await this.pubSubClient.publish(channel, message);
+    } catch (err) {
+      this.logger.error(`unable to publish redis channel ${channel} with message ${message}: ${err}`);
+    }
   }
 
   /**

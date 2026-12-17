@@ -1,4 +1,5 @@
 import { JwtFullData, JwtPayload } from '@/auth/constants/auth.data';
+import { CacheService } from '@/local-cache/local-cache.service';
 import { RedisSubscription } from '@/redis/constants/redis.data';
 import { RedisService } from '@/redis/redis.service';
 import { ExceptionMessages } from '@/shared/data/common.constant';
@@ -9,11 +10,9 @@ import { MqttPublish } from '@/shared/utils/mqtt.util';
 import { RedisChannel, RedisKey } from '@/shared/utils/redis-key.util';
 import { UserRoleEnum } from '@/users/constants/user.data';
 import { UserService } from '@/users/user.service';
-import { Cache, CACHE_MANAGER } from '@nestjs/cache-manager';
 import {
   BadRequestException,
   ForbiddenException,
-  Inject,
   Injectable,
   InternalServerErrorException,
   Logger,
@@ -81,8 +80,7 @@ export class DeviceService implements OnApplicationBootstrap, OnApplicationShutd
     private readonly configService: ConfigService,
     @InjectDataSource()
     private readonly dataSource: DataSource,
-    @Inject(CACHE_MANAGER)
-    private readonly cache: Cache,
+    private readonly cache: CacheService,
   ) {}
 
   async onApplicationBootstrap() {
@@ -422,7 +420,7 @@ export class DeviceService implements OnApplicationBootstrap, OnApplicationShutd
         return true; // pre falidate fail, use detail validate
       }
     }
-    await this.cache.set(LocalCacheKey.deviceOwner(currentUser.id), deviceIds);
+    await this.cache.set(LocalCacheKey.deviceOwner(currentUser.id), deviceIds, 30_000);
     return deviceIds.includes(deviceId);
   }
 

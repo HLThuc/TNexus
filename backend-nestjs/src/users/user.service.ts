@@ -1,5 +1,6 @@
 import { JwtPayload } from '@/auth/constants/auth.data';
 import { EventStatusEnum, EventTypeEnum } from '@/events/constants/event.data';
+import { CacheService } from '@/local-cache/local-cache.service';
 import { RedisSubscription } from '@/redis/constants/redis.data';
 import { RedisService } from '@/redis/redis.service';
 import { ExceptionMessages } from '@/shared/data/common.constant';
@@ -8,11 +9,9 @@ import { EventUtil } from '@/shared/utils/event.util';
 import { LocalCacheKey } from '@/shared/utils/local-cache-key.util';
 import { RedisChannel, RedisKey } from '@/shared/utils/redis-key.util';
 import { deleteWeboskcetTopic } from '@/shared/utils/websocket.ultil';
-import { Cache, CACHE_MANAGER } from '@nestjs/cache-manager';
 import {
   BadRequestException,
   ForbiddenException,
-  Inject,
   Injectable,
   Logger,
   NotFoundException,
@@ -39,8 +38,7 @@ export class UserService implements OnApplicationBootstrap, OnApplicationShutdow
   constructor(
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
-    @Inject(CACHE_MANAGER)
-    private readonly cache: Cache,
+    private readonly cache: CacheService,
     private readonly redisService: RedisService,
     private readonly configService: ConfigService,
     private readonly eventEmitter: EventEmitter2,

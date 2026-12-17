@@ -1,10 +1,8 @@
-import { CacheModule } from '@nestjs/cache-manager';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { EventEmitterModule } from '@nestjs/event-emitter';
 import { ScheduleModule } from '@nestjs/schedule';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { KeyvCacheableMemory } from 'cacheable';
 import { AttributesModule } from './attributes/attribute.module';
 import { AuthModule } from './auth/auth.module';
 import { DashboardModule } from './dashboards/dashboard.module';
@@ -12,6 +10,7 @@ import { AppDataSource } from './database/data-source';
 import { DeviceModule } from './devices/device.module';
 import { EventModule } from './events/event.module';
 import { HealthModule } from './health/health.module';
+import { LocalCacheModule } from './local-cache/local-cache.module';
 import { MqttModule } from './mqtt/mqtt.module';
 import { QueueModule } from './queue/queue.module';
 import { RateLimitModule } from './rate-limit/rate-limit.module';
@@ -33,17 +32,6 @@ import { UserModule } from './users/user.module';
       isGlobal: true,
       validatePredefined: false,
     }),
-    CacheModule.register({
-      isGlobal: true,
-      stores: [
-        new KeyvCacheableMemory({
-          ttl: 30_000,
-          lruSize: 20_000,
-          checkInterval: 60_000,
-          useClone: false,
-        }),
-      ],
-    }),
     AuthModule,
     EventEmitterModule.forRoot(),
     RedisModule,
@@ -58,6 +46,7 @@ import { UserModule } from './users/user.module';
     EventModule,
     RateLimitModule,
     DashboardModule,
+    LocalCacheModule,
   ],
   controllers: [],
   providers: [],

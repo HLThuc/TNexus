@@ -8,6 +8,8 @@ services:
     env_file:
       - .env.test
       - ./backend-nestjs/.env.test
+    environment:
+      - APP_ROLE=api
     depends_on:
       - postgres
       - redis
@@ -46,6 +48,8 @@ services:
     env_file:
       - .env.test
       - ./backend-nestjs/.env.test
+    environment:
+      - APP_ROLE=worker
     expose:
       - 3000
     ports:

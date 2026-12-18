@@ -5,6 +5,8 @@ services:
     env_file:
       - .env
       - ./backend-nestjs/.env
+    environment:
+      - APP_ROLE=api
     expose:
       - 3456
     depends_on:
@@ -40,6 +42,8 @@ services:
     env_file:
       - .env
       - ./backend-nestjs/.env
+    environment:
+      - APP_ROLE=worker
     expose:
       - 3000
       - 3001

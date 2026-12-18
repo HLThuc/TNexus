@@ -61,6 +61,7 @@ Local defaults are exposed through Docker Compose: frontend `8080`, backend `300
 | Dashboards    | [backend/Dashboard.md](backend/Dashboard.md)   |
 | Devices       | [backend/Devices.md](backend/Devices.md)       |
 | Events        | [backend/Events.md](backend/Events.md)         |
+| Local cache   | [backend/LocalCache.md](backend/LocalCache.md) |
 | MQTT          | [backend/Mqtt.md](backend/Mqtt.md)             |
 | Queue         | [backend/Queue.md](backend/Queue.md)           |
 | Rate limiting | [backend/RateLimit.md](backend/RateLimit.md)   |

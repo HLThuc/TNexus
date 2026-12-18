@@ -16,7 +16,7 @@ Exports `RuleService`.
 - `PUT /api/v1/rules/:id` — `RuleController.updateRule` replaces a rule's settings and action list.
 - `DELETE /api/v1/rules/:id` — `RuleController.deleteRule` deletes a rule and emits its deleted lifecycle event.
 
-All rule routes require JWT authentication and user rate-limit protection. Rule-owner access is checked through `RuleSharedService` and the user-management hierarchy.
+All rule routes require JWT authentication and user rate-limit protection. Rule-owner access is checked by `RuleService.validateRuleOwnership` through `UserService.validateUserManager` and the user-management hierarchy.
 
 ### DTOs
 
@@ -26,7 +26,7 @@ All rule routes require JWT authentication and user rate-limit protection. Rule-
 
 - **Internal**: [Devices](./Devices.md), [Redis](./Redis.md), [Telemetry](./Telemetry.md), [Users](./Users.md), [Queue](./Queue.md).
 - **External**: PostgreSQL/TypeORM, Redis, Nest event emitter, Nest Config, class-validator, and Nest Swagger.
-- **Injected providers**: `Rule` repository, `RuleAction` repository, `DataSource`, `DeviceService`, `UserService`, `RedisService`, `EventEmitter2`, `ConfigService`, and `RuleSharedService`.
+- **Injected providers**: `Rule` repository, `RuleAction` repository, `DataSource`, `DeviceService`, `UserService`, `RedisService`, `EventEmitter2`, `ConfigService`.
 
 ## Data Model
 

@@ -1,4 +1,4 @@
-<!-- source: backend-nestjs/package.json | backend-nestjs/src/**/*.spec.ts | backend-nestjs/test/e2e/** | backend-nestjs/test/k6/** | last-verified: 67e8bcc -->
+<!-- source: backend-nestjs/package.json | backend-nestjs/src/**/*.spec.ts | backend-nestjs/test/e2e/** | backend-nestjs/test/k6/** | last-verified: 2026-12-19 -->
 
 # Testing
 
@@ -33,7 +33,6 @@ npx jest rpc.service.spec.ts --forceExit
 npx jest redis.service.spec.ts --forceExit
 npx jest event.service.spec.ts --forceExit
 npx jest rule.service.spec.ts --forceExit
-npx jest rule.shared.service.spec.ts --forceExit
 npx jest dashboard.service.spec.ts --forceExit
 npx jest email.service.spec.ts
 npx jest common.util.spec.ts
@@ -43,7 +42,6 @@ npx jest clean-database.cron.spec.ts --forceExit
 npx jest telemetry.worker.service.spec.ts --forceExit
 npx jest websocket.service.spec.ts --forceExit
 npx jest rule-queue.service.spec.ts --forceExit
-npx jest rule-queue.shared.service.spec.ts --forceExit
 npx jest rule-queue.worker.spec.ts --forceExit
 npx jest is-safe-object.decorator.spec.ts
 npx jest common.decorator.spec.ts
@@ -61,17 +59,45 @@ npx jest user.dto.spec.ts
 
 ## Load and stress tests (k6)
 
-Run from `backend-nestjs/`. These tests require k6, a running API, and valid seeded credentials/device IDs. The source defaults `BASE_URL` to `http://api.localhost/api/v1`; set `BASE_URL`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and `DEVICE_IDS` for the target environment as needed. Do not use production credentials or run stress profiles against production without an approved plan.
+Run load tests from `backend-nestjs/`. The suite requires k6, both test environment files, the test Docker stack, and the dedicated test database. Create the root `.env.test` and `backend-nestjs/.env.test`, then start the worker and backend:
 
-| Scenario / metric                                                        | Command                                                                                              | Threshold / expected signal                                                                                                | Last result                         |
-| ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| Smoke: API availability, 1 VU for 10s                                    | `k6 run test/k6/scripts/smoke.js`                                                                    | p95 < 500 ms; failed-request rate < 1%                                                                                     | Not run for this documentation pass |
-| Telemetry and attribute writes                                           | `k6 run test/k6/scripts/rest-telemetry-write.js` or `k6 run test/k6/scripts/rest-attribute-write.js` | p95 < 800 ms, p99 < 1,500 ms; failed-request rate < 2%                                                                     | Not run for this documentation pass |
-| Mixed IoT workload                                                       | `k6 run test/k6/scripts/mixed-iot.js`                                                                | Overall p95 < 1,000 ms and failed-request rate < 2%; scenario p95: telemetry < 800 ms, attributes < 500 ms, reads < 300 ms | Not run for this documentation pass |
-| Fixed arrival rate (default 500 requests/s for 1m; override with `RATE`) | `k6 run test/k6/scripts/fixed-rate.js`                                                               | Failed-request rate < 1%; no latency threshold is configured                                                               | Not run for this documentation pass |
-| Breaking-point exploration                                               | `k6 run test/k6/scripts/stress-breaking-point.js`                                                    | Exploratory only: no meaningful performance pass/fail threshold; records request failures while ramping                    | Not run for this documentation pass |
+```bash
+cd backend-nestjs
+yarn docker:test up -d --build worker backend
+```
 
-Thresholds above are taken from the k6 script configuration. The breaking-point script checks successful responses and flags 429/5xx responses, but its configured `http_req_failed` threshold is `rate<1` (less than 100%), so treat it as an observation run rather than a strict acceptance gate. See the [k6 test guide](../backend-nestjs/test/k6/README.md) for script details and result export. The scripts can write JSON output under `test/k6/results/` for later analysis.
+The supported runner resets and seeds only the configured test database. It creates a normal load-test user and the requested number of owned devices, then passes `K6_USER_EMAIL`, `K6_USER_PASSWORD`, and `DEVICE_IDS` to k6:
+
+```bash
+node test/k6/scripts/run-k6-test.cjs smoke.js 1
+node test/k6/scripts/run-k6-test.cjs stress-breaking-point.js 2000
+node test/k6/scripts/run-k6-test.cjs rest-telemetry-write.js 2000
+node test/k6/scripts/run-k6-test.cjs rest-attribute-write.js 2000
+node test/k6/scripts/run-k6-test.cjs mixed-iot.js 2000
+```
+
+The device count defaults to `2000` when omitted. Never run the reset/seeding runner against production.
+
+| Scenario                  | Default profile                                                     | Thresholds                                                 | Recorded result                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ------------------------- | ------------------------------------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Smoke                     | 1 VU, 10 seconds                                                    | HTTP failures < 1%; p95 < 500 ms                           | Use for API, credential, and device-access sanity checks. No dedicated smoke benchmark report is currently recorded.                                                                                                                                                                                                                                                                                                                                                           |
+| Sustained telemetry write | 5,000 RPS, 10 minutes, 1 metric/request                             | HTTP failures < 1%; checks > 99%; dropped iterations < 100 | 5k RPS runs completed 0% HTTP failures and 100% checks, but split Redis still dropped 4,660 iterations and single Redis dropped 6,651. The 7-backend 4.5k RPS local-cache rerun had 0% failures and 100% checks with 33.46 ms average/p95 70.23 ms, but still dropped 9,546 iterations. A production-mode 1,333 RPS split-Redis run passed with 0 dropped iterations and 36.80 ms p95. See [REST telemetry report](../backend-nestjs/test/k6/results/rest-telemetry-write.md). |
+| Sustained attribute write | 5,000 RPS, 5 minutes, 3 shared attributes/request                   | HTTP failures < 1%; checks > 99%; dropped iterations < 100 | All completed configurations failed. One backend/pool 15 measured 92.91% failures; seven backends/pool 10 measured 46.73%; seven backends/pool 15 measured 70.33%. Severe dropped-iteration pressure ranged from 890,626 to 1,082,624. See [REST attribute report](../backend-nestjs/test/k6/results/rest-attribute-write.md).                                                                                                                                                 |
+| Mixed IoT workload        | 2,500 RPS, 10 minutes, 90% telemetry/10% attributes                 | HTTP failures < 1%; checks > 99%; dropped iterations < 100 | The 2,500 RPS 90/10 run passed: 0% failures, 100% checks, 1 dropped iteration, 13.40 ms average, and 21.31 ms p95. The 3,000 RPS 90/10 run had 0% failures and 100% checks but dropped 333 iterations. The 3,000 RPS 80/20 run had 16.33% failures and 3,801 dropped iterations. See [mixed IoT report](../backend-nestjs/test/k6/results/mixed-iot.md).                                                                                                                       |
+| Breaking-point ramp       | Staged RPS exploration, 1 telemetry record or 5 records per request | 1% HTTP-failure boundary; report output is exploratory     | Five backends with 1 record remained error-free through 5k RPS and crossed the 1% threshold at 6k RPS. Two backends with 1 record crossed at 3k RPS. Two backends with 5 records crossed at 1.8k RPS, with 6.20% failures and no dropped iterations. See [breaking-point report](../backend-nestjs/test/k6/results/stress-breaking-point.md).                                                                                                                                  |
+
+The sustained-write thresholds are implemented directly in the k6 scripts. Key environment variables are `BASE_URL`, `K6_USER_EMAIL`, `K6_USER_PASSWORD`, `DEVICE_IDS`, `TARGET_RATE`, `DURATION`, `METRIC_COUNT`, `TELEMETRY_PERCENT`, `ATTRIBUTE_METRIC_COUNT`, and `RATE_LIMIT_MODE`. `DEVICE_IDS` is normally populated by `run-k6-test.cjs`; for manual execution, set it along with the normal load-test credentials.
+
+For manual k6 execution:
+
+```bash
+K6_USER_EMAIL=k6-user@example.com \
+K6_USER_PASSWORD='Choose-A-Test-Password' \
+DEVICE_IDS='id1,id2,...' \
+k6 run test/k6/scripts/rest-telemetry-write.js
+```
+
+The benchmark reports are stored under `backend-nestjs/test/k6/results/`. MQTT telemetry is not included in the completed benchmark set; `mqtt-telemetry.js` remains available for separate development.
 
 ## E2E status
 
@@ -129,5 +155,4 @@ Stop the test dependencies with `yarn docker:test:down`. E2E specs use the real 
 
 ## Open Questions
 
-- TODO: Reconcile the credentials and expected performance figures in the k6 README with the current script defaults and thresholds before treating README expectations as acceptance criteria.
 - TODO: Record final pass/fail results and CI coverage after the remaining E2E modules are implemented.

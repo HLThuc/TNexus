@@ -11,7 +11,7 @@ The Queue module bridges rule and email domain events to BullMQ jobs and Redis-b
 Exports `RuleQueueService`.
 
 - `RuleQueueService.addRule(ruleId, data)` stores rule metadata and schedules or records an active rule.
-- `RuleQueueService.addRuleAction(ruleId, executionOrder, totalActionNumber, firstAction?)` delegates rule-action execution to the shared rule queue service.
+- `RuleQueueService.addRuleAction(telemetryService, attributeService, ruleId, executionOrder, totalActionNumber, firstAction?)` checks subconditions and queues the requested rule action directly.
 - `RuleQueueService.removeRule(ruleId, data?)` removes rule metadata, queued actions, schedulers, and threshold state.
 - `EmailQueueService.addToQueue(jobData)` adds an email delivery job.
 - `RuleCreateListener`, `RuleUpdateListener`, `RuleDeleteListener`, `RuleThresholdListener`, and `SendEmailListener` translate domain events into queue operations.
@@ -21,7 +21,7 @@ Exports `RuleQueueService`.
 
 - **Internal**: [Rules](./Rules.md), [Redis](./Redis.md), [Devices](./Devices.md), [Rpc](./Rpc.md), [Events](./Events.md).
 - **External**: BullMQ and Redis.
-- **Injected providers**: `RedisService`, `RuleService`, `RuleQueueSharedService`, `EmailQueueService`, and the event listeners.
+- **Injected providers**: `RedisService`, `RuleService`, `RuleQueueService`, `EmailQueueService`, and the event listeners.
 
 ## Data Model
 

@@ -19,7 +19,7 @@ This submodule has no HTTP controllers. It processes the following BullMQ queues
 
 - **Internal**: [Devices](./Devices.md), [Events](./Events.md), [Queue](./Queue.md), [Rpc](./Rpc.md), [Rules](./Rules.md), [Telemetry](./Telemetry.md), [Attributes](./Attributes.md), [Redis](./Redis.md), and [Email](./Worker.Email.md).
 - **External**: BullMQ and Redis.
-- **Injected providers**: `CommonQueueService`, `CommonQueueWorker`, `CommonJobListener`, `RuleQueueWorker`, `EmailQueueWorker`, `EmailService`, `SendEmailListener`, `RuleWorkerService`, `RuleQueueSharedService`, and `RpcWorkerService`.
+- **Injected providers**: `CommonQueueService`, `CommonQueueWorker`, `CommonJobListener`, `RuleQueueWorker`, `RuleQueueService`, `EmailQueueWorker`, `EmailService`, `SendEmailListener`, `RuleService`, `RuleWorkerService`, and `RpcWorkerService`.
 
 ## Data Model
 

@@ -659,7 +659,7 @@ describe('DeviceService', () => {
 
       const result = await service.cacheDeviceById('dev-1');
 
-      expect(result.lastChange).toEqual(deletedAt);
+      expect(result.lastChange).toEqual(deletedAt.toISOString());
     });
 
     it('uses updatedAt when not deleted', async () => {
@@ -668,7 +668,7 @@ describe('DeviceService', () => {
 
       const result = await service.cacheDeviceById('dev-1');
 
-      expect(result.lastChange).toEqual(updatedAt);
+      expect(result.lastChange).toEqual(updatedAt.toISOString());
     });
   });
 

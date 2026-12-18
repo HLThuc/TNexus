@@ -15,205 +15,173 @@ test/k6/
 │   ├── smoke.js                  # sanity check (1 VU, 10s)
 │   ├── rest-telemetry-write.js   # telemetry write (main bottleneck)
 │   ├── rest-attribute-write.js   # attribute write
-│   ├── mixed-iot.js              # realistic workload (80/15/5)
-│   ├── stress-breaking-point.js  # ramp 100 → 5,000 RPS
-│   ├── fixed-rate.js             # constant RPS test
-│   └── mqtt-telemetry.js         # MQTT path (requires xk6-mqtt)
-├── results/             # JSON output (gitignored)
+│   ├── mixed-iot.js              # realistic workload (telemetry/attributes)
+│   ├── stress-breaking-point.js  # staged RPS ramp to the failure boundary
+│   └── run-k6-test.cjs           # prepare test data and run a completed script
+├── results/
+│   ├── rest-telemetry-write.md
+│   ├── rest-attribute-write.md
+│   ├── mixed-iot.md
+│   └── stress-breaking-point.md
 └── README.md
+
+MQTT is not part of the completed benchmark set; the excluded `mqtt-telemetry.js` script remains under `scripts/` for separate development.
 ```
 
 ## Prerequisites
 
-1. **k6** installed:
-   - Ubuntu/Debian: see [k6 install guide](https://k6.io/docs/get-started/installation/)
-2. **Test API and dependencies running**; the E2E setup routes through `http://api.localhost`.
-3. **Test data prepared** (recommended): run the helper below to seed one normal user and owned devices directly in PostgreSQL.
+1. **k6** installed.
+2. Create both test environment files:
+   - Repository root: `.env.test`
+   - Backend package: `backend-nestjs/.env.test`
+3. The test stack requires both files because:
+   - `.env.test` is used as the Docker Compose environment and root-level database configuration.
+   - `backend-nestjs/.env.test` is passed into the backend and worker containers by `docker-compose.test.yml`.
+4. Start the test API and worker from `backend-nestjs/`:
+
+```bash
+cd backend-nestjs
+yarn docker:test up -d --build worker backend
+```
+
+5. **Test data prepared** automatically by `run-k6-test.cjs`, or manually with `prepareK6Data()`.
+
+The runner loads `../../../../.env.test` from `test/k6/scripts/`, so database and k6 settings must be available in the repository root `.env.test`.
 
 ## Quick Start
 
-```bash
-# From backend-nestjs/ directory
-
-# 1. Start the dedicated test stack first using docker-compose.test.yml and .env.test.
-
-# 2. Reset, seed the superadmin, rotate its initial password, then insert a normal load user + devices.
-# Pass settings as a JS object; no helper-specific environment variables are used.
-node -e "const { prepareK6Data } = require('./test/k6/libs/k6-data.cjs'); prepareK6Data({ confirmation: 'RESET TEST DATABASE', adminEmail: 'superadmin@example.com', newPassword: 'Choose-A-Test-Password', deviceCount: 10 }).then(console.log).catch((error) => { console.error(error); process.exitCode = 1; });"
-
-# 3. Run smoke test (sanity check, 1 VU, 10s) using the prepared normal account
-# Replace DEVICE_IDS with the IDs returned by prepareK6Data().
-K6_USER_EMAIL=k6-user@example.com K6_NEW_PASSWORD='Choose-A-Test-Password' \
-   DEVICE_IDS='id1,id2,...' k6 run test/k6/scripts/smoke.js
-
-# 4. Run telemetry write test (200 VUs, ~1,400 RPS)
-K6_USER_EMAIL=k6-user@example.com K6_NEW_PASSWORD='Choose-A-Test-Password' \
-   DEVICE_IDS='id1,id2,...' k6 run test/k6/scripts/rest-telemetry-write.js
-
-# 5. Find breaking point (ramp 100 → 5,000 RPS)
-K6_USER_EMAIL=k6-user@example.com K6_NEW_PASSWORD='Choose-A-Test-Password' \
-   DEVICE_IDS='id1,id2,...' k6 run test/k6/scripts/stress-breaking-point.js
-```
-
-The helper functions are Node.js utilities, not k6 scenarios; the load-test scenarios remain JavaScript executed by k6. Run them from `backend-nestjs/`, against the dedicated `docker-compose.test.yml` services. They ensure the test database exists and run migrations before truncating/seeding, matching the database bootstrap performed by E2E `global-setup.ts`. The helpers parse `.env.test` as a config without setting `process.env`; database-specific settings can instead be supplied with the `config` option. They require the test API, worker, and PostgreSQL services to be running; Redis is also required by `prepareK6Data()`. The load user and devices are inserted directly into PostgreSQL; no user/device API calls are made. The load user's password is the new superadmin password, copied from the seeded superadmin password hash after the documented forgot/reset flow.
-
-Reset without reseeding by calling the helper with its explicit destructive-action confirmation:
+Run the following commands from `backend-nestjs/`. The supported runner resets and seeds the dedicated test database, creates a normal load user and devices, and passes the generated device IDs to k6:
 
 ```bash
-node -e "const { resetDb } = require('./test/k6/libs/k6-data.cjs'); resetDb({ confirmation: 'RESET TEST DATABASE' }).then(console.log).catch((error) => { console.error(error); process.exitCode = 1; });"
+# Smoke test (1 VU, 1 device)
+node test/k6/scripts/run-k6-test.cjs smoke.js 1
+
+# Stress-breaking-point test (default 2,000 devices)
+node test/k6/scripts/run-k6-test.cjs stress-breaking-point.js 2000
+
+# REST telemetry sustained-load test
+node test/k6/scripts/run-k6-test.cjs rest-telemetry-write.js 2000
+
+# REST attribute sustained-load test
+node test/k6/scripts/run-k6-test.cjs rest-attribute-write.js 2000
+
+# Mixed IoT workload
+node test/k6/scripts/run-k6-test.cjs mixed-iot.js 2000
 ```
 
-Both helpers refuse to truncate tables unless `confirmation: 'RESET TEST DATABASE'` is passed explicitly. `prepareK6Data()` accepts `adminEmail`, `newPassword`, `userEmail`, `userName`, `deviceCount`, `devicePrefix`, and `baseUrl` as options. It returns the generated `deviceIds`; pass those to k6. Never run these helpers against a production database.
+The second argument is the number of test devices. It defaults to `2000` when omitted:
 
-For a manually prepared existing account, set `K6_USER_EMAIL` and `K6_USER_PASSWORD`; the scripts no longer assume that a normal user can access devices owned by an administrator.
+```bash
+node test/k6/scripts/run-k6-test.cjs smoke.js
+```
+
+The runner destroys and recreates test data only in the configured test database. Never run it against production.
+
+For a manually prepared account, set `K6_USER_EMAIL`, `K6_USER_PASSWORD`, and `DEVICE_IDS`, then invoke k6 directly:
+
+```bash
+K6_USER_EMAIL=k6-user@example.com \
+K6_USER_PASSWORD='Choose-A-Test-Password' \
+DEVICE_IDS='id1,id2,...' \
+k6 run test/k6/scripts/rest-telemetry-write.js
+```
+
+Using `run-k6-test.cjs` is recommended because it prepares the normal load user, owned devices, and environment variables automatically.
 
 ## Environment Variables
 
-| Variable           | Default                                  | Description                                            |
-| ------------------ | ---------------------------------------- | ------------------------------------------------------ |
-| `BASE_URL`         | `http://api.localhost/api/v1`            | API base URL                                           |
-| `ADMIN_EMAIL`      | `admin@example.com`                      | Legacy admin login email                               |
-| `ADMIN_PASSWORD`   | `admin1234`                              | Legacy admin password                                  |
-| `K6_USER_EMAIL`    | `k6-user@example.com`                    | Normal load-test user created by `prepare-k6-data.cjs` |
-| `K6_USER_PASSWORD` | `K6_NEW_PASSWORD`, then `ADMIN_PASSWORD` | Load-test user password                                |
-| `DEVICE_IDS`       | `1,2,3,4,5,6,7,8,9,10`                   | Comma-separated device IDs                             |
-| `RATE`             | `500`                                    | Target RPS for `fixed-rate.js`                         |
-| `MQTT_BROKER`      | `localhost:1883`                         | MQTT broker address (for `mqtt-telemetry.js`)          |
-| `DEVICE_TOKEN`     | (empty)                                  | Device UUID for MQTT auth                              |
+| Variable                 | Default                       | Description                                                                      |
+| ------------------------ | ----------------------------- | -------------------------------------------------------------------------------- |
+| `BASE_URL`               | `http://api.localhost/api/v1` | API base URL                                                                     |
+| `ADMIN_EMAIL`            | `admin@example.com`           | Legacy admin account; used by scripts that intentionally run attributes as admin |
+| `K6_USER_EMAIL`          | `k6-user@example.com`         | Normal load-test account                                                         |
+| `K6_USER_PASSWORD`       | `password1234`                | Load-test account password                                                       |
+| `DEVICE_IDS`             | (required)                    | Comma-separated owned device IDs                                                 |
+| `TARGET_RATE`            | script-specific               | Constant target RPS                                                              |
+| `DURATION`               | script-specific               | Test duration                                                                    |
+| `METRIC_COUNT`           | `1`                           | Telemetry metrics per telemetry request                                          |
+| `TELEMETRY_PERCENT`      | `90`                          | Telemetry share in `mixed-iot.js`                                                |
+| `ATTRIBUTE_METRIC_COUNT` | `3`                           | Attribute records per mixed workload request                                     |
+| `RATE_LIMIT_MODE`        | `disabled`                    | Attribute test mode: `enabled` or `disabled`                                     |
 
 Example:
 
 ```bash
-BASE_URL=https://api.example.com/api/v1 \
-   K6_USER_EMAIL=load-user@example.com \
-   K6_USER_PASSWORD=Secret123 \
-  DEVICE_IDS=1,2,3,4,5 \
-  k6 run test/k6/scripts/rest-telemetry-write.js
+TARGET_RATE=4500 DURATION=10m METRIC_COUNT=1 \
+DEVICE_IDS='id1,id2,...' \
+K6_USER_EMAIL=k6-user@example.com \
+K6_USER_PASSWORD='Choose-A-Test-Password' \
+k6 run test/k6/scripts/rest-telemetry-write.js
 ```
 
 ## Scripts
 
 ### `smoke.js` — Sanity check
 
-1 VU, 10s. Verifies API is alive: `GET /users/me` + `GET /devices`.
+Run 1 VU for 10 seconds. Verifies the normal load user and device access.
 
 ```bash
-k6 run test/k6/scripts/smoke.js
+node test/k6/scripts/run-k6-test.cjs smoke.js 1
 ```
 
-### `rest-telemetry-write.js` — Telemetry write (main bottleneck)
+### `rest-telemetry-write.js` — Sustained telemetry load
 
-Ramping VUs: 0 → 50 → 100 → 200 → 0 over 2m30s. Each iteration sends 5 metrics to a random device (rotated by VU index).
+Uses a constant-arrival-rate executor. The default target is 5,000 RPS for 10 minutes, with 1 telemetry record per request. Configure `TARGET_RATE`, `DURATION`, and `METRIC_COUNT` as needed.
 
 ```bash
-k6 run test/k6/scripts/rest-telemetry-write.js
+node test/k6/scripts/run-k6-test.cjs rest-telemetry-write.js 2000
 ```
 
-**Expected**: ~1,400 RPS sustained, p95 < 150ms, 0% error.
+Observed results:
 
-### `rest-attribute-write.js` — Attribute write
+- Production-style 3-backend, 1,333 RPS run: 0% HTTP failures and 0 dropped iterations; p95 36.80 ms.
+- 7-backend, 4.5k RPS run with local cache: 0% HTTP failures, 100% checks, 33.46 ms average latency, and 70.23 ms p95.
+- Split Redis was more stable and lower latency than single Redis at 5k RPS, but 4,660 dropped iterations remained.
 
-Constant 50 VUs, 1m. Sends shared attributes to a random device.
+See [REST telemetry report](./results/rest-telemetry-write.md).
+
+### `rest-attribute-write.js` — Sustained attribute load
+
+Defaults to 5,000 RPS for 5 minutes and sends 3 shared attributes per request. None of the completed 5k RPS configurations passed all thresholds.
 
 ```bash
-k6 run test/k6/scripts/rest-attribute-write.js
+node test/k6/scripts/run-k6-test.cjs rest-attribute-write.js 2000
 ```
 
-### `mixed-iot.js` — Realistic workload
+The completed runs had severe dropped-iteration pressure and HTTP failure rates ranging from 46.73% to 92.91%, depending on backend count and database pool configuration. Increasing pool size from 10 to 15 across seven backends worsened failures and tail latency.
 
-Three scenarios running in parallel:
+See [REST attribute report](./results/rest-attribute-write.md).
 
-- **80% VUs**: telemetry writes (`POST /telemetry`)
-- **15% VUs**: attribute writes (`POST /attributes/SHARED`)
-- **5% VUs**: dashboard reads (`GET /telemetry/latest`)
+### `mixed-iot.js` — Mixed telemetry and attribute workload
+
+Uses a constant target RPS and splits each iteration by `TELEMETRY_PERCENT`. The default is 90% telemetry and 10% attributes, with 1 telemetry metric and 3 attributes per respective request.
 
 ```bash
-k6 run test/k6/scripts/mixed-iot.js
+node test/k6/scripts/run-k6-test.cjs mixed-iot.js 2000
 ```
 
-**Expected**: ~400 writes/s + ~75 attr/s + ~25 reads/s, p95 < 500ms.
+Observed results:
 
-### `stress-breaking-point.js` — Find breaking point
+- 2,500 RPS, 90/10: passed HTTP, check, and dropped-iteration thresholds; 2,498.14 actual RPS, 21.31 ms p95, 1 dropped iteration.
+- 3,000 RPS, 90/10: 0% HTTP failures and 100% checks, but 333 dropped iterations.
+- 3,000 RPS, 80/20: 16.33% HTTP failures, 83.66% checks, and 3,801 dropped iterations due to telemetry queue saturation.
 
-Rate-based ramp: **100 → 5,000 RPS** over 5m30s, with a 1m hold at 5,000 RPS.
+See [mixed IoT report](./results/mixed-iot.md).
+
+### `stress-breaking-point.js` — Breaking-point ramp
+
+Runs staged target-RPS buckets and records per-stage actual throughput, failures, status distribution, and dropped iterations.
 
 ```bash
-k6 run test/k6/scripts/stress-breaking-point.js
+node test/k6/scripts/run-k6-test.cjs stress-breaking-point.js 2000
 ```
 
-**Expected**:
+Observed configurations:
 
-- Sustained: ~1,000–1,200 RPS (p95 117ms, 0% error)
-- Degradation: > 1,200 RPS — latency spikes (p95 1.2s), k6 drops requests
-- Breaking point: ~2,500–3,000 RPS — backend restart (healthcheck timeout)
-- **No 429** (no rate limit) and **no 500** (no server crash) at breaking point
+- 5 backends, 1 record/save: error-free through 5k RPS; 6k RPS crossed the threshold with 19.16% failures and 223,717 dropped iterations.
+- 2 backends, 1 record/save: crossed the threshold at 3k RPS with 1.01% failures and 499,268 dropped iterations.
+- 2 backends, 5 records/save: 1.8k RPS breaking stage with 6.20% failures; 0 dropped iterations but worker CPU reached 85.62%.
 
-### `fixed-rate.js` — Constant RPS test
+See [breaking-point report](./results/stress-breaking-point.md).
 
-Constant arrival rate for a fixed duration. Useful to verify a specific target RPS.
-
-```bash
-RATE=1500 k6 run test/k6/scripts/fixed-rate.js
-RATE=2000 k6 run test/k6/scripts/fixed-rate.js
-```
-
-Threshold: fail if error rate > 1%.
-
-### `mqtt-telemetry.js` — MQTT telemetry (realistic IoT path)
-
-Publishes telemetry via MQTT instead of HTTP. Requires a custom k6 build with the MQTT extension:
-
-```bash
-# Build k6 with MQTT extension
-go install go.k6.io/xk6/cmd/xk6@latest
-xk6 build --with github.com/pmalhaire/xk6-mqtt@latest
-
-# Run with device token (UUID)
-DEVICE_TOKEN=<device-uuid> ./k6 run test/k6/scripts/mqtt-telemetry.js
-```
-
-## Output & Analysis
-
-### Console
-
-k6 prints real-time metrics (RPS, p95, error rate) and a summary at the end.
-
-### JSON (for custom analysis)
-
-```bash
-k6 run --out json=test/k6/results/breaking-$(date +%s).json test/k6/scripts/stress-breaking-point.js
-```
-
-### Key Metrics
-
-| Metric               | Meaning                                |
-| -------------------- | -------------------------------------- |
-| `http_reqs`          | Total requests + RPS                   |
-| `http_req_duration`  | Latency (p50, p90, p95, p99, p99.9)    |
-| `http_req_failed`    | Error rate (timeout, 429, 500)         |
-| `dropped_iterations` | Requests k6 couldn't send (VU blocked) |
-| `vus`                | Active virtual users                   |
-
-### Distinguish failure modes
-
-| Signal                     | Meaning                                       |
-| -------------------------- | --------------------------------------------- |
-| `http_req_failed` with 429 | Rate limit (counter threshold)                |
-| `http_req_failed` with 500 | Server error (DB/Redis crash)                 |
-| `connection reset by peer` | Backend restart (healthcheck/OOM)             |
-| `request timeout`          | Server saturated (event loop block)           |
-| `dropped_iterations` high  | k6 can't create VUs fast enough (server slow) |
-
-## Infrastructure Notes
-
-### Running against Docker
-
-If backend runs in Docker (recommended for accurate results):
-
-```bash
-# From repo root
-docker compose up -d backend
-
-# Run test
-k6 run backend-nestjs/test/k6/scripts/rest-telemetry-write.js
-```
+`mqtt-telemetry.js` is excluded from the completed result set and is not documented here until its MQTT benchmark is run.

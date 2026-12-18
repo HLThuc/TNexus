@@ -4,7 +4,7 @@ import { RedisService } from '@/redis/redis.service';
 import { LocalCacheKey } from '@/shared/utils/local-cache-key.util';
 import { RedisChannel, RedisKey } from '@/shared/utils/redis-key.util';
 import { deleteWeboskcetTopic } from '@/shared/utils/websocket.ultil';
-import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Test, TestingModule } from '@nestjs/testing';
@@ -32,14 +32,13 @@ describe('UserService', () => {
   let cacheService: { get: jest.Mock; set: jest.Mock; del: jest.Mock };
   let redisService: {
     set: jest.Mock;
-    hgetex: jest.Mock;
-    hsetex: jest.Mock;
-    redisClient: { hdel: jest.Mock };
+    del: jest.Mock;
     publish: jest.Mock;
     subscribe: jest.Mock<
       Promise<{ unsubscribe: () => Promise<void> }>,
       [string, (channel: string, message: string) => Promise<void> | void]
     >;
+    redisClient: { getex: jest.Mock; setNewerDatetime: jest.Mock };
   };
   let configService: { get: jest.Mock; getOrThrow: jest.Mock };
   let eventEmitter: { emit: jest.Mock };
@@ -81,11 +80,10 @@ describe('UserService', () => {
       set: jest.fn(),
       del: jest.fn(),
     };
+
     redisService = {
       set: jest.fn(),
-      hgetex: jest.fn(),
-      hsetex: jest.fn(),
-      redisClient: { hdel: jest.fn() },
+      del: jest.fn(),
       publish: jest.fn(),
       subscribe: jest
         .fn<
@@ -93,6 +91,10 @@ describe('UserService', () => {
           [string, (channel: string, message: string) => Promise<void> | void]
         >()
         .mockResolvedValue({ unsubscribe: jest.fn().mockResolvedValue(undefined) }),
+      redisClient: {
+        getex: jest.fn(),
+        setNewerDatetime: jest.fn(),
+      },
     };
 
     configService = {
@@ -174,9 +176,10 @@ describe('UserService', () => {
     });
 
     it('unsubscribes on application shutdown', async () => {
-      // module.close() triggers onApplicationShutdown via Nest lifecycle
+      // service already bootstrapped in beforeEach; just call shutdown
       const unsubscribe = jest.fn().mockResolvedValue(undefined);
       redisService.subscribe.mockResolvedValueOnce({ unsubscribe });
+      // trigger a fresh bootstrap so the new subscription is captured
       await service.onApplicationBootstrap();
       await service.onApplicationShutdown();
       expect(unsubscribe).toHaveBeenCalled();
@@ -401,7 +404,6 @@ describe('UserService', () => {
       const result = await service.getUsers(mockJwtPayload, 1, undefined, 10);
 
       expect(result.pagination).toEqual(expect.objectContaining({ page: 1, limit: 10, totalItem: 1 }));
-      // offset path calls getCount and uses skip/take
       expect(chain.getCount).toHaveBeenCalled();
       expect(chain.skip).toHaveBeenCalledWith(0);
       expect(chain.take).toHaveBeenCalledWith(10);
@@ -498,11 +500,11 @@ describe('UserService', () => {
     it('deletes user, cleans redis/websocket topics, and emits event', async () => {
       cacheService.get.mockResolvedValue({ ...mockSafeUser });
       userRepository.softDelete.mockResolvedValue({ affected: 1 });
-      redisService.redisClient.hdel.mockResolvedValue(1);
+      redisService.del.mockResolvedValue(1);
 
       await expect(service.deleteUser('2', mockJwtPayload)).resolves.toBe(true);
 
-      expect(redisService.redisClient.hdel).toHaveBeenCalledWith(RedisKey.userDeleted, '2');
+      expect(redisService.del).toHaveBeenCalledWith(RedisKey.userDeleted('2'));
       expect(redisService.publish).toHaveBeenCalledWith(RedisChannel.USER_UPDATE_DEL, '2');
       expect(deleteWeboskcetTopic).toHaveBeenCalledWith(redisService, '2');
       expect(eventEmitter.emit).toHaveBeenCalled();
@@ -511,7 +513,7 @@ describe('UserService', () => {
     it('still succeeds when redis cleanup throws', async () => {
       cacheService.get.mockResolvedValue({ ...mockSafeUser });
       userRepository.softDelete.mockResolvedValue({ affected: 1 });
-      redisService.redisClient.hdel.mockRejectedValue(new Error('redis down'));
+      redisService.del.mockRejectedValue(new Error('redis down'));
 
       await expect(service.deleteUser('2', mockJwtPayload)).resolves.toBe(true);
       expect(deleteWeboskcetTopic).toHaveBeenCalledWith(redisService, '2');
@@ -594,7 +596,8 @@ describe('UserService', () => {
       mockQueryBuilder({ getOne: mockSafeUser });
 
       await expect(service.validateAndGetUser('2')).resolves.toEqual(mockSafeUser);
-      expect(cacheService.set).toHaveBeenCalledWith(LocalCacheKey.validateAndGetUser('2', false), mockSafeUser, 60_000);
+      // TTL changed from 60_000 to 30_000 in new service code
+      expect(cacheService.set).toHaveBeenCalledWith(LocalCacheKey.validateAndGetUser('2', false), mockSafeUser, 30_000);
     });
 
     it('throws NotFoundException when not found and does not cache', async () => {
@@ -717,7 +720,7 @@ describe('UserService', () => {
     it('returns true when local cache says deleted (skips redis/db)', async () => {
       cacheService.get.mockResolvedValue('1');
       await expect(service.isDeleted('2')).resolves.toBe(true);
-      expect(redisService.hgetex).not.toHaveBeenCalled();
+      expect(redisService.redisClient.getex).not.toHaveBeenCalled();
     });
 
     it('returns false when local cache says not deleted', async () => {
@@ -726,43 +729,59 @@ describe('UserService', () => {
     });
 
     it('returns true from redis and warms local cache', async () => {
-      cacheService.get.mockResolvedValue(null);
-      redisService.hgetex.mockResolvedValue('1');
+      cacheService.get.mockResolvedValue(undefined);
+      redisService.redisClient.getex.mockResolvedValue('1');
       await expect(service.isDeleted('2')).resolves.toBe(true);
-      expect(cacheService.set).toHaveBeenCalledWith(LocalCacheKey.userDeleted('2'), '1', 120_000);
+      expect(cacheService.set).toHaveBeenCalledWith(LocalCacheKey.userDeleted('2'), '1', 30_000);
     });
 
     it('returns false from redis and warms local cache', async () => {
-      cacheService.get.mockResolvedValue(null);
-      redisService.hgetex.mockResolvedValue('0');
+      cacheService.get.mockResolvedValue(undefined);
+      redisService.redisClient.getex.mockResolvedValue('0');
       await expect(service.isDeleted('2')).resolves.toBe(false);
-      expect(cacheService.set).toHaveBeenCalledWith(LocalCacheKey.userDeleted('2'), '0', 120_000);
+      expect(cacheService.set).toHaveBeenCalledWith(LocalCacheKey.userDeleted('2'), '0', 30_000);
     });
 
     it('queries db on cache+redis miss, writes through to redis and local cache (deleted)', async () => {
-      cacheService.get.mockResolvedValue(null);
-      redisService.hgetex.mockResolvedValue(null);
-      mockQueryBuilder({ getRawOne: { deletedAt: new Date().toISOString() } });
-      redisService.hsetex.mockResolvedValue(1);
+      const deletedAt = new Date().toISOString();
+      cacheService.get.mockResolvedValue(undefined);
+      redisService.redisClient.getex.mockResolvedValue(null);
+      mockQueryBuilder({ getRawOne: { deletedAt } });
+      redisService.redisClient.setNewerDatetime.mockResolvedValue(1);
 
       await expect(service.isDeleted('2')).resolves.toBe(true);
-      expect(redisService.hsetex).toHaveBeenCalledWith(RedisKey.userDeleted, '2', '1', 3 * 60 * 60);
-      expect(cacheService.set).toHaveBeenCalledWith(LocalCacheKey.userDeleted('2'), '1', 120_000);
+      expect(redisService.redisClient.setNewerDatetime).toHaveBeenCalledWith(
+        RedisKey.userDeleted('2'),
+        deletedAt,
+        3 * 60 * 60,
+      );
+      expect(cacheService.set).toHaveBeenCalledWith(LocalCacheKey.userDeleted('2'), deletedAt, 30_000);
     });
 
     it('queries db on cache+redis miss, writes through to redis and local cache (not deleted)', async () => {
-      cacheService.get.mockResolvedValue(null);
-      redisService.hgetex.mockResolvedValue(null);
+      cacheService.get.mockResolvedValue(undefined);
+      redisService.redisClient.getex.mockResolvedValue(null);
       mockQueryBuilder({ getRawOne: { deletedAt: null } });
-      redisService.hsetex.mockResolvedValue(1);
+      redisService.set.mockResolvedValue('OK');
 
       await expect(service.isDeleted('2')).resolves.toBe(false);
-      expect(redisService.hsetex).toHaveBeenCalledWith(RedisKey.userDeleted, '2', '0', 3 * 60 * 60);
+      expect(redisService.set).toHaveBeenCalledWith(RedisKey.userDeleted('2'), '0', 3 * 60 * 60);
+      expect(cacheService.set).toHaveBeenCalledWith(LocalCacheKey.userDeleted('2'), '0', 30_000);
+    });
+
+    it('throws ConflictException when setNewerDatetime returns falsy (concurrent update)', async () => {
+      const deletedAt = new Date().toISOString();
+      cacheService.get.mockResolvedValue(undefined);
+      redisService.redisClient.getex.mockResolvedValue(null);
+      mockQueryBuilder({ getRawOne: { deletedAt } });
+      redisService.redisClient.setNewerDatetime.mockResolvedValue(0);
+
+      await expect(service.isDeleted('2')).rejects.toThrow(ConflictException);
     });
 
     it('throws NotFoundException when user not found in db', async () => {
-      cacheService.get.mockResolvedValue(null);
-      redisService.hgetex.mockResolvedValue(null);
+      cacheService.get.mockResolvedValue(undefined);
+      redisService.redisClient.getex.mockResolvedValue(null);
       mockQueryBuilder({ getRawOne: null });
       await expect(service.isDeleted('999')).rejects.toThrow(NotFoundException);
     });

@@ -172,6 +172,11 @@ export class UserService implements OnApplicationBootstrap, OnApplicationShutdow
       throw new BadRequestException(ExceptionMessages.UPDATE_USER_NAME_FAILED);
     }
     user.name = newName;
+    try {
+      await this.redisService.publish(RedisChannel.USER_UPDATE_DEL, id);
+    } catch (err) {
+      this.logger.error(`error while processing the user rename operation: ${err}`);
+    }
     return user;
   }
 
@@ -362,7 +367,7 @@ export class UserService implements OnApplicationBootstrap, OnApplicationShutdow
       await this.redisService.del(RedisKey.userDeleted(id));
       await this.redisService.publish(RedisChannel.USER_UPDATE_DEL, id);
     } catch (err) {
-      this.logger.error(`error when hset user delete to redis: ${err}`);
+      this.logger.error(`error while processing the user delete operation: ${err}`);
     }
     await deleteWeboskcetTopic(this.redisService, id);
 

@@ -338,14 +338,18 @@ export class DeviceService implements OnApplicationBootstrap, OnApplicationShutd
         this.logger.error(`redis pipeline err: ${err}`);
       }
     }
-    await Promise.all([
-      this.redisService.publish(RedisChannel.DEVICE_UPDATE_DEL, JSON.stringify({ id, token: device.token })),
-      this.redisService.redisClient.setNewerDatetime(
-        RedisKey.deviceChanged(id),
-        new Date().toISOString(),
-        this.deviceCacheTimeout + 60,
-      ),
-    ]);
+    try {
+      await Promise.all([
+        this.redisService.publish(RedisChannel.DEVICE_UPDATE_DEL, JSON.stringify({ id, token: device.token })),
+        this.redisService.redisClient.setNewerDatetime(
+          RedisKey.deviceChanged(id),
+          new Date().toISOString(),
+          this.deviceCacheTimeout + 60,
+        ),
+      ]);
+    } catch (err) {
+      this.logger.error(`error while processing the device update operation: ${err}`);
+    }
     device.name = payload.name || device.name;
     device.userId = payload.userId || device.userId;
     return device;
@@ -365,13 +369,19 @@ export class DeviceService implements OnApplicationBootstrap, OnApplicationShutd
       throw new BadRequestException(ExceptionMessages.DELETE_DEVICE_FAILED);
     }
     // Clear cache after deletion
-    await this.deleteCache(device);
-    await this.redisService.publish(RedisChannel.DEVICE_UPDATE_DEL, JSON.stringify({ id, token: device.token }));
-    await this.redisService.redisClient.setNewerDatetime(
-      RedisKey.deviceChanged(id),
-      new Date().toISOString(),
-      this.deviceCacheTimeout + 60,
-    );
+    try {
+      await Promise.all([
+        this.deleteCache(device),
+        this.redisService.publish(RedisChannel.DEVICE_UPDATE_DEL, JSON.stringify({ id, token: device.token })),
+        this.redisService.redisClient.setNewerDatetime(
+          RedisKey.deviceChanged(id),
+          new Date().toISOString(),
+          this.deviceCacheTimeout + 60,
+        ),
+      ]);
+    } catch (err) {
+      this.logger.error(`error while processing the device delete operation: ${err}`);
+    }
   }
 
   /**

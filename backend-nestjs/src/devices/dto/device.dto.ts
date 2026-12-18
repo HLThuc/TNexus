@@ -91,5 +91,5 @@ export class DeviceDataDto {
 
   @IsOptional()
   @IsDateString()
-  lastChange?: Date | null;
+  lastChange?: string | null;
 }

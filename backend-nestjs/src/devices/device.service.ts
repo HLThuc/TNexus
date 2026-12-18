@@ -126,14 +126,14 @@ export class DeviceService implements OnApplicationBootstrap, OnApplicationShutd
     }
   }
 
-  private getLastChange(device: Device): Date | null {
+  private getLastChange(device: Device): string | null {
     const lastChange: Date | null = device.updatedAt && new Date(device.updatedAt);
     if (lastChange) {
-      if (!device.deletedAt) return lastChange;
+      if (!device.deletedAt) return lastChange.toISOString();
       const deletedAt = new Date(device.deletedAt);
-      if (deletedAt > lastChange) return deletedAt;
+      if (deletedAt > lastChange) return deletedAt.toISOString();
     } else {
-      return device.deletedAt && new Date(device.deletedAt);
+      return device.deletedAt && new Date(device.deletedAt).toISOString();
     }
     return null;
   }

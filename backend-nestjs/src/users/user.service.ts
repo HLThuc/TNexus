@@ -538,8 +538,8 @@ export class UserService implements OnApplicationBootstrap, OnApplicationShutdow
    * @returns {Promise<boolean>} True if the user is deleted, false otherwise.
    */
   async isDeleted(id: string): Promise<boolean> {
-    const lcIsDel = await this.cache.get<string | null>(LocalCacheKey.userDeleted(id));
-    if (lcIsDel !== undefined) return typeof lcIsDel === 'string';
+    const lcIsDel = await this.cache.get<string>(LocalCacheKey.userDeleted(id));
+    if (lcIsDel !== undefined) return typeof lcIsDel === 'string' && lcIsDel !== '0';
     const redisKey = RedisKey.userDeleted(id);
     const ttl = 3 * 60 * 60;
     let deletedAt = await this.redisService.redisClient.getex(redisKey, 'EX', ttl);
@@ -554,10 +554,15 @@ export class UserService implements OnApplicationBootstrap, OnApplicationShutdow
         throw new NotFoundException(ExceptionMessages.USER_NOT_FOUND);
       }
       deletedAt = user.deletedAt;
-      const res = await this.redisService.redisClient.setNewerDatetime(redisKey, deletedAt, ttl);
-      if (!Number(res)) throw new ConflictException(ExceptionMessages.USER_DATA_HAS_CHANGED);
+      if (deletedAt) {
+        const res = await this.redisService.redisClient.setNewerDatetime(redisKey, deletedAt, ttl);
+        if (!Number(res)) throw new ConflictException(ExceptionMessages.USER_DATA_HAS_CHANGED);
+      } else {
+        deletedAt = '0';
+        await this.redisService.set(redisKey, deletedAt, ttl);
+      }
     }
     await this.cache.set(LocalCacheKey.userDeleted(id), deletedAt, 30_000);
-    return typeof deletedAt === 'string';
+    return typeof deletedAt === 'string' && deletedAt !== '0';
   }
 }

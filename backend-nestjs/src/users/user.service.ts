@@ -11,6 +11,7 @@ import { RedisChannel, RedisKey } from '@/shared/utils/redis-key.util';
 import { deleteWeboskcetTopic } from '@/shared/utils/websocket.ultil';
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   Logger,
@@ -358,7 +359,7 @@ export class UserService implements OnApplicationBootstrap, OnApplicationShutdow
 
     // Clean up related data
     try {
-      await this.redisService.redisClient.hdel(RedisKey.userDeleted, id);
+      await this.redisService.del(RedisKey.userDeleted(id));
       await this.redisService.publish(RedisChannel.USER_UPDATE_DEL, id);
     } catch (err) {
       this.logger.error(`error when hset user delete to redis: ${err}`);
@@ -450,7 +451,7 @@ export class UserService implements OnApplicationBootstrap, OnApplicationShutdow
         .where('u.id = :id', { id });
       if (includeDeleted) query.withDeleted();
       user = await query.getOne();
-      if (user) await this.cache.set(LocalCacheKey.validateAndGetUser(id, includeDeleted), user, 60_000);
+      if (user) await this.cache.set(LocalCacheKey.validateAndGetUser(id, includeDeleted), user, 30_000);
     }
     if (!user) {
       throw new NotFoundException(ExceptionMessages.USER_ID_NOT_EXIST);
@@ -537,12 +538,12 @@ export class UserService implements OnApplicationBootstrap, OnApplicationShutdow
    * @returns {Promise<boolean>} True if the user is deleted, false otherwise.
    */
   async isDeleted(id: string): Promise<boolean> {
-    const hkey = RedisKey.userDeleted;
+    const lcIsDel = await this.cache.get<string | null>(LocalCacheKey.userDeleted(id));
+    if (lcIsDel !== undefined) return typeof lcIsDel === 'string';
+    const redisKey = RedisKey.userDeleted(id);
     const ttl = 3 * 60 * 60;
-    const lcIsDel = await this.cache.get<string>(LocalCacheKey.userDeleted(id));
-    if (lcIsDel) return lcIsDel === '1';
-    let isDeleted = await this.redisService.hgetex(hkey, id, ttl);
-    if (isDeleted === null) {
+    let deletedAt = await this.redisService.redisClient.getex(redisKey, 'EX', ttl);
+    if (deletedAt === null) {
       const user = await this.userRepository
         .createQueryBuilder('u')
         .select('u.deleted_at', 'deletedAt')
@@ -552,10 +553,11 @@ export class UserService implements OnApplicationBootstrap, OnApplicationShutdow
       if (!user) {
         throw new NotFoundException(ExceptionMessages.USER_NOT_FOUND);
       }
-      isDeleted = user.deletedAt ? '1' : '0';
-      await this.redisService.hsetex(hkey, id, isDeleted, ttl);
+      deletedAt = user.deletedAt;
+      const res = await this.redisService.redisClient.setNewerDatetime(redisKey, deletedAt, ttl);
+      if (!Number(res)) throw new ConflictException(ExceptionMessages.USER_DATA_HAS_CHANGED);
     }
-    await this.cache.set(LocalCacheKey.userDeleted(id), isDeleted, 120_000);
-    return isDeleted === '1';
+    await this.cache.set(LocalCacheKey.userDeleted(id), deletedAt, 30_000);
+    return typeof deletedAt === 'string';
   }
 }

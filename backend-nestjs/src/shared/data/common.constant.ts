@@ -26,6 +26,7 @@ export enum ExceptionMessages {
   EMAIL_NOT_FOUND = 'email not found!',
   USER_ID_NOT_EXIST = 'user id does not exist',
   USER_NOT_FOUND = 'user not found',
+  USER_DATA_HAS_CHANGED = 'User data has changed',
 
   // Seed
   CANNOT_CREATE_SUPERADMIN = 'cannot create superadmin',
@@ -102,6 +103,7 @@ export enum ExceptionMessages {
   DEVICE_TOKEN_NOT_AVAILABLE = 'device token is not available',
   INVALID_DATA_TYPE_SHORT = 'invalid data type',
   INVALID_DEVICE_OWNER = 'invalid device owner',
+  DEVICE_DATA_HAS_CHANGED = 'Device data has changed',
 
   // Rate limit
   TOO_MANY_REQUESTS = 'Too Many Requests',

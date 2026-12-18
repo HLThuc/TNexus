@@ -40,6 +40,18 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     return { acquired, locKVal }
   `;
 
+  private readonly luaSetNewDateTime = `
+    local current = redis.call('GET', KEYS[1])
+    local incoming = ARGV[1]
+
+    if not current or incoming > current then
+        redis.call('SET', KEYS[1], incoming, 'EX', ARGV[2])
+        return 1
+    end
+
+    return 0
+  `;
+
   private logger = new Logger(RedisService.name);
   private client!: Redis;
   private pubSubClient!: Redis;
@@ -99,6 +111,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     // define command
     this.client.defineCommand('hgetallexp', { lua: this.luaHgetAllExp, numberOfKeys: 1 });
     this.client.defineCommand('acquireLockAndGetVal', { lua: this.luaAcquireLockAndGetVal, numberOfKeys: 2 });
+    this.client.defineCommand('setNewerDatetime', { lua: this.luaSetNewDateTime, numberOfKeys: 1 });
   }
 
   private async onClientReady(type: RedisType) {

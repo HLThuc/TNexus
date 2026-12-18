@@ -12,6 +12,7 @@ import { UserRoleEnum } from '@/users/constants/user.data';
 import { UserService } from '@/users/user.service';
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   InternalServerErrorException,
@@ -88,34 +89,18 @@ export class DeviceService implements OnApplicationBootstrap, OnApplicationShutd
     this.redisService.redisClient.defineCommand('getDeviceByToken', { lua: this.luaGetdeviceByToken, numberOfKeys: 1 });
     this.subScriptions.push(
       await this.redisService.subscribe(RedisChannel.DEVICE_UPDATE_DEL, async (_cn, message) => {
-        try {
-          const parsedData = JSON.parse(message) as { id: string; token: string };
-          if (parsedData.id) {
-            await this.cache.del(LocalCacheKey.cacheDeviceById(parsedData.id));
+        {
+          try {
+            const parsedData = JSON.parse(message) as { id: string; token: string };
+            if (parsedData.id) {
+              await this.cache.del(LocalCacheKey.cacheDeviceById(parsedData.id));
+            }
+            if (parsedData.token) {
+              await this.cache.del(LocalCacheKey.cacheDeviceByToken(parsedData.token));
+            }
+          } catch (err) {
+            this.logger.error(`onDeviceUpdate err: ${err}`);
           }
-          if (parsedData.token) {
-            await this.cache.del(LocalCacheKey.cacheDeviceByToken(parsedData.token));
-          }
-        } catch (err) {
-          this.logger.error(`parse redis msg json err: ${err}`);
-        }
-      }),
-    );
-    this.subScriptions.push(
-      await this.redisService.subscribe(RedisChannel.DEVICE_CHANGE_OWNER, async (_cn, message) => {
-        try {
-          const parsedData: unknown = JSON.parse(message);
-          if (
-            !Array.isArray(parsedData) ||
-            !parsedData.every((i) => typeof i === 'string') ||
-            parsedData.length !== 2
-          ) {
-            return;
-          }
-          await this.cache.del(LocalCacheKey.deviceOwner(parsedData[0]));
-          await this.cache.del(LocalCacheKey.deviceOwner(parsedData[1]));
-        } catch (err) {
-          this.logger.error(`parse redis msg json err: ${err}`);
         }
       }),
     );
@@ -125,6 +110,32 @@ export class DeviceService implements OnApplicationBootstrap, OnApplicationShutd
     for (const sub of this.subScriptions) {
       await sub.unsubscribe();
     }
+  }
+
+  private async validateCachedData(device: DeviceData): Promise<void> {
+    if (!device.lastChange) return;
+    const changedDate = await this.redisService.get(RedisKey.deviceChanged(device.id));
+    if (!changedDate) return;
+    if (new Date(device.lastChange) < new Date(changedDate)) {
+      await Promise.all([
+        this.deleteCache(device),
+        this.cache.del(LocalCacheKey.cacheDeviceById(device.id)),
+        this.cache.del(LocalCacheKey.cacheDeviceByToken(device.token)),
+      ]);
+      throw new ConflictException(ExceptionMessages.DEVICE_DATA_HAS_CHANGED);
+    }
+  }
+
+  private getLastChange(device: Device): Date | null {
+    const lastChange: Date | null = device.updatedAt && new Date(device.updatedAt);
+    if (lastChange) {
+      if (!device.deletedAt) return lastChange;
+      const deletedAt = new Date(device.deletedAt);
+      if (deletedAt > lastChange) return deletedAt;
+    } else {
+      return device.deletedAt && new Date(device.deletedAt);
+    }
+    return null;
   }
 
   /**
@@ -326,12 +337,15 @@ export class DeviceService implements OnApplicationBootstrap, OnApplicationShutd
       } catch (err) {
         this.logger.error(`redis pipeline err: ${err}`);
       }
-      await this.redisService.publish(
-        RedisChannel.DEVICE_CHANGE_OWNER,
-        JSON.stringify([payload.userId, device.userId]),
-      );
     }
-    await this.redisService.publish(RedisChannel.DEVICE_UPDATE_DEL, JSON.stringify({ id, token: device.token }));
+    await Promise.all([
+      this.redisService.publish(RedisChannel.DEVICE_UPDATE_DEL, JSON.stringify({ id, token: device.token })),
+      this.redisService.redisClient.setNewerDatetime(
+        RedisKey.deviceChanged(id),
+        new Date().toISOString(),
+        this.deviceCacheTimeout + 60,
+      ),
+    ]);
     device.name = payload.name || device.name;
     device.userId = payload.userId || device.userId;
     return device;
@@ -353,6 +367,11 @@ export class DeviceService implements OnApplicationBootstrap, OnApplicationShutd
     // Clear cache after deletion
     await this.deleteCache(device);
     await this.redisService.publish(RedisChannel.DEVICE_UPDATE_DEL, JSON.stringify({ id, token: device.token }));
+    await this.redisService.redisClient.setNewerDatetime(
+      RedisKey.deviceChanged(id),
+      new Date().toISOString(),
+      this.deviceCacheTimeout + 60,
+    );
   }
 
   /**
@@ -390,41 +409,6 @@ export class DeviceService implements OnApplicationBootstrap, OnApplicationShutd
   }
 
   /**
-   * Guard helper: checks that the device ID is directly managed by the current user
-   * (role pre-validation). Managed device IDs are cached in Redis to save DB round-trips.
-   */
-  async isDeviceOwner(deviceId: string, currentUser: JwtPayload): Promise<boolean> {
-    const localCacheDevices = await this.cache.get<string[]>(LocalCacheKey.deviceOwner(currentUser.id));
-    if (localCacheDevices) return localCacheDevices.includes(deviceId);
-    const redisHkey = RedisKey.deviceOwner(currentUser.id);
-    const cachedDevices = await this.redisService.redisClient.getex(redisHkey, 'EX', 3600);
-    let deviceIds: string[] = [];
-    if (!cachedDevices) {
-      const devices = await this.deviceRepository
-        .createQueryBuilder('d')
-        .select('d.id')
-        .where('d.userId = :userId', { userId: currentUser.id })
-        .getMany();
-      deviceIds = devices.map((d) => d.id);
-      await this.redisService.set(redisHkey, deviceIds, 3600);
-    } else {
-      try {
-        const parsed: unknown = JSON.parse(cachedDevices);
-        if (Array.isArray(parsed) && parsed.every((i) => typeof i === 'string')) {
-          deviceIds = parsed;
-        } else {
-          throw new InternalServerErrorException(`device ids error: ${cachedDevices}`);
-        }
-      } catch (err) {
-        this.logger.error(`unable to parse device owner: ${err}`);
-        return true; // pre falidate fail, use detail validate
-      }
-    }
-    await this.cache.set(LocalCacheKey.deviceOwner(currentUser.id), deviceIds, 30_000);
-    return deviceIds.includes(deviceId);
-  }
-
-  /**
    * Caches device data in Redis for fast retrieval.
    * Stores both by ID and token to allow lookups from either key.
    */
@@ -443,6 +427,7 @@ export class DeviceService implements OnApplicationBootstrap, OnApplicationShutd
       name: device.name,
       status: device.status,
       token: device.token,
+      lastChange: this.getLastChange(device),
     };
     const hkey = RedisKey.cacheDeviceById(id);
     const token2idKey = RedisKey.cacheDeviceByToken(device.token);
@@ -472,6 +457,7 @@ export class DeviceService implements OnApplicationBootstrap, OnApplicationShutd
       userId: device.userId,
       name: device.name,
       status: device.status,
+      lastChange: this.getLastChange(device),
     };
     const hkey = RedisKey.cacheDeviceById(device.id);
     const token2idKey = RedisKey.cacheDeviceByToken(device.token);
@@ -489,32 +475,39 @@ export class DeviceService implements OnApplicationBootstrap, OnApplicationShutd
    * If not found in cache, fetches it from DB and caches the result.
    */
   async getDeviceCacheByToken(token: string): Promise<DeviceData> {
-    const cachedDv = await this.cache.get<DeviceData>(LocalCacheKey.cacheDeviceByToken(token));
-    if (cachedDv) return cachedDv;
-    const redisKey = RedisKey.cacheDeviceByToken(token);
-    const result = await this.redisService.redisClient.getDeviceByToken(redisKey, this.deviceCacheTimeout.toString());
-    const validKeys = {
-      id: true,
-      userId: true,
-      token: true,
-      name: true,
-      status: true,
-    };
-    let deviceData: DeviceData | null = null;
-    if (result && Array.isArray(result)) {
-      const data: Record<string, unknown> = {};
-      for (let i = 0; i < result.length - 1; i += 2) {
-        const key: unknown = result[i];
-        const value: unknown = result[i + 1];
-        if (typeof key !== 'string') continue;
-        if (validKeys[key]) data[key] = value;
+    // get local cache
+    let deviceData: DeviceData | null | undefined = await this.cache.get<DeviceData>(
+      LocalCacheKey.cacheDeviceByToken(token),
+    );
+    if (!deviceData) {
+      // local cache miss, get redis cache
+      const redisKey = RedisKey.cacheDeviceByToken(token);
+      const result = await this.redisService.redisClient.getDeviceByToken(redisKey, this.deviceCacheTimeout.toString());
+      const validKeys = {
+        id: true,
+        userId: true,
+        token: true,
+        name: true,
+        status: true,
+        lastChange: true,
+      };
+      if (result && Array.isArray(result)) {
+        const data: Record<string, unknown> = {};
+        for (let i = 0; i < result.length - 1; i += 2) {
+          const key: unknown = result[i];
+          const value: unknown = result[i + 1];
+          if (typeof key !== 'string') continue;
+          if (validKeys[key]) data[key] = value;
+        }
+        deviceData = validateInstance(DeviceDataDto, data);
+      } else {
+        // If cache miss, fallback to DB and cache the result
+        deviceData = await this.cacheDeviceByToken(token);
       }
-      deviceData = validateInstance(DeviceDataDto, data);
-    } else {
-      // If cache miss, fallback to DB and cache the result
-      deviceData = await this.cacheDeviceByToken(token);
+      // local cache
+      await this.cache.set(LocalCacheKey.cacheDeviceByToken(token), deviceData, 60_000);
     }
-    await this.cache.set(LocalCacheKey.cacheDeviceByToken(token), deviceData, 60_000);
+    await this.validateCachedData(deviceData);
     return deviceData;
   }
 
@@ -523,17 +516,23 @@ export class DeviceService implements OnApplicationBootstrap, OnApplicationShutd
    * If not found in cache, fetches it from DB and caches the result.
    */
   async getDeviceCacheById(id: string): Promise<DeviceData> {
-    const localCache = await this.cache.get<DeviceData>(LocalCacheKey.cacheDeviceById(id));
-    if (localCache) return localCache;
-    const redisKey = RedisKey.cacheDeviceById(id);
-    const result = await this.redisService.hgetallEx(redisKey, this.deviceCacheTimeout);
-    let dvData: DeviceData | null = null;
-    if (!result || !Object.keys(result).length) {
-      dvData = await this.cacheDeviceById(id);
-    } else {
-      dvData = validateInstance(DeviceDataDto, result);
+    // get local cache
+    let dvData: DeviceData | null | undefined = await this.cache.get<DeviceData>(LocalCacheKey.cacheDeviceById(id));
+    if (!dvData) {
+      // get redis cache
+      const redisKey = RedisKey.cacheDeviceById(id);
+      const redisCache = await this.redisService.hgetallEx(redisKey, this.deviceCacheTimeout);
+      if (!redisCache || !Object.keys(redisCache).length) {
+        // query DB and redis cache
+        dvData = await this.cacheDeviceById(id);
+      } else {
+        dvData = validateInstance(DeviceDataDto, redisCache);
+      }
+      // local cache
+      await this.cache.set(LocalCacheKey.cacheDeviceById(id), dvData, 60_000);
     }
-    await this.cache.set(LocalCacheKey.cacheDeviceById(id), dvData, 60_000);
+    // validate version
+    await this.validateCachedData(dvData);
     return dvData;
   }
 

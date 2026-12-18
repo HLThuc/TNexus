@@ -11,7 +11,4 @@ export class LocalCacheKey {
   static cacheDeviceByToken(deviceToken: string): string {
     return `dvtk:${deviceToken}`;
   }
-  static deviceOwner(userId: string): string {
-    return `dvowner:${userId}`;
-  }
 }

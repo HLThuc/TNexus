@@ -19,6 +19,10 @@ declare module 'ioredis' {
     ): Promise<number>;
     acquireLockAndGetVal(lockKey: string, lockVal: string): Promise<[string | null, string | null]>;
     checkTelemetryLimit(hkey: string, ...args: (string | number)[]): Promise<number>;
+    /**
+     * return 1 if set newer, return 0 if not change
+     */
+    setNewerDatetime(key: string, value: string, ttlSecond: number): Promise<number>;
   }
 }
 

@@ -66,131 +66,6 @@ export class UserService implements OnApplicationBootstrap, OnApplicationShutdow
   }
 
   /**
-   * Retrieves the ID of the super admin user.
-   * @returns {Promise<string>} The ID of the super admin user.
-   */
-  async getSuperAdminId(): Promise<string> {
-    if (this.superAdminId) {
-      return this.superAdminId;
-    }
-    const admin = await this.userRepository
-      .createQueryBuilder('u')
-      .select('u.id', 'id')
-      .where('u.role = :role', { role: UserRoleEnum.SUPER_ADMIN })
-      .getRawOne<{ id: string }>();
-
-    if (!admin) {
-      throw new NotFoundException(ExceptionMessages.SUPER_ADMIN_NOT_FOUND);
-    }
-    this.superAdminId = admin.id;
-    return this.superAdminId;
-  }
-
-  /**
-   * Finds a user by email address.
-   * @param {string} email - The email to search for.
-   * @returns {Promise<User | null>} The found user or null if not found.
-   */
-  async findByEmail(email: string): Promise<User | null> {
-    return this.userRepository.findOne({ where: { email } });
-  }
-
-  /**
-   * Creates a new user with the provided data.
-   * @param {CreateUserData} payload - Data for creating the new user.
-   * @param {JwtPayload | null} currentUser - The current authenticated user, if any.
-   * @returns {Promise<SafeUser>} The created user's safe representation.
-   */
-  async createUser(payload: CreateUserData, currentUser: JwtPayload | null): Promise<SafeUser> {
-    if (!payload.role) payload.role = UserRoleEnum.USER;
-    if (currentUser && UserRoleMap[currentUser.role] >= UserRoleMap[payload.role]) {
-      throw new ForbiddenException(ExceptionMessages.NO_PERMISSION);
-    }
-    const { email, name, password, role } = payload;
-    const parentId = currentUser ? currentUser.id : null;
-    const usedEmailUser = await this.userRepository.exists({ where: { email } });
-    if (usedEmailUser) {
-      throw new ForbiddenException(ExceptionMessages.EMAIL_ALREADY_USED);
-    }
-    const salt = await bcrypt.genSalt(10);
-    const hashedPassword = await bcrypt.hash(password, salt);
-    const newAdmin = this.userRepository.create({
-      parentId: parentId,
-      email: email,
-      name: name,
-      passwordHash: hashedPassword,
-      role: role,
-    });
-    const newUser = await this.userRepository.save(newAdmin);
-    if (currentUser) {
-      EventUtil.pushEvent(
-        this.eventEmitter,
-        {
-          type: EventTypeEnum.USER_CREATED,
-          detail: { email: newUser.email, name: newUser.name, createdBy: currentUser.id },
-          message: 'new user has beed created',
-          status: EventStatusEnum.ACTIVE,
-        },
-        newUser.id,
-      );
-    }
-    return {
-      id: newUser.id,
-      email: newUser.email,
-      name: newUser.name,
-      parentId: newUser.parentId,
-      role: newUser.role,
-      status: newUser.status,
-      createdAt: newUser.createdAt,
-    };
-  }
-
-  /**
-   * Finds a user by ID.
-   * @param {string} id - The ID of the user to find.
-   * @returns {Promise<SafeUser | null>} The found user or null if not found.
-   */
-  async findById(id: string): Promise<SafeUser | null> {
-    return await this.userRepository
-      .createQueryBuilder('u')
-      .select(['u.id', 'u.email', 'u.name', 'u.role', 'u.status', 'u.parentId', 'u.createdAt'])
-      .where('id = :id', { id })
-      .getOne();
-  }
-
-  /**
-   * Renames a user.
-   * @param {string} id - The ID of the user to rename.
-   * @param {string} newName - The new name for the user.
-   * @param {UserRoleEnum} currentRole - The role of the current user performing the action.
-   * @returns {Promise<SafeUser>} The updated user's safe representation.
-   */
-  async rename(id: string, newName: string, currentUser: JwtPayload): Promise<SafeUser> {
-    const user = await this.validateManagerAndGet(currentUser, id);
-    const res = await this.userRepository.update(id, { name: newName });
-    if (res.affected === 0) {
-      throw new BadRequestException(ExceptionMessages.UPDATE_USER_NAME_FAILED);
-    }
-    user.name = newName;
-    try {
-      await this.redisService.publish(RedisChannel.USER_UPDATE_DEL, id);
-    } catch (err) {
-      this.logger.error(`error while processing the user rename operation: ${err}`);
-    }
-    return user;
-  }
-
-  /**
-   * Gets detailed information about a user.
-   * @param {string} id - The ID of the user to retrieve info for.
-   * @param {JwtPayload | undefined} currentUser - Optional current authenticated user context.
-   * @returns {Promise<SafeUser>} The safe representation of the user's information.
-   */
-  async getUserInfo(id: string, currentUser: JwtPayload): Promise<SafeUser> {
-    return await this.validateManagerAndGet(currentUser, id);
-  }
-
-  /**
    * Retrieves a list of users with pagination based on offset.
    * @param {JwtPayload} currentUser - The current authenticated user context.
    * @param {number} page - Page number for pagination (1-based).
@@ -322,6 +197,131 @@ export class UserService implements OnApplicationBootstrap, OnApplicationShutdow
         hasNextPage: false,
       },
     };
+  }
+
+  /**
+   * Retrieves the ID of the super admin user.
+   * @returns {Promise<string>} The ID of the super admin user.
+   */
+  async getSuperAdminId(): Promise<string> {
+    if (this.superAdminId) {
+      return this.superAdminId;
+    }
+    const admin = await this.userRepository
+      .createQueryBuilder('u')
+      .select('u.id', 'id')
+      .where('u.role = :role', { role: UserRoleEnum.SUPER_ADMIN })
+      .getRawOne<{ id: string }>();
+
+    if (!admin) {
+      throw new NotFoundException(ExceptionMessages.SUPER_ADMIN_NOT_FOUND);
+    }
+    this.superAdminId = admin.id;
+    return this.superAdminId;
+  }
+
+  /**
+   * Finds a user by email address.
+   * @param {string} email - The email to search for.
+   * @returns {Promise<User | null>} The found user or null if not found.
+   */
+  async findByEmail(email: string): Promise<User | null> {
+    return this.userRepository.findOne({ where: { email } });
+  }
+
+  /**
+   * Creates a new user with the provided data.
+   * @param {CreateUserData} payload - Data for creating the new user.
+   * @param {JwtPayload | null} currentUser - The current authenticated user, if any.
+   * @returns {Promise<SafeUser>} The created user's safe representation.
+   */
+  async createUser(payload: CreateUserData, currentUser: JwtPayload | null): Promise<SafeUser> {
+    if (!payload.role) payload.role = UserRoleEnum.USER;
+    if (currentUser && UserRoleMap[currentUser.role] >= UserRoleMap[payload.role]) {
+      throw new ForbiddenException(ExceptionMessages.NO_PERMISSION);
+    }
+    const { email, name, password, role } = payload;
+    const parentId = currentUser ? currentUser.id : null;
+    const usedEmailUser = await this.userRepository.exists({ where: { email } });
+    if (usedEmailUser) {
+      throw new ForbiddenException(ExceptionMessages.EMAIL_ALREADY_USED);
+    }
+    const salt = await bcrypt.genSalt(10);
+    const hashedPassword = await bcrypt.hash(password, salt);
+    const newAdmin = this.userRepository.create({
+      parentId: parentId,
+      email: email,
+      name: name,
+      passwordHash: hashedPassword,
+      role: role,
+    });
+    const newUser = await this.userRepository.save(newAdmin);
+    if (currentUser) {
+      EventUtil.pushEvent(
+        this.eventEmitter,
+        {
+          type: EventTypeEnum.USER_CREATED,
+          detail: { email: newUser.email, name: newUser.name, createdBy: currentUser.id },
+          message: 'new user has beed created',
+          status: EventStatusEnum.ACTIVE,
+        },
+        newUser.id,
+      );
+    }
+    return {
+      id: newUser.id,
+      email: newUser.email,
+      name: newUser.name,
+      parentId: newUser.parentId,
+      role: newUser.role,
+      status: newUser.status,
+      createdAt: newUser.createdAt,
+    };
+  }
+
+  /**
+   * Finds a user by ID.
+   * @param {string} id - The ID of the user to find.
+   * @returns {Promise<SafeUser | null>} The found user or null if not found.
+   */
+  async findById(id: string): Promise<SafeUser | null> {
+    return await this.userRepository
+      .createQueryBuilder('u')
+      .select(['u.id', 'u.email', 'u.name', 'u.role', 'u.status', 'u.parentId', 'u.createdAt'])
+      .where('id = :id', { id })
+      .getOne();
+  }
+
+  /**
+   * Renames a user.
+   * @param {string} id - The ID of the user to rename.
+   * @param {string} newName - The new name for the user.
+   * @param {UserRoleEnum} currentRole - The role of the current user performing the action.
+   * @returns {Promise<SafeUser>} The updated user's safe representation.
+   */
+  async rename(id: string, newName: string, currentUser: JwtPayload): Promise<SafeUser> {
+    const user = await this.validateManagerAndGet(currentUser, id);
+    const res = await this.userRepository.update(id, { name: newName });
+    if (res.affected === 0) {
+      throw new BadRequestException(ExceptionMessages.UPDATE_USER_NAME_FAILED);
+    }
+    user.name = newName;
+    try {
+      await this.redisService.publish(RedisChannel.USER_UPDATE_DEL, id);
+    } catch (err) {
+      this.logger.error(`error while processing the user rename operation: ${err}`);
+    }
+    return user;
+  }
+
+  /**
+   * Gets detailed information about a user.
+   * @param {string} id - The ID of the user to retrieve info for.
+   * @param {JwtPayload | undefined} currentUser - Optional current authenticated user context.
+   * @returns {Promise<SafeUser>} The safe representation of the user's information.
+   */
+  async getUserInfo(id: string, currentUser: JwtPayload): Promise<SafeUser> {
+    return await this.validateManagerAndGet(currentUser, id);
   }
 
   /**

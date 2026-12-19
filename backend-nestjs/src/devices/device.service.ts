@@ -114,8 +114,20 @@ export class DeviceService implements OnApplicationBootstrap, OnApplicationShutd
 
   private async validateCachedData(device: DeviceData): Promise<void> {
     if (!device.lastChange) return;
-    const changedDate = await this.redisService.get(RedisKey.deviceChanged(device.id));
-    if (!changedDate) return;
+    // local cache
+    let changedDate: string | null | undefined = await this.cache.get<string | null>(
+      LocalCacheKey.validateDeviceCache(device.id),
+    );
+    // lastChange is null (local cache available)
+    if (changedDate === null) {
+      return;
+    } else {
+      // local cache miss -> get from redis
+      changedDate = await this.redisService.get(RedisKey.deviceChanged(device.id));
+      // save local cache with short ttl
+      await this.cache.set(LocalCacheKey.validateDeviceCache(device.id), changedDate, 15_000);
+      if (!changedDate) return;
+    }
     if (new Date(device.lastChange) < new Date(changedDate)) {
       await Promise.all([
         this.deleteCache(device),
@@ -136,6 +148,80 @@ export class DeviceService implements OnApplicationBootstrap, OnApplicationShutd
       return device.deletedAt && new Date(device.deletedAt).toISOString();
     }
     return null;
+  }
+
+  /**
+   * Caches device data in Redis for fast retrieval.
+   * Stores both by ID and token to allow lookups from either key.
+   */
+  private async cacheDeviceById(id: string): Promise<DeviceData> {
+    const device = await this.deviceRepository.findOne({
+      where: {
+        id,
+      },
+    });
+    if (!device) {
+      throw new NotFoundException(ExceptionMessages.DEVICE_NOT_FOUND);
+    }
+    const deviceData: DeviceData = {
+      id: device.id,
+      userId: device.userId,
+      name: device.name,
+      status: device.status,
+      token: device.token,
+      lastChange: this.getLastChange(device),
+    };
+    const hkey = RedisKey.cacheDeviceById(id);
+    const token2idKey = RedisKey.cacheDeviceByToken(device.token);
+    await this.redisService.redisClient
+      .pipeline()
+      .hset(hkey, deviceData)
+      .expire(hkey, this.deviceCacheTimeout)
+      .setex(token2idKey, this.deviceCacheTimeout, hkey)
+      .exec();
+    return deviceData;
+  }
+
+  /**
+   * Deletes cached data for a given device from Redis.
+   */
+  private async deleteCache(device: DeviceData): Promise<void> {
+    await this.redisService.redisClient
+      .pipeline()
+      .del(RedisKey.cacheDeviceById(device.id))
+      .del(RedisKey.cacheDeviceByToken(device.token))
+      .exec();
+    await this.redisService.get(RedisKey.deviceChanged(device.id));
+  }
+
+  /**
+   * Caches device data in Redis using the token as key.
+   * This allows for fast retrieval of device information by its unique token.
+   */
+  private async cacheDeviceByToken(token: string): Promise<DeviceData> {
+    const device = await this.deviceRepository.findOne({
+      where: {
+        token,
+      },
+    });
+    if (!device) throw new NotFoundException(ExceptionMessages.DEVICE_TOKEN_NOT_AVAILABLE);
+    const deviceData: DeviceData = {
+      id: device.id,
+      token: device.token,
+      userId: device.userId,
+      name: device.name,
+      status: device.status,
+      lastChange: this.getLastChange(device),
+    };
+    const hkey = RedisKey.cacheDeviceById(device.id);
+    const token2idKey = RedisKey.cacheDeviceByToken(device.token);
+    await this.redisService.redisClient
+      .pipeline()
+      .hset(hkey, deviceData)
+      .expire(hkey, this.deviceCacheTimeout)
+      .setex(token2idKey, this.deviceCacheTimeout, hkey)
+      .exec();
+    return deviceData;
   }
 
   /**
@@ -295,17 +381,6 @@ export class DeviceService implements OnApplicationBootstrap, OnApplicationShutd
   }
 
   /**
-   * Deletes cached data for a given device from Redis.
-   */
-  async deleteCache(device: DeviceData): Promise<void> {
-    await this.redisService.redisClient
-      .pipeline()
-      .del(RedisKey.cacheDeviceById(device.id))
-      .del(RedisKey.cacheDeviceByToken(device.token))
-      .exec();
-  }
-
-  /**
    * Updates the properties of an existing device, ensuring ownership validation.
    * Also clears cache after update to reflect changes.
    */
@@ -419,68 +494,6 @@ export class DeviceService implements OnApplicationBootstrap, OnApplicationShutd
   }
 
   /**
-   * Caches device data in Redis for fast retrieval.
-   * Stores both by ID and token to allow lookups from either key.
-   */
-  async cacheDeviceById(id: string): Promise<DeviceData> {
-    const device = await this.deviceRepository.findOne({
-      where: {
-        id,
-      },
-    });
-    if (!device) {
-      throw new NotFoundException(ExceptionMessages.DEVICE_NOT_FOUND);
-    }
-    const deviceData: DeviceData = {
-      id: device.id,
-      userId: device.userId,
-      name: device.name,
-      status: device.status,
-      token: device.token,
-      lastChange: this.getLastChange(device),
-    };
-    const hkey = RedisKey.cacheDeviceById(id);
-    const token2idKey = RedisKey.cacheDeviceByToken(device.token);
-    await this.redisService.redisClient
-      .pipeline()
-      .hset(hkey, deviceData)
-      .expire(hkey, this.deviceCacheTimeout)
-      .setex(token2idKey, this.deviceCacheTimeout, hkey)
-      .exec();
-    return deviceData;
-  }
-
-  /**
-   * Caches device data in Redis using the token as key.
-   * This allows for fast retrieval of device information by its unique token.
-   */
-  async cacheDeviceByToken(token: string): Promise<DeviceData> {
-    const device = await this.deviceRepository.findOne({
-      where: {
-        token,
-      },
-    });
-    if (!device) throw new NotFoundException(ExceptionMessages.DEVICE_TOKEN_NOT_AVAILABLE);
-    const deviceData: DeviceData = {
-      id: device.id,
-      token: device.token,
-      userId: device.userId,
-      name: device.name,
-      status: device.status,
-      lastChange: this.getLastChange(device),
-    };
-    const hkey = RedisKey.cacheDeviceById(device.id);
-    const token2idKey = RedisKey.cacheDeviceByToken(device.token);
-    await this.redisService.redisClient
-      .pipeline()
-      .hset(hkey, deviceData)
-      .expire(hkey, this.deviceCacheTimeout)
-      .setex(token2idKey, this.deviceCacheTimeout, hkey)
-      .exec();
-    return deviceData;
-  }
-
-  /**
    * Retrieves a device from Redis cache using its token.
    * If not found in cache, fetches it from DB and caches the result.
    */
@@ -509,7 +522,7 @@ export class DeviceService implements OnApplicationBootstrap, OnApplicationShutd
           if (typeof key !== 'string') continue;
           if (validKeys[key]) data[key] = value;
         }
-        deviceData = validateInstance(DeviceDataDto, data);
+        deviceData = validateInstance(DeviceDataDto, { ...data, lastChange: data.lastChange || null });
       } else {
         // If cache miss, fallback to DB and cache the result
         deviceData = await this.cacheDeviceByToken(token);
@@ -536,7 +549,7 @@ export class DeviceService implements OnApplicationBootstrap, OnApplicationShutd
         // query DB and redis cache
         dvData = await this.cacheDeviceById(id);
       } else {
-        dvData = validateInstance(DeviceDataDto, redisCache);
+        dvData = validateInstance(DeviceDataDto, { ...redisCache, lastChange: redisCache.lastChange || null });
       }
       // local cache
       await this.cache.set(LocalCacheKey.cacheDeviceById(id), dvData, 60_000);

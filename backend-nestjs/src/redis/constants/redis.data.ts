@@ -23,6 +23,7 @@ declare module 'ioredis' {
      * return 1 if set newer, return 0 if not change
      */
     setNewerDatetime(key: string, value: string, ttlSecond: number): Promise<number>;
+    getTelemetryFromQueue(sourceQueue: string, processingQueue: string, count: number): Promise<string[]>;
   }
 }
 

@@ -4,6 +4,7 @@ import { TelemetryScopeEnum } from '../data/common.enum';
 
 export class RedisKey {
   static readonly telemetryQueue = 'telemetry:queue';
+  static readonly telemetryProcessingQueue = 'tl:pc:queue';
   static userDeleted(userId: string): string {
     return `user:del:${userId}`;
   }

@@ -11,4 +11,7 @@ export class LocalCacheKey {
   static cacheDeviceByToken(deviceToken: string): string {
     return `dvtk:${deviceToken}`;
   }
+  static validateDeviceCache(deviceId: string): string {
+    return `val:dv:${deviceId}`;
+  }
 }

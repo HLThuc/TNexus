@@ -8,13 +8,19 @@ import { TelemetryMetricObjType } from '@/telemetry/constants/telemetry.data';
 import { TelemetryBufferDto } from '@/telemetry/dto/telemetry.dto';
 import { DeviceLatestMetric } from '@/telemetry/entities/device-latest-metric.entity';
 import { Telemetry } from '@/telemetry/entities/telemetry.entity';
-import { Injectable, InternalServerErrorException, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import {
+  Injectable,
+  InternalServerErrorException,
+  Logger,
+  OnApplicationBootstrap,
+  OnApplicationShutdown,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm/browser';
 
 @Injectable()
-export class TelemetryWorkerService implements OnModuleInit, OnModuleDestroy {
+export class TelemetryWorkerService implements OnApplicationBootstrap, OnApplicationShutdown {
   private logger = new Logger(TelemetryWorkerService.name);
   private timer?: NodeJS.Timeout;
   private flushBatchSize: number = 500;
@@ -24,6 +30,40 @@ export class TelemetryWorkerService implements OnModuleInit, OnModuleDestroy {
   private idxExecutionCb = async () => {
     await this.indexTelemetryHash();
   };
+  private luaGetTelemetryFromQueue = `
+  local queue = KEYS[1]
+    local processingQueue = KEYS[2]
+    local count = tonumber(ARGV[1])
+
+    if not count or count <= 0 then
+      return {}
+    end
+
+    -- Get items from processingQueue (left get)
+    local items = redis.call("LRANGE", processingQueue, 0, count - 1)
+
+    if #items > 0 then
+        -- Return items and their quantity
+        return items
+    else
+        -- Move items from queue to processingQueue
+        local popRes = redis.call("LMPOP", 1, queue, "LEFT", "COUNT", count)
+        
+        if popRes == nil or popRes == false then
+          return {}
+        end
+
+        local movedItems = popRes[2]
+        if movedItems == nil or #movedItems == 0 then
+          return {}
+        end
+        redis.call("RPUSH", processingQueue, unpack(movedItems))
+        
+        -- Return the moved items and their quantity
+        return movedItems
+    end
+  `;
+
   constructor(
     private readonly configService: ConfigService,
     private readonly redisService: RedisService,
@@ -33,7 +73,7 @@ export class TelemetryWorkerService implements OnModuleInit, OnModuleDestroy {
     private readonly deviceLatestMetricRepository: Repository<DeviceLatestMetric>,
   ) {}
 
-  async onModuleInit() {
+  async onApplicationBootstrap() {
     this.flushBatchSize = +this.configService.get<number>('TELEMETRY_BATCH_SIZE', 500);
     this.flushIntervalSecond = +this.configService.get<number>('TELEMETRY_FLUSH_INTERVAL_SEC', 30);
     this.flushRetryTime = +this.configService.get<number>('TELEMETRY_FLUSH_RETRY_TIME', 3);
@@ -56,9 +96,13 @@ export class TelemetryWorkerService implements OnModuleInit, OnModuleDestroy {
       }
     });
     await this.redisService.subscribeOnReadyEvent('telemetry', this.idxExecutionCb);
+    this.redisService.redisTlClient.defineCommand('getTelemetryFromQueue', {
+      lua: this.luaGetTelemetryFromQueue,
+      numberOfKeys: 2,
+    });
   }
 
-  onModuleDestroy() {
+  onApplicationShutdown() {
     if (this.timer) clearInterval(this.timer);
     this.redisService.unsubscribeOnReadyEvent('telemetry', this.idxExecutionCb);
   }
@@ -255,19 +299,17 @@ export class TelemetryWorkerService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  async flushTelemetryBatch(): Promise<void> {
+  private async flushTelemetryBatch(): Promise<void> {
     // set isFlushing to prevent race condition redis resource
-    const tlRecords = await this.redisService.redisTlClient.lmpop(
-      1,
+    const tlKeys = await this.redisService.redisTlClient.getTelemetryFromQueue(
       RedisKey.telemetryQueue,
-      'LEFT',
-      'COUNT',
+      RedisKey.telemetryProcessingQueue,
       this.flushBatchSize,
     );
-    if (!tlRecords || tlRecords[0] !== RedisKey.telemetryQueue || !tlRecords[1].length) {
+    const count = tlKeys.length;
+    if (!count) {
       return;
     }
-    const tlKeys = tlRecords[1];
     const redisPipeline = this.redisService.redisTlClient.pipeline();
     tlKeys.forEach((tlKey) => {
       redisPipeline.hgetall(tlKey);
@@ -278,7 +320,11 @@ export class TelemetryWorkerService implements OnModuleInit, OnModuleDestroy {
       return;
     }
     const [records, DeviceObj] = this.getFromPipelineRes(results);
-    if (!records.length) return;
+    if (!records.length) {
+      this.logger.error(`unable to handle error batch: ${JSON.stringify(tlKeys)}`);
+      await this.redisService.redisTlClient.ltrim(RedisKey.telemetryProcessingQueue, count, -1);
+      return;
+    }
     const deletedDeviceObj: TelemetryMetricObjType = {};
     const deletedEntities = await this.deviceLatestMetricRepository
       .createQueryBuilder('dlm')
@@ -334,6 +380,7 @@ export class TelemetryWorkerService implements OnModuleInit, OnModuleDestroy {
     }
     const newPipeline = this.redisService.redisTlClient.pipeline();
     newPipeline.del(delKeys);
+    await this.redisService.redisTlClient.ltrim(RedisKey.telemetryProcessingQueue, count, -1);
     tlKeys.forEach((tlKey) => newPipeline.del(tlKey));
     await newPipeline.exec();
     this.logger.log(`Complete processed batch of ${records.length} telemetry.`);

@@ -11,7 +11,6 @@ TASK: Extend the backend E2E test suite, ONE MODULE AT A TIME. Do not refactor a
 - Error messages: assert against `ExceptionMessages.*` from `@/shared/data/common.constant`. Never hardcode English strings.
 - Enums: import `UserRoleEnum`, `UserStatusEnum`, etc. from their `@/.../constants/*.data` modules.
 - Async side effects (emails, queues, worker work): when the example uses `await sleep(...)` before asserting Redis/DB, do the same — but only when there is no better signal. Prefer polling helpers when the repo already provides one.
-- Response assertions: `JSON.parse(response.text) as SomeType` with the actual response type imported from the module. Assert `status`/`statusCode` explicitly, and assert the full object shape with `expect.any(String)` etc. — not just `.toBeTruthy()`.
 - Test data: unique per suite, re-runnable, cleaned up by `resetDatabase`.
 - Tests must exercise real dependencies (real PG, real Redis, real Mosquitto). No mocking.
 

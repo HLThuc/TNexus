@@ -76,7 +76,7 @@ describe('Telemetry (e2e)', () => {
       .send({ name });
 
     expect(createResponse.statusCode).toBe(201);
-    const created = (JSON.parse(createResponse.text) as DeviceCreateResponse).data;
+    const created = (createResponse.body as DeviceCreateResponse).data;
 
     return { user, userLogin, device: created };
   }
@@ -98,14 +98,14 @@ describe('Telemetry (e2e)', () => {
       });
 
     expect(saveResponse.statusCode).toBe(201);
-    expect(JSON.parse(saveResponse.text) as SuccessResponse).toEqual({ success: true });
+    expect(saveResponse.body as SuccessResponse).toEqual({ success: true });
 
     const latestResponse = await api()
       .get(`/api/v1/telemetry/devices/${device.id}/latest`)
       .set('Authorization', `Bearer ${userLogin.accessToken}`);
 
     expect(latestResponse.statusCode).toBe(200);
-    const latest = JSON.parse(latestResponse.text) as TelemetryResponse;
+    const latest = latestResponse.body as TelemetryResponse;
     expect(latest.success).toBe(true);
     expect(latest.data).toEqual({
       temperature: { timestamp: expect.any(Number) as number, value: 27.5 },
@@ -148,7 +148,7 @@ describe('Telemetry (e2e)', () => {
       .set('Authorization', `Bearer ${userLogin.accessToken}`);
 
     expect(historyResponse.statusCode).toBe(200);
-    const history = JSON.parse(historyResponse.text) as TelemetryResponse;
+    const history = historyResponse.body as TelemetryResponse;
     expect(history.success).toBe(true);
 
     const historyData = history.data as TelemetryHistoryData;
@@ -172,7 +172,7 @@ describe('Telemetry (e2e)', () => {
       .set('Authorization', `Bearer ${userLogin.accessToken}`);
 
     expect(latestResponse1.statusCode).toBe(200);
-    expect(JSON.parse(latestResponse1.text) as TelemetryResponse).toEqual({
+    expect(latestResponse1.body as TelemetryResponse).toEqual({
       data: { temperature: { timestamp: expect.any(Number) as number, value: 30 } },
       success: true,
     });
@@ -212,14 +212,14 @@ describe('Telemetry (e2e)', () => {
       .set('Authorization', `Bearer ${userLogin.accessToken}`);
 
     expect(deleteResponse.statusCode).toBe(200);
-    expect(JSON.parse(deleteResponse.text) as SuccessResponse).toEqual({ success: true });
+    expect(deleteResponse.body as SuccessResponse).toEqual({ success: true });
 
     const latestResponse = await api()
       .get(`/api/v1/telemetry/devices/${device.id}/latest`)
       .set('Authorization', `Bearer ${userLogin.accessToken}`);
 
     expect(latestResponse.statusCode).toBe(200);
-    const latest = JSON.parse(latestResponse.text) as TelemetryResponse;
+    const latest = latestResponse.body as TelemetryResponse;
     expect(latest.success).toBe(true);
     expect(latest.data).toEqual({
       battery: { timestamp: expect.any(Number) as number, value: 90 },
@@ -252,14 +252,14 @@ describe('Telemetry (e2e)', () => {
       .send({ data: { temperature: 99 } });
 
     expect(saveResponse.statusCode).toBe(404);
-    expect((JSON.parse(saveResponse.text) as { message: string }).message).toBe(ExceptionMessages.DEVICE_NOT_FOUND);
+    expect((saveResponse.body as { message: string }).message).toBe(ExceptionMessages.DEVICE_NOT_FOUND);
 
     const latestResponse = await api()
       .get(`/api/v1/telemetry/devices/${owner.device.id}/latest`)
       .set('Authorization', `Bearer ${outsiderLogin.accessToken}`);
 
     expect(latestResponse.statusCode).toBe(404);
-    expect((JSON.parse(latestResponse.text) as { message: string }).message).toBe(ExceptionMessages.DEVICE_NOT_FOUND);
+    expect((latestResponse.body as { message: string }).message).toBe(ExceptionMessages.DEVICE_NOT_FOUND);
   });
 
   it('rejects a history range where endTs is not greater than startTs', async () => {
@@ -275,7 +275,7 @@ describe('Telemetry (e2e)', () => {
       .set('Authorization', `Bearer ${userLogin.accessToken}`);
 
     expect(response.statusCode).toBe(403);
-    expect((JSON.parse(response.text) as { message: string }).message).toBe(ExceptionMessages.END_TS_MUST_GREATER);
+    expect((response.body as { message: string }).message).toBe(ExceptionMessages.END_TS_MUST_GREATER);
   });
 });
 

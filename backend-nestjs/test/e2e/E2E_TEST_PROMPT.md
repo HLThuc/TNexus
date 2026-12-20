@@ -2,11 +2,6 @@ You are working on the TNexus repository (IoT platform: Vue 3 frontend, NestJS 1
 
 TASK: Extend the backend E2E test suite, ONE MODULE AT A TIME. Do not refactor application source code. Do not touch production deployment logic.
 
-The repo already has a working E2E pattern. The file below is the canonical example you MUST follow — same URL base, same helpers, same conventions, same assertion style:
-
-[auth.e2e-spec.ts](auth/auth.e2e-spec.ts)
-[devices.e2e-spec.ts](devices/devices.e2e-spec.ts)
-
 ## Non-negotiable conventions extracted from the example (follow exactly)
 
 - HTTP base URL: `request('http://api.localhost')` — routes are prefixed with `/api/v1/...`. Do NOT use localhost:3000 or supertest against an in-process app.

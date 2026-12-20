@@ -21,7 +21,7 @@ export function parseToken<T>(token: string): T | null {
 export async function login(api: ReturnType<typeof request>, email: string, password: string): Promise<LoginResponse> {
   const response = await api.post('/api/v1/auth/login').send({ email, password });
   expect(response.statusCode).toBe(201);
-  return JSON.parse(response.text) as LoginResponse;
+  return response.body as LoginResponse;
 }
 
 /** Ensure the seeded admin password is active using the forgot/reset password flow. */
@@ -56,5 +56,5 @@ export async function createUser(
   const response = await api.post('/api/v1/users').set('Authorization', `Bearer ${adminAccessToken}`).send(payload);
 
   expect(response.statusCode).toBe(201);
-  return (JSON.parse(response.text) as CreateUserResponse).data;
+  return (response.body as CreateUserResponse).data;
 }

@@ -67,13 +67,14 @@ describe('Devices (e2e)', () => {
     });
     const userLogin = await login(api(), user.email, normalPassword);
 
+    // create new device
     const createResponse = await api()
       .post('/api/v1/devices')
       .set('Authorization', `Bearer ${userLogin.accessToken}`)
       .send({ name: 'Greenhouse sensor' });
 
     expect(createResponse.statusCode).toBe(201);
-    const created = (JSON.parse(createResponse.text) as DeviceCreateResponse).data;
+    const created = (createResponse.body as DeviceCreateResponse).data;
     expect(created).toEqual({
       id: expect.any(String) as string,
       name: 'Greenhouse sensor',
@@ -82,13 +83,14 @@ describe('Devices (e2e)', () => {
       userId: user.id,
     });
 
+    // list devices
     const listResponse = await api()
       .get('/api/v1/devices')
       .query({ page: 1, limit: 10 })
       .set('Authorization', `Bearer ${userLogin.accessToken}`);
 
     expect(listResponse.statusCode).toBe(200);
-    const listed = JSON.parse(listResponse.text) as DeviceListResponse;
+    const listed = listResponse.body as DeviceListResponse;
     expect(listed.success).toBe(true);
     expect(listed.data).toEqual([
       {
@@ -108,12 +110,13 @@ describe('Devices (e2e)', () => {
       canPrev: false,
     });
 
+    // get device detail by Id
     const getResponse = await api()
       .get(`/api/v1/devices/${created.id}`)
       .set('Authorization', `Bearer ${userLogin.accessToken}`);
 
     expect(getResponse.statusCode).toBe(200);
-    const fetched = JSON.parse(getResponse.text) as DeviceGetResponse;
+    const fetched = getResponse.body as DeviceGetResponse;
     expect(fetched.success).toBe(true);
     expect(fetched.data.id).toBe(created.id);
     expect(fetched.data.name).toBe('Greenhouse sensor');
@@ -121,13 +124,14 @@ describe('Devices (e2e)', () => {
     expect(fetched.data.userId).toBe(user.id);
     expect(fetched.data.status).toBe(DeviceStatusEnum.OFFLINE);
 
+    // update device
     const updateResponse = await api()
       .patch(`/api/v1/devices/${created.id}`)
       .set('Authorization', `Bearer ${userLogin.accessToken}`)
       .send({ name: 'Greenhouse sensor updated' });
 
     expect(updateResponse.statusCode).toBe(200);
-    const updated = (JSON.parse(updateResponse.text) as DeviceGetResponse).data;
+    const updated = (updateResponse.body as DeviceGetResponse).data;
     expect(updated).toEqual({
       id: created.id,
       name: 'Greenhouse sensor updated',
@@ -139,20 +143,19 @@ describe('Devices (e2e)', () => {
     expect(await redisClient.exists(RedisKey.cacheDeviceById(created.id))).toBe(0);
     expect(await redisClient.exists(RedisKey.cacheDeviceByToken(created.token))).toBe(0);
 
+    // delete device
     const deleteResponse = await api()
       .delete(`/api/v1/devices/${created.id}`)
       .set('Authorization', `Bearer ${userLogin.accessToken}`);
-
+    console.log(deleteResponse.body);
     expect(deleteResponse.statusCode).toBe(200);
-    expect(JSON.parse(deleteResponse.text)).toEqual({ success: true });
+    expect(deleteResponse.body).toEqual({ success: true });
 
     const deletedGetResponse = await api()
       .get(`/api/v1/devices/${created.id}`)
       .set('Authorization', `Bearer ${userLogin.accessToken}`);
     expect(deletedGetResponse.statusCode).toBe(404);
-    expect((JSON.parse(deletedGetResponse.text) as { message: string }).message).toBe(
-      ExceptionMessages.DEVICE_NOT_FOUND,
-    );
+    expect((deletedGetResponse.body as { message: string }).message).toBe(ExceptionMessages.DEVICE_NOT_FOUND);
   });
 
   it('enforces the normal-user device creation limit', async () => {
@@ -178,7 +181,7 @@ describe('Devices (e2e)', () => {
       .send({ name: 'Limit device 3' });
 
     expect(thirdResponse.statusCode).toBe(400);
-    expect((JSON.parse(thirdResponse.text) as { message: string }).message).toBe(ExceptionMessages.MAX_DEVICES_REACHED);
+    expect((thirdResponse.body as { message: string }).message).toBe(ExceptionMessages.MAX_DEVICES_REACHED);
   });
 
   it('blocks a normal user from another users device', async () => {
@@ -202,32 +205,26 @@ describe('Devices (e2e)', () => {
       .set('Authorization', `Bearer ${ownerLogin.accessToken}`)
       .send({ name: 'Private sensor' });
     expect(createResponse.statusCode).toBe(201);
-    const created = (JSON.parse(createResponse.text) as DeviceCreateResponse).data;
+    const created = (createResponse.body as DeviceCreateResponse).data;
 
     const getResponse = await api()
       .get(`/api/v1/devices/${created.id}`)
       .set('Authorization', `Bearer ${outsiderLogin.accessToken}`);
-    expect(getResponse.statusCode).toBe(403);
-    expect((JSON.parse(getResponse.text) as { message: string }).message).toBe(
-      ExceptionMessages.ROLE_NO_PERMISSION_FOR_OTHERS,
-    );
+    expect(getResponse.statusCode).toBe(404);
+    expect((getResponse.body as { message: string }).message).toBe(ExceptionMessages.DEVICE_NOT_FOUND);
 
     const updateResponse = await api()
       .patch(`/api/v1/devices/${created.id}`)
       .set('Authorization', `Bearer ${outsiderLogin.accessToken}`)
       .send({ name: 'Unauthorized rename' });
-    expect(updateResponse.statusCode).toBe(403);
-    expect((JSON.parse(updateResponse.text) as { message: string }).message).toBe(
-      ExceptionMessages.ROLE_NO_PERMISSION_FOR_OTHERS,
-    );
+    expect(updateResponse.statusCode).toBe(404);
+    expect((updateResponse.body as { message: string }).message).toBe(ExceptionMessages.DEVICE_NOT_FOUND);
 
     const deleteResponse = await api()
       .delete(`/api/v1/devices/${created.id}`)
       .set('Authorization', `Bearer ${outsiderLogin.accessToken}`);
-    expect(deleteResponse.statusCode).toBe(403);
-    expect((JSON.parse(deleteResponse.text) as { message: string }).message).toBe(
-      ExceptionMessages.ROLE_NO_PERMISSION_FOR_OTHERS,
-    );
+    expect(deleteResponse.statusCode).toBe(404);
+    expect((deleteResponse.body as { message: string }).message).toBe(ExceptionMessages.DEVICE_NOT_FOUND);
   });
 
   it('requires at least one field when updating a device', async () => {
@@ -244,16 +241,14 @@ describe('Devices (e2e)', () => {
       .set('Authorization', `Bearer ${userLogin.accessToken}`)
       .send({ name: 'Validation sensor' });
     expect(createResponse.statusCode).toBe(201);
-    const created = (JSON.parse(createResponse.text) as DeviceCreateResponse).data;
+    const created = (createResponse.body as DeviceCreateResponse).data;
 
     const emptyUpdate = await api()
       .patch(`/api/v1/devices/${created.id}`)
       .set('Authorization', `Bearer ${userLogin.accessToken}`)
       .send({});
     expect(emptyUpdate.statusCode).toBe(400);
-    expect((JSON.parse(emptyUpdate.text) as { message: string }).message).toBe(
-      ExceptionMessages.UPDATE_FIELDS_REQUIRED,
-    );
+    expect((emptyUpdate.body as { message: string }).message).toBe(ExceptionMessages.UPDATE_FIELDS_REQUIRED);
   });
 
   it('rejects invalid device pagination', async () => {

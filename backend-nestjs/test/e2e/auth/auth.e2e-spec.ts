@@ -43,9 +43,7 @@ describe('Auth (e2e)', () => {
       password: adminPassword,
     });
     expect(response.status).toBe(400);
-    expect((JSON.parse(response.text) as { message: string })?.message).toBe(
-      ExceptionMessages.MUST_CHANGE_PASSWORD_FIRST,
-    );
+    expect((response.body as { message: string })?.message).toBe(ExceptionMessages.MUST_CHANGE_PASSWORD_FIRST);
   });
 
   it('reset password', async () => {
@@ -70,7 +68,7 @@ describe('Auth (e2e)', () => {
     });
 
     expect(response.status).toBe(201);
-    const resData = JSON.parse(response.text) as LoginResponse;
+    const resData = response.body as LoginResponse;
     expect(resData).toEqual({
       accessToken: expect.any(String) as string,
       refreshToken: expect.any(String) as string,
@@ -115,7 +113,7 @@ describe('Auth (e2e)', () => {
     };
     const response = await api().post('/api/v1/auth/register').send(payload);
     expect(response.statusCode).toBe(400);
-    expect((JSON.parse(response.text) as { message: string }).message).toBe(ExceptionMessages.OTP_EXPIRED);
+    expect((response.body as { message: string }).message).toBe(ExceptionMessages.OTP_EXPIRED);
 
     const otpResponse = await api().post('/api/v1/auth/send-otp').send({ email: userEmail });
     expect(otpResponse.statusCode).toBe(201);

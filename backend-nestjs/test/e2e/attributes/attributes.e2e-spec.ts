@@ -64,7 +64,7 @@ describe('Attributes (e2e)', () => {
       .send({ name });
 
     expect(createResponse.statusCode).toBe(201);
-    const device = (JSON.parse(createResponse.text) as DeviceCreateResponse).data;
+    const device = (createResponse.body as DeviceCreateResponse).data;
 
     return { userLogin, device };
   }
@@ -77,7 +77,7 @@ describe('Attributes (e2e)', () => {
     const initialResponse = await api().get(path).set('Authorization', `Bearer ${userLogin.accessToken}`);
 
     expect(initialResponse.statusCode).toBe(200);
-    expect(JSON.parse(initialResponse.text) as AttributeResponse).toEqual({ success: true, data: {} });
+    expect(initialResponse.body as AttributeResponse).toEqual({ success: true, data: {} });
 
     // save attributes
     const saveResponse = await api()
@@ -92,7 +92,7 @@ describe('Attributes (e2e)', () => {
     const getResponse = await api().get(path).set('Authorization', `Bearer ${userLogin.accessToken}`);
 
     expect(getResponse.statusCode).toBe(200);
-    const attributes = JSON.parse(getResponse.text) as AttributeResponse;
+    const attributes = getResponse.body as AttributeResponse;
     expect(attributes.success).toBe(true);
     expect(attributes.data).toEqual({
       status: { value: 'ready', timestamp: expect.any(Number) as number },
@@ -107,7 +107,7 @@ describe('Attributes (e2e)', () => {
       .set('Authorization', `Bearer ${userLogin.accessToken}`);
 
     expect(filteredResponse.statusCode).toBe(200);
-    const filtered = JSON.parse(filteredResponse.text) as AttributeResponse;
+    const filtered = filteredResponse.body as AttributeResponse;
     expect(filtered.success).toBe(true);
     expect(Object.keys(filtered.data).sort()).toEqual(['config', 'status']);
     expect(filtered.data.status.value).toBe('ready');
@@ -120,7 +120,7 @@ describe('Attributes (e2e)', () => {
       .send({ data: { status: 'active' } });
 
     expect(updateResponse.statusCode).toBe(201);
-    expect(JSON.parse(updateResponse.text) as SuccessResponse).toEqual({ success: true });
+    expect(updateResponse.body as SuccessResponse).toEqual({ success: true });
 
     // get last update attribute
     const updatedResponse = await api()
@@ -129,7 +129,7 @@ describe('Attributes (e2e)', () => {
       .set('Authorization', `Bearer ${userLogin.accessToken}`);
 
     expect(updatedResponse.statusCode).toBe(200);
-    const updatedAttributes = JSON.parse(updatedResponse.text) as AttributeResponse;
+    const updatedAttributes = updatedResponse.body as AttributeResponse;
     expect(updatedAttributes.success).toBe(true);
     expect(updatedAttributes.data.status).toEqual({ value: 'active', timestamp: expect.any(Number) as number });
     expect(updatedAttributes.data.status.timestamp).toBeGreaterThan(attributes.data.status.timestamp);
@@ -141,12 +141,12 @@ describe('Attributes (e2e)', () => {
       .set('Authorization', `Bearer ${userLogin.accessToken}`);
 
     expect(deleteResponse.statusCode).toBe(200);
-    expect(JSON.parse(deleteResponse.text) as SuccessResponse).toEqual({ success: true });
+    expect(deleteResponse.body as SuccessResponse).toEqual({ success: true });
 
     const afterDeleteResponse = await api().get(path).set('Authorization', `Bearer ${userLogin.accessToken}`);
 
     expect(afterDeleteResponse.statusCode).toBe(200);
-    expect(JSON.parse(afterDeleteResponse.text) as AttributeResponse).toEqual({
+    expect(afterDeleteResponse.body as AttributeResponse).toEqual({
       success: true,
       data: { temperature: { value: 24.5, timestamp: expect.any(Number) as number } },
     });
@@ -171,13 +171,13 @@ describe('Attributes (e2e)', () => {
       .send({ data: { status: 'unauthorized' } });
 
     expect(saveResponse.statusCode).toBe(404);
-    expect((JSON.parse(saveResponse.text) as { message: string }).message).toBe(ExceptionMessages.DEVICE_NOT_FOUND);
+    expect((saveResponse.body as { message: string }).message).toBe(ExceptionMessages.DEVICE_NOT_FOUND);
 
     // try to get
     const getResponse = await api().get(path).set('Authorization', `Bearer ${outsiderLogin.accessToken}`);
 
     expect(getResponse.statusCode).toBe(404);
-    expect((JSON.parse(getResponse.text) as { message: string }).message).toBe(ExceptionMessages.DEVICE_NOT_FOUND);
+    expect((getResponse.body as { message: string }).message).toBe(ExceptionMessages.DEVICE_NOT_FOUND);
 
     // try to delete
     const deleteResponse = await api()
@@ -186,7 +186,7 @@ describe('Attributes (e2e)', () => {
       .set('Authorization', `Bearer ${outsiderLogin.accessToken}`);
 
     expect(deleteResponse.statusCode).toBe(404);
-    expect((JSON.parse(deleteResponse.text) as { message: string }).message).toBe(ExceptionMessages.DEVICE_NOT_FOUND);
+    expect((deleteResponse.body as { message: string }).message).toBe(ExceptionMessages.DEVICE_NOT_FOUND);
   });
 });
 

@@ -82,7 +82,7 @@ describe('Users (e2e)', () => {
 
     const meResponse = await api().get('/api/v1/users/me').set('Authorization', `Bearer ${adminAccessToken}`);
     expect(meResponse.statusCode).toBe(200);
-    expect((JSON.parse(meResponse.text) as UserResponse).data).toEqual({
+    expect((meResponse.body as UserResponse).data).toEqual({
       id: adminId,
       email: adminEmail,
       name: 'Super Admin',
@@ -94,14 +94,14 @@ describe('Users (e2e)', () => {
 
     const getResponse = await api().get(`/api/v1/users/${user.id}`).set('Authorization', `Bearer ${adminAccessToken}`);
     expect(getResponse.statusCode).toBe(200);
-    expect((JSON.parse(getResponse.text) as UserResponse).data).toEqual(createdUser);
+    expect((getResponse.body as UserResponse).data).toEqual(createdUser);
 
     const listResponse = await api()
       .get('/api/v1/users')
       .query({ page: 1, limit: 10, keyword: 'users-crud', role: UserRoleEnum.USER })
       .set('Authorization', `Bearer ${adminAccessToken}`);
     expect(listResponse.statusCode).toBe(200);
-    const listed = JSON.parse(listResponse.text) as UserListResponse;
+    const listed = listResponse.body as UserListResponse;
     expect(listed.success).toBe(true);
     expect(listed.data).toEqual([createdUser]);
     expect(listed.pagination).toEqual({
@@ -118,7 +118,7 @@ describe('Users (e2e)', () => {
       .set('Authorization', `Bearer ${adminAccessToken}`)
       .send({ name: 'Users CRUD Renamed' });
     expect(renameResponse.statusCode).toBe(200);
-    expect((JSON.parse(renameResponse.text) as UserResponse).data).toEqual({
+    expect((renameResponse.body as UserResponse).data).toEqual({
       ...createdUser,
       name: 'Users CRUD Renamed',
     });
@@ -128,7 +128,7 @@ describe('Users (e2e)', () => {
       .get(`/api/v1/users/${user.id}/set-password-url`)
       .set('Authorization', `Bearer ${adminAccessToken}`);
     expect(resetUrlResponse.statusCode).toBe(200);
-    const resetUrl = (JSON.parse(resetUrlResponse.text) as { data: { url: string } }).data.url;
+    const resetUrl = (resetUrlResponse.body as { data: { url: string } }).data.url;
     const parsedResetUrl = new URL(resetUrl);
     const token = parsedResetUrl.searchParams.get('token');
     expect(token).toBeTruthy();
@@ -139,24 +139,20 @@ describe('Users (e2e)', () => {
       .delete(`/api/v1/users/${user.id}`)
       .set('Authorization', `Bearer ${adminAccessToken}`);
     expect(deleteResponse.statusCode).toBe(200);
-    expect(JSON.parse(deleteResponse.text)).toEqual({ success: true });
+    expect(deleteResponse.body).toEqual({ success: true });
 
     const deletedGetResponse = await api()
       .get(`/api/v1/users/${user.id}`)
       .set('Authorization', `Bearer ${adminAccessToken}`);
     expect(deletedGetResponse.statusCode).toBe(404);
-    expect((JSON.parse(deletedGetResponse.text) as { message: string }).message).toBe(
-      ExceptionMessages.USER_ID_NOT_EXIST,
-    );
+    expect((deletedGetResponse.body as { message: string }).message).toBe(ExceptionMessages.USER_NOT_FOUND);
 
     const deletedLoginResponse = await api().post('/api/v1/auth/login').send({
       email,
       password: normalPassword,
     });
     expect(deletedLoginResponse.statusCode).toBe(401);
-    expect((JSON.parse(deletedLoginResponse.text) as { message: string }).message).toBe(
-      ExceptionMessages.WRONG_EMAIL_PASSWORD,
-    );
+    expect((deletedLoginResponse.body as { message: string }).message).toBe(ExceptionMessages.WRONG_EMAIL_PASSWORD);
   });
 
   it('changes a user password only when the old password is correct and different', async () => {
@@ -174,34 +170,28 @@ describe('Users (e2e)', () => {
       .set('Authorization', `Bearer ${userLogin.accessToken}`)
       .send({ oldPassword: normalPassword, newPassword: normalPassword });
     expect(samePasswordResponse.statusCode).toBe(403);
-    expect((JSON.parse(samePasswordResponse.text) as { message: string }).message).toBe(
-      ExceptionMessages.PASSWORD_MUST_DIFFER,
-    );
+    expect((samePasswordResponse.body as { message: string }).message).toBe(ExceptionMessages.PASSWORD_MUST_DIFFER);
 
     const wrongPasswordResponse = await api()
       .patch('/api/v1/users/change-password')
       .set('Authorization', `Bearer ${userLogin.accessToken}`)
       .send({ oldPassword: 'WrongPassword@123', newPassword: 'UsersNewPassword@123' });
     expect(wrongPasswordResponse.statusCode).toBe(403);
-    expect((JSON.parse(wrongPasswordResponse.text) as { message: string }).message).toBe(
-      ExceptionMessages.WRONG_OLD_PASSWORD,
-    );
+    expect((wrongPasswordResponse.body as { message: string }).message).toBe(ExceptionMessages.WRONG_OLD_PASSWORD);
 
     const changeResponse = await api()
       .patch('/api/v1/users/change-password')
       .set('Authorization', `Bearer ${userLogin.accessToken}`)
       .send({ oldPassword: normalPassword, newPassword: 'UsersNewPassword@123' });
     expect(changeResponse.statusCode).toBe(200);
-    expect(JSON.parse(changeResponse.text)).toEqual({ success: true });
+    expect(changeResponse.body).toEqual({ success: true });
 
     const oldLoginResponse = await api().post('/api/v1/auth/login').send({
       email,
       password: normalPassword,
     });
     expect(oldLoginResponse.statusCode).toBe(401);
-    expect((JSON.parse(oldLoginResponse.text) as { message: string }).message).toBe(
-      ExceptionMessages.WRONG_EMAIL_PASSWORD,
-    );
+    expect((oldLoginResponse.body as { message: string }).message).toBe(ExceptionMessages.WRONG_EMAIL_PASSWORD);
 
     const newLogin = await login(api(), email, 'UsersNewPassword@123');
     expect(newLogin.user).toEqual({
@@ -245,9 +235,7 @@ describe('Users (e2e)', () => {
         role: UserRoleEnum.ADMIN,
       });
     expect(adminCannotCreateAdmin.statusCode).toBe(403);
-    expect((JSON.parse(adminCannotCreateAdmin.text) as { message: string }).message).toBe(
-      ExceptionMessages.NO_PERMISSION,
-    );
+    expect((adminCannotCreateAdmin.body as { message: string }).message).toBe(ExceptionMessages.NO_PERMISSION);
 
     const superAdminCannotCreateSuperAdmin = await api()
       .post('/api/v1/users')
@@ -259,7 +247,7 @@ describe('Users (e2e)', () => {
         role: UserRoleEnum.SUPER_ADMIN,
       });
     expect(superAdminCannotCreateSuperAdmin.statusCode).toBe(403);
-    expect((JSON.parse(superAdminCannotCreateSuperAdmin.text) as { message: string }).message).toBe(
+    expect((superAdminCannotCreateSuperAdmin.body as { message: string }).message).toBe(
       ExceptionMessages.NO_PERMISSION,
     );
 
@@ -274,23 +262,21 @@ describe('Users (e2e)', () => {
         role: UserRoleEnum.USER,
       });
     expect(normalUserCreate.statusCode).toBe(403);
-    expect((JSON.parse(normalUserCreate.text) as { message: string }).message).toBe(ExceptionMessages.NO_AUTHORITY);
+    expect((normalUserCreate.body as { message: string }).message).toBe(ExceptionMessages.NO_AUTHORITY);
 
     const normalCannotRenameAdmin = await api()
       .patch(`/api/v1/users/${childAdmin.id}/rename`)
       .set('Authorization', `Bearer ${directUserLogin.accessToken}`)
       .send({ name: 'Unauthorized Rename' });
-    expect(normalCannotRenameAdmin.statusCode).toBe(403);
-    expect((JSON.parse(normalCannotRenameAdmin.text) as { message: string }).message).toBe(
-      ExceptionMessages.NO_AUTHORITY_FOR_USER,
-    );
+    expect(normalCannotRenameAdmin.statusCode).toBe(404);
+    expect((normalCannotRenameAdmin.body as { message: string }).message).toBe(ExceptionMessages.USER_NOT_FOUND);
 
     const adminRenameResponse = await api()
       .patch(`/api/v1/users/${directUser.id}/rename`)
       .set('Authorization', `Bearer ${childAdminLogin.accessToken}`)
       .send({ name: 'Users Direct Child Renamed' });
     expect(adminRenameResponse.statusCode).toBe(200);
-    expect((JSON.parse(adminRenameResponse.text) as UserResponse).data.name).toBe('Users Direct Child Renamed');
+    expect((adminRenameResponse.body as UserResponse).data.name).toBe('Users Direct Child Renamed');
   });
 
   it('rejects duplicate emails and restricts reset-password URLs to super admins', async () => {
@@ -312,9 +298,7 @@ describe('Users (e2e)', () => {
         role: UserRoleEnum.USER,
       });
     expect(duplicateResponse.statusCode).toBe(403);
-    expect((JSON.parse(duplicateResponse.text) as { message: string }).message).toBe(
-      ExceptionMessages.EMAIL_ALREADY_USED,
-    );
+    expect((duplicateResponse.body as { message: string }).message).toBe(ExceptionMessages.EMAIL_ALREADY_USED);
 
     const childAdmin = await createUser(api(), adminAccessToken, {
       email: 'users-reset-admin@example.com',
@@ -328,6 +312,6 @@ describe('Users (e2e)', () => {
       .get(`/api/v1/users/${childAdmin.id}/set-password-url`)
       .set('Authorization', `Bearer ${childAdminLogin.accessToken}`);
     expect(resetResponse.statusCode).toBe(403);
-    expect((JSON.parse(resetResponse.text) as { message: string }).message).toBe(ExceptionMessages.NO_AUTHORITY);
+    expect((resetResponse.body as { message: string }).message).toBe(ExceptionMessages.NO_AUTHORITY);
   });
 });

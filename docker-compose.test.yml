@@ -211,11 +211,8 @@ services:
     environment:
       - BACKEND_USERNAME=${MQTT_BACKEND_USERNAME:-backendAdmin}
       - BACKEND_PASSWORD=${MQTT_BACKEND_PASSWORD}
-    expose:
-      - 1883
-      - 9001
     ports:
-      - "8883:8883"
+      - "1883:1883"
     volumes:
       - ./mosquitto/certs:/mosquitto/certs:ro
       - ./mosquitto/configs/dev/mosquitto.conf:/mosquitto/config/mosquitto.conf

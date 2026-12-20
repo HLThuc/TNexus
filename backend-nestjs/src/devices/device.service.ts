@@ -24,6 +24,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
+import { isDate } from 'class-validator';
 import { clearTimeout, setTimeout } from 'timers';
 import { Repository } from 'typeorm';
 import { DataSource } from 'typeorm/browser';
@@ -111,30 +112,19 @@ export class DeviceService implements OnApplicationBootstrap, OnApplicationShutd
     }
   }
 
-  private async validateCachedData(device: DeviceData): Promise<void> {
-    if (!device.lastChange) return;
-    // local cache
-    let changedDate: string | null | undefined = await this.cache.get<string | null>(
-      LocalCacheKey.validateDeviceCache(device.id),
-    );
-    // lastChange is null (local cache available)
-    if (changedDate === null) {
-      return;
-    } else {
-      // local cache miss -> get from redis
-      changedDate = await this.redisService.get(RedisKey.deviceChanged(device.id));
-      // save local cache with short ttl
-      await this.cache.set(LocalCacheKey.validateDeviceCache(device.id), changedDate, 15_000);
-      if (!changedDate) return;
-    }
+  private async validateCachedData(device: DeviceData): Promise<boolean> {
+    if (!device.lastChange) return true;
+    const changedDate = await this.redisService.get(RedisKey.deviceChanged(device.id));
+    if (!changedDate) return true;
     if (new Date(device.lastChange) < new Date(changedDate)) {
       await Promise.all([
         this.deleteCache(device),
         this.cache.del(LocalCacheKey.cacheDeviceById(device.id)),
         this.cache.del(LocalCacheKey.cacheDeviceByToken(device.token)),
       ]);
-      throw new ConflictException(ExceptionMessages.DEVICE_DATA_HAS_CHANGED);
+      return false;
     }
+    return true;
   }
 
   private getLastChange(device: Device): string | null {
@@ -190,7 +180,6 @@ export class DeviceService implements OnApplicationBootstrap, OnApplicationShutd
       .del(RedisKey.cacheDeviceById(device.id))
       .del(RedisKey.cacheDeviceByToken(device.token))
       .exec();
-    await this.redisService.get(RedisKey.deviceChanged(device.id));
   }
 
   /**
@@ -395,13 +384,13 @@ export class DeviceService implements OnApplicationBootstrap, OnApplicationShutd
     const newName = payload.name || device.name;
     const newUserId = payload.userId || device.userId;
     if (newName === device.name && newUserId === device.userId) return device;
+    const updatedAt = new Date();
     // Apply updates to the device
     await this.deviceRepository.update(
       { id: device.id },
-      { ...(payload.name && { name: newName }), ...(payload.userId && { userId: newUserId }) },
+      { ...(payload.name && { name: newName }), ...(payload.userId && { userId: newUserId }), updatedAt },
     );
     // Clear cache after update
-    await this.deleteCache(device);
     if (payload.userId && payload.userId !== device.userId) {
       try {
         await this.redisService.redisClient
@@ -414,14 +403,13 @@ export class DeviceService implements OnApplicationBootstrap, OnApplicationShutd
       }
     }
     try {
-      await Promise.all([
-        this.redisService.publish(RedisChannel.DEVICE_UPDATE_DEL, JSON.stringify({ id, token: device.token })),
-        this.redisService.redisClient.setNewerDatetime(
-          RedisKey.deviceChanged(id),
-          new Date().toISOString(),
-          this.deviceCacheTimeout + 60,
-        ),
-      ]);
+      await this.redisService.redisClient.setNewerDatetime(
+        RedisKey.deviceChanged(id),
+        updatedAt.toISOString(),
+        this.deviceCacheTimeout + 60,
+      );
+      await this.deleteCache(device);
+      await this.redisService.publish(RedisChannel.DEVICE_UPDATE_DEL, JSON.stringify({ id, token: device.token }));
     } catch (err) {
       this.logger.error(`error while processing the device update operation: ${err}`);
     }
@@ -437,23 +425,31 @@ export class DeviceService implements OnApplicationBootstrap, OnApplicationShutd
   async deleteDevice(currentUser: JwtPayload, id: string): Promise<void> {
     const device = await this.validateDeviceOwnership(id, currentUser);
     // Soft-delete the device
-    const res = await this.deviceRepository.softDelete({
-      id: id,
-    });
+    const res = await this.deviceRepository
+      .createQueryBuilder()
+      .softDelete()
+      .where('id = :id', { id })
+      .returning(['deletedAt'])
+      .execute();
     if (res.affected === 0) {
       throw new BadRequestException(ExceptionMessages.DELETE_DEVICE_FAILED);
     }
+    let deletedAt = new Date();
+    if (Array.isArray(res.raw) && res.raw.length > 0) {
+      const raw: unknown = res.raw[0];
+      if (raw && typeof raw === 'object' && typeof isDate(raw['deleted_at'])) {
+        deletedAt = new Date(raw['deleted_at'] as Date);
+      }
+    }
     // Clear cache after deletion
     try {
-      await Promise.all([
-        this.deleteCache(device),
-        this.redisService.publish(RedisChannel.DEVICE_UPDATE_DEL, JSON.stringify({ id, token: device.token })),
-        this.redisService.redisClient.setNewerDatetime(
-          RedisKey.deviceChanged(id),
-          new Date().toISOString(),
-          this.deviceCacheTimeout + 60,
-        ),
-      ]);
+      await this.redisService.redisClient.setNewerDatetime(
+        RedisKey.deviceChanged(id),
+        deletedAt.toISOString(),
+        this.deviceCacheTimeout + 60,
+      );
+      await this.deleteCache(device);
+      await this.redisService.publish(RedisChannel.DEVICE_UPDATE_DEL, JSON.stringify({ id, token: device.token }));
     } catch (err) {
       this.logger.error(`error while processing the device delete operation: ${err}`);
     }
@@ -499,40 +495,47 @@ export class DeviceService implements OnApplicationBootstrap, OnApplicationShutd
    * If not found in cache, fetches it from DB and caches the result.
    */
   async getDeviceCacheByToken(token: string): Promise<DeviceData> {
-    // get local cache
-    let deviceData: DeviceData | null | undefined = await this.cache.get<DeviceData>(
-      LocalCacheKey.cacheDeviceByToken(token),
-    );
-    if (!deviceData) {
-      // local cache miss, get redis cache
-      const redisKey = RedisKey.cacheDeviceByToken(token);
-      const result = await this.redisService.redisClient.getDeviceByToken(redisKey, this.deviceCacheTimeout.toString());
-      const validKeys = {
-        id: true,
-        userId: true,
-        token: true,
-        name: true,
-        status: true,
-        lastChange: true,
-      };
-      if (result && Array.isArray(result)) {
-        const data: Record<string, unknown> = {};
-        for (let i = 0; i < result.length - 1; i += 2) {
-          const key: unknown = result[i];
-          const value: unknown = result[i + 1];
-          if (typeof key !== 'string') continue;
-          if (validKeys[key]) data[key] = value;
+    for (let i = 0; i < 2; ++i) {
+      // get local cache
+      let deviceData: DeviceData | null | undefined = await this.cache.get<DeviceData>(
+        LocalCacheKey.cacheDeviceByToken(token),
+      );
+      if (!deviceData) {
+        // local cache miss, get redis cache
+        const redisKey = RedisKey.cacheDeviceByToken(token);
+        const result = await this.redisService.redisClient.getDeviceByToken(
+          redisKey,
+          this.deviceCacheTimeout.toString(),
+        );
+        const validKeys = {
+          id: true,
+          userId: true,
+          token: true,
+          name: true,
+          status: true,
+          lastChange: true,
+        };
+        if (result && Array.isArray(result)) {
+          const data: Record<string, unknown> = {};
+          for (let i = 0; i < result.length - 1; i += 2) {
+            const key: unknown = result[i];
+            const value: unknown = result[i + 1];
+            if (typeof key !== 'string') continue;
+            if (validKeys[key]) data[key] = value;
+          }
+          deviceData = validateInstance(DeviceDataDto, { ...data, lastChange: data.lastChange || null });
+        } else {
+          // If cache miss, fallback to DB and cache the result
+          deviceData = await this.cacheDeviceByToken(token);
         }
-        deviceData = validateInstance(DeviceDataDto, { ...data, lastChange: data.lastChange || null });
-      } else {
-        // If cache miss, fallback to DB and cache the result
-        deviceData = await this.cacheDeviceByToken(token);
+        // local cache
+        await this.cache.set(LocalCacheKey.cacheDeviceByToken(token), deviceData, 60_000);
       }
-      // local cache
-      await this.cache.set(LocalCacheKey.cacheDeviceByToken(token), deviceData, 60_000);
+      const isValidCache = await this.validateCachedData(deviceData);
+      if (!isValidCache) continue;
+      return deviceData;
     }
-    await this.validateCachedData(deviceData);
-    return deviceData;
+    throw new ConflictException(ExceptionMessages.DEVICE_DATA_HAS_CHANGED);
   }
 
   /**
@@ -540,24 +543,28 @@ export class DeviceService implements OnApplicationBootstrap, OnApplicationShutd
    * If not found in cache, fetches it from DB and caches the result.
    */
   async getDeviceCacheById(id: string): Promise<DeviceData> {
-    // get local cache
-    let dvData: DeviceData | null | undefined = await this.cache.get<DeviceData>(LocalCacheKey.cacheDeviceById(id));
-    if (!dvData) {
-      // get redis cache
-      const redisKey = RedisKey.cacheDeviceById(id);
-      const redisCache = await this.redisService.hgetallEx(redisKey, this.deviceCacheTimeout);
-      if (!redisCache || !Object.keys(redisCache).length) {
-        // query DB and redis cache
-        dvData = await this.cacheDeviceById(id);
-      } else {
-        dvData = validateInstance(DeviceDataDto, { ...redisCache, lastChange: redisCache.lastChange || null });
+    for (let i = 0; i < 2; ++i) {
+      // get local cache
+      let dvData: DeviceData | null | undefined = await this.cache.get<DeviceData>(LocalCacheKey.cacheDeviceById(id));
+      if (!dvData) {
+        // get redis cache
+        const redisKey = RedisKey.cacheDeviceById(id);
+        const redisCache = await this.redisService.hgetallEx(redisKey, this.deviceCacheTimeout);
+        if (!redisCache || !Object.keys(redisCache).length) {
+          // query DB and redis cache
+          dvData = await this.cacheDeviceById(id);
+        } else {
+          dvData = validateInstance(DeviceDataDto, { ...redisCache, lastChange: redisCache.lastChange || null });
+        }
+        // local cache
+        await this.cache.set(LocalCacheKey.cacheDeviceById(id), dvData, 60_000);
       }
-      // local cache
-      await this.cache.set(LocalCacheKey.cacheDeviceById(id), dvData, 60_000);
+      // validate version
+      const isValidCache = await this.validateCachedData(dvData);
+      if (!isValidCache) continue;
+      return dvData;
     }
-    // validate version
-    await this.validateCachedData(dvData);
-    return dvData;
+    throw new ConflictException(ExceptionMessages.DEVICE_DATA_HAS_CHANGED);
   }
 
   /**

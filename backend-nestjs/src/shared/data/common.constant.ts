@@ -103,7 +103,7 @@ export enum ExceptionMessages {
   DEVICE_TOKEN_NOT_AVAILABLE = 'device token is not available',
   INVALID_DATA_TYPE_SHORT = 'invalid data type',
   INVALID_DEVICE_OWNER = 'invalid device owner',
-  DEVICE_DATA_HAS_CHANGED = 'Device data has changed',
+  DEVICE_DATA_HAS_CHANGED = 'Device data has changed, please try again.',
 
   // Rate limit
   TOO_MANY_REQUESTS = 'Too Many Requests',

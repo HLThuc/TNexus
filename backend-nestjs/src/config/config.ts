@@ -80,7 +80,7 @@ export const appConfig: AppConfig = {
       [RateLimitKey.DeviceCreate]: { user: { limit: 4, windowSec: 60 } },
       [RateLimitKey.DeviceList]: { user: { limit: 10, windowSec: 60 } },
       [RateLimitKey.DeviceGetById]: { user: { limit: 10, windowSec: 60 } },
-      [RateLimitKey.DeviceUpdate]: { user: { limit: 5, windowSec: 60 } },
+      [RateLimitKey.DeviceUpdate]: { user: { limit: 10, windowSec: 60 } },
       [RateLimitKey.DeviceDelete]: { user: { limit: 8, windowSec: 60 } },
 
       // ─── RPC ──────────────────────────────────────────────

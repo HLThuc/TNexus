@@ -62,6 +62,23 @@ export class RuleService implements OnModuleInit {
     this.maxRulePerUser = +this.configService.get<number>('MAX_RULE_PER_USER', 10);
   }
 
+  private async validateRuleOwnership(ruleId: string, currentUser: JwtPayload): Promise<Rule> {
+    const rule = await this.ruleRepository.findOne({
+      where: {
+        id: ruleId,
+      },
+    });
+    if (!rule) {
+      throw new NotFoundException(ExceptionMessages.RULE_NOT_FOUND);
+    }
+    await this.userService.validateUserManager(
+      currentUser,
+      rule.userId,
+      new NotFoundException(ExceptionMessages.RULE_NOT_FOUND),
+    );
+    return rule;
+  }
+
   /**
    * Creates a new rule with validation
    * @param payload CreateRuleDto containing rule data
@@ -164,19 +181,6 @@ export class RuleService implements OnModuleInit {
     return rule;
   }
 
-  async validateRuleOwnership(ruleId: string, currentUser: JwtPayload): Promise<Rule> {
-    const rule = await this.ruleRepository.findOne({
-      where: {
-        id: ruleId,
-      },
-    });
-    if (!rule) {
-      throw new NotFoundException(ExceptionMessages.RULE_NOT_FOUND);
-    }
-    await this.userService.validateUserManager(currentUser, rule.userId);
-    return rule;
-  }
-
   /**
    * Gets all rules for a specific user
    * @param userId The user ID to filter by (optional)
@@ -200,6 +204,7 @@ export class RuleService implements OnModuleInit {
    * @param currentUser JwtPayload of the current user
    */
   async updateRule(id: string, payload: UpdateRuleDto, currentUser: JwtPayload): Promise<Rule> {
+    await this.validateRuleOwnership(id, currentUser);
     const userId = payload.userId || currentUser.id;
     if (payload.userId && payload.userId !== currentUser.id) {
       await this.userService.validateManagerAndGet(currentUser, payload.userId);

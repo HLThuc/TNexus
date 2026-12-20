@@ -74,7 +74,7 @@ export class RuleQueueService implements OnModuleInit, OnModuleDestroy {
 
     // 1. THRESHOLD RULE: Save directly to Redis Key/Hash
     if (condition.type === RuleConditionTypeEnum.THRESHOLD) {
-      const key = `threshold-${condition.deviceId}-${condition.scope}-${condition.metricName}`;
+      const key = RedisKey.ruleThreshold(condition.deviceId, condition.scope, condition.metricName);
       const queuedData: QueuedRuleThreshold = {
         deviceId: condition.deviceId,
         scope: condition.scope,
@@ -282,7 +282,7 @@ export class RuleQueueService implements OnModuleInit, OnModuleDestroy {
     await this.redisService.del(jobId);
     if (data && data.condition.type === RuleConditionTypeEnum.THRESHOLD) {
       const condition = data.condition;
-      const key = `threshold-${condition.deviceId}-${condition.scope}-${condition.metricName}`;
+      const key = RedisKey.ruleThreshold(condition.deviceId, condition.scope, condition.metricName);
       await this.redisService.del(key);
     }
   }

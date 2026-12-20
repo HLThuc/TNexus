@@ -103,7 +103,7 @@ describe('RuleService', () => {
   };
   let deviceService: { validateDeviceOwnership: jest.Mock<Promise<unknown>, [string, JwtPayload]> };
   let userService: {
-    validateUserManager: jest.Mock<Promise<unknown>, [JwtPayload, string]>;
+    validateUserManager: jest.Mock<Promise<unknown>, [JwtPayload, string, unknown?]>;
     validateManagerAndGet: jest.Mock<Promise<unknown>, [JwtPayload, string]>;
   };
   let redisService: RedisServiceMock & {
@@ -164,7 +164,7 @@ describe('RuleService', () => {
 
     deviceService = { validateDeviceOwnership: jest.fn<Promise<unknown>, [string, JwtPayload]>() };
     userService = {
-      validateUserManager: jest.fn<Promise<unknown>, [JwtPayload, string]>(),
+      validateUserManager: jest.fn<Promise<unknown>, [JwtPayload, string, unknown?]>(),
       validateManagerAndGet: jest.fn<Promise<unknown>, [JwtPayload, string]>(),
     };
 
@@ -214,6 +214,7 @@ describe('RuleService', () => {
     }).compile();
 
     service = module.get<RuleService>(RuleService);
+    service.onModuleInit();
 
     mockCompareTelemetryData.mockReset();
   });
@@ -362,7 +363,11 @@ describe('RuleService', () => {
       await service.getRuleById('rule-1', mockJwtPayload);
 
       expect(ruleRepository.findOne).toHaveBeenCalledWith({ where: { id: 'rule-1' } });
-      expect(userService.validateUserManager).toHaveBeenCalledWith(mockJwtPayload, mockRule.userId);
+      expect(userService.validateUserManager).toHaveBeenCalledWith(
+        mockJwtPayload,
+        mockRule.userId,
+        expect.any(NotFoundException),
+      );
     });
 
     it('should not validate ownership when currentUser is omitted', async () => {
@@ -458,6 +463,7 @@ describe('RuleService', () => {
       dataSource.transaction.mockImplementation(async (cb: (m: TransactionManagerMock) => Promise<unknown>) =>
         cb(managerMock),
       );
+      ruleRepository.findOne.mockResolvedValue(mockRule);
     });
 
     it('should validate manager when payload.userId differs', async () => {
@@ -519,25 +525,30 @@ describe('RuleService', () => {
   // deleteRule
   // =========================================================
   describe('deleteRule', () => {
-    it('should throw ForbiddenException when delete affected 0', async () => {
+    beforeEach(() => {
       ruleRepository.findOne.mockResolvedValue(mockRule);
+    });
+
+    it('should throw ForbiddenException when delete affected 0', async () => {
       ruleRepository.delete.mockResolvedValue({ affected: 0 });
 
       await expect(service.deleteRule('rule-1', mockJwtPayload)).rejects.toBeInstanceOf(ForbiddenException);
     });
 
     it('should validate ownership before delete', async () => {
-      ruleRepository.findOne.mockResolvedValue(mockRule);
       ruleRepository.delete.mockResolvedValue({ affected: 1 });
 
       await service.deleteRule('rule-1', mockJwtPayload);
 
       expect(ruleRepository.findOne).toHaveBeenCalledWith({ where: { id: 'rule-1' } });
-      expect(userService.validateUserManager).toHaveBeenCalledWith(mockJwtPayload, mockRule.userId);
+      expect(userService.validateUserManager).toHaveBeenCalledWith(
+        mockJwtPayload,
+        mockRule.userId,
+        expect.any(NotFoundException),
+      );
     });
 
     it('should emit RuleDeletedEvent after successful delete', async () => {
-      ruleRepository.findOne.mockResolvedValue(mockRule);
       ruleRepository.delete.mockResolvedValue({ affected: 1 });
 
       await service.deleteRule('rule-1', mockJwtPayload);
@@ -546,7 +557,6 @@ describe('RuleService', () => {
     });
 
     it('should NOT emit RuleDeletedEvent when delete fails', async () => {
-      ruleRepository.findOne.mockResolvedValue(mockRule);
       ruleRepository.delete.mockResolvedValue({ affected: 0 });
 
       await expect(service.deleteRule('rule-1', mockJwtPayload)).rejects.toBeInstanceOf(ForbiddenException);
@@ -770,30 +780,6 @@ describe('RuleService', () => {
 
       const emittedEvent = ((eventEmitter.emit as jest.Mock).mock.calls[0] as unknown[])[1] as RuleThresholdEvent;
       expect(emittedEvent).toBeInstanceOf(RuleThresholdEvent);
-    });
-  });
-
-  // =========================================================
-  // validateRuleOwnership
-  // =========================================================
-  describe('validateRuleOwnership', () => {
-    it('should find the rule and validate its owner', async () => {
-      ruleRepository.findOne.mockResolvedValue(mockRule);
-
-      const result = await service.validateRuleOwnership('rule-1', mockJwtPayload);
-
-      expect(ruleRepository.findOne).toHaveBeenCalledWith({ where: { id: 'rule-1' } });
-      expect(userService.validateUserManager).toHaveBeenCalledWith(mockJwtPayload, mockRule.userId);
-      expect(result).toBe(mockRule);
-    });
-
-    it('should throw ForbiddenException when the rule does not exist', async () => {
-      ruleRepository.findOne.mockResolvedValue(null);
-
-      await expect(service.validateRuleOwnership('missing-rule', mockJwtPayload)).rejects.toBeInstanceOf(
-        ForbiddenException,
-      );
-      expect(userService.validateUserManager).not.toHaveBeenCalled();
     });
   });
 

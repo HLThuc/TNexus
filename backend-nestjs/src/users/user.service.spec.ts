@@ -354,11 +354,11 @@ describe('UserService', () => {
       expect(result.name).toBe('new name');
     });
 
-    it('throws ForbiddenException when ADMIN is not the parent', async () => {
+    it('throws NotFoundException when ADMIN is not the parent', async () => {
       cacheService.get.mockResolvedValue({ ...mockSafeUser, parentId: '999' });
       await expect(
         service.rename('2', 'new name', { ...mockJwtPayload, id: '3', role: UserRoleEnum.ADMIN }),
-      ).rejects.toThrow(ForbiddenException);
+      ).rejects.toThrow(NotFoundException);
     });
   });
 
@@ -375,17 +375,17 @@ describe('UserService', () => {
       await expect(service.getUserInfo('2', mockJwtPayload)).resolves.toEqual(mockSafeUser);
     });
 
-    it('throws ForbiddenException when USER requests another user', async () => {
+    it('throws NotFoundException when USER requests another user', async () => {
       cacheService.get.mockResolvedValue({ ...mockSafeUser, parentId: '999' });
       await expect(service.getUserInfo('2', { ...mockJwtPayload, id: '3', role: UserRoleEnum.USER })).rejects.toThrow(
-        ForbiddenException,
+        NotFoundException,
       );
     });
 
-    it('throws ForbiddenException when ADMIN is not the parent', async () => {
+    it('throws NotFoundException when ADMIN is not the parent', async () => {
       cacheService.get.mockResolvedValue({ ...mockSafeUser, parentId: '999' });
       await expect(service.getUserInfo('2', { ...mockJwtPayload, id: '3', role: UserRoleEnum.ADMIN })).rejects.toThrow(
-        ForbiddenException,
+        NotFoundException,
       );
     });
 
@@ -484,10 +484,10 @@ describe('UserService', () => {
       await expect(service.deleteUser('999', mockJwtPayload)).rejects.toThrow(NotFoundException);
     });
 
-    it('throws ForbiddenException when ADMIN is not the parent', async () => {
+    it('throws NotFoundException when ADMIN is not the parent', async () => {
       cacheService.get.mockResolvedValue({ ...mockSafeUser, parentId: '999' });
       await expect(service.deleteUser('2', { ...mockJwtPayload, id: '3', role: UserRoleEnum.ADMIN })).rejects.toThrow(
-        ForbiddenException,
+        NotFoundException,
       );
     });
 
@@ -628,17 +628,17 @@ describe('UserService', () => {
       await expect(service.validateUserManager(mockJwtPayload, '999')).resolves.toBeUndefined();
     });
 
-    it('throws ForbiddenException when current user is USER and not the owner', async () => {
+    it('throws NotFoundException when current user is USER and not the owner', async () => {
       await expect(
         service.validateUserManager({ ...mockJwtPayload, id: '3', role: UserRoleEnum.USER }, '2'),
-      ).rejects.toThrow(ForbiddenException);
+      ).rejects.toThrow(NotFoundException);
     });
 
-    it('throws ForbiddenException when ADMIN is not the parent', async () => {
+    it('throws NotFoundException when ADMIN is not the parent', async () => {
       cacheService.get.mockResolvedValue({ ...mockSafeUser, parentId: '999' });
       await expect(
         service.validateUserManager({ ...mockJwtPayload, id: '3', role: UserRoleEnum.ADMIN }, '2'),
-      ).rejects.toThrow(ForbiddenException);
+      ).rejects.toThrow(NotFoundException);
     });
 
     it('resolves when ADMIN is the parent', async () => {
@@ -660,18 +660,18 @@ describe('UserService', () => {
       await expect(service.validateManagerAndGet(mockJwtPayload, '2')).resolves.toEqual(mockSafeUser);
     });
 
-    it('throws ForbiddenException when current user is USER and not the owner', async () => {
+    it('throws NotFoundException when current user is USER and not the owner', async () => {
       cacheService.get.mockResolvedValue({ ...mockSafeUser, parentId: '999' });
       await expect(
         service.validateManagerAndGet({ ...mockJwtPayload, id: '3', role: UserRoleEnum.USER }, '2'),
-      ).rejects.toThrow(ForbiddenException);
+      ).rejects.toThrow(NotFoundException);
     });
 
-    it('throws ForbiddenException when ADMIN is not the parent', async () => {
+    it('throws NotFoundException when ADMIN is not the parent', async () => {
       cacheService.get.mockResolvedValue({ ...mockSafeUser, parentId: '999' });
       await expect(
         service.validateManagerAndGet({ ...mockJwtPayload, id: '3', role: UserRoleEnum.ADMIN }, '2'),
-      ).rejects.toThrow(ForbiddenException);
+      ).rejects.toThrow(NotFoundException);
     });
 
     it('returns user when ADMIN is the parent', async () => {

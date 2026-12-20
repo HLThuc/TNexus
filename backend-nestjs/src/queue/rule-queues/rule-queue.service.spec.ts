@@ -162,10 +162,10 @@ describe('RuleQueueService', () => {
       expect(redisService.set).toHaveBeenCalledTimes(2);
       expect(redisService.set).toHaveBeenCalledWith(
         RedisKey.ruleMetadata('rule-1'),
-        expect.objectContaining({ ruleId: 'rule-1' }),
+        expect.objectContaining({ ruleId: 'rule-1', name: 'Rule 1', userId: 'user-1' }),
       );
       expect(redisService.set).toHaveBeenCalledWith(
-        'threshold-dev-1-TELEMETRY-temp',
+        RedisKey.ruleThreshold('dev-1', TelemetryScopeEnum.TELEMETRY, 'temp'),
         expect.objectContaining({
           ruleId: 'rule-1',
           value: 30,
@@ -334,7 +334,7 @@ describe('RuleQueueService', () => {
       expect(redisService.del).toHaveBeenCalledWith(RedisKey.ruleMetadata('rule-1'));
       expect(redisService.redisClient.hgetall).toHaveBeenCalledWith(RedisKey.ruleJobId('rule-1'));
       expect(redisService.del).toHaveBeenCalledWith(RedisKey.ruleJobId('rule-1'));
-      expect(redisService.del).toHaveBeenCalledWith('threshold-dev-1-TELEMETRY-temp');
+      expect(redisService.del).toHaveBeenCalledWith(RedisKey.ruleMetadata('rule-1'));
     });
 
     it('should not delete threshold key when data is not provided', async () => {

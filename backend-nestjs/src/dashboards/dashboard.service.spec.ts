@@ -3,7 +3,7 @@ import { ExceptionMessages } from '@/shared/data/common.constant';
 import { MockTransactionManager, QbMock } from '@/shared/data/common.data.mock';
 import { UserRoleEnum, UserStatusEnum } from '@/users/constants/user.data';
 import { UserService } from '@/users/user.service';
-import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -407,29 +407,29 @@ describe('DashboardService', () => {
       expect(userService.validateAndGetUser).toHaveBeenCalledWith('2');
     });
 
-    it('should throw Forbidden when USER changes userId to another user', async () => {
+    it('should throw NotFoundException when USER changes userId to another user', async () => {
       const payloadWithUser: UpdateDashboardData = { ...payload, userId: '2' };
 
       await expect(service.updateDashboard('dash-1', payloadWithUser, mockUserPayload)).rejects.toBeInstanceOf(
-        ForbiddenException,
+        NotFoundException,
       );
     });
 
-    it('should throw Forbidden when ADMIN newUserId not in child list', async () => {
+    it('should throw NotFoundException when ADMIN newUserId not in child list', async () => {
       userService.getDirectChildIds.mockResolvedValue(['2']);
       const payloadWithUser: UpdateDashboardData = { ...payload, userId: '99' };
 
       await expect(service.updateDashboard('dash-1', payloadWithUser, mockAdminPayload)).rejects.toBeInstanceOf(
-        ForbiddenException,
+        NotFoundException,
       );
     });
 
-    it('should throw Forbidden when ADMIN cannot manage dashboard owner', async () => {
+    it('should throw NotFoundException when ADMIN cannot manage dashboard owner', async () => {
       userService.getDirectChildIds.mockResolvedValue(['2']); // doesn't include dashboard.userId = '1'
       dashboardRepository.findOne.mockResolvedValue({ ...mockDashboard, userId: '1' });
 
       await expect(service.updateDashboard('dash-1', payload, mockAdminPayload)).rejects.toBeInstanceOf(
-        ForbiddenException,
+        NotFoundException,
       );
     });
 

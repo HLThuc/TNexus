@@ -171,7 +171,7 @@ export class RuleService implements OnModuleInit {
       },
     });
     if (!rule) {
-      throw new ForbiddenException(ExceptionMessages.NO_AUTHORITY_FOR_USER);
+      throw new NotFoundException(ExceptionMessages.RULE_NOT_FOUND);
     }
     await this.userService.validateUserManager(currentUser, rule.userId);
     return rule;

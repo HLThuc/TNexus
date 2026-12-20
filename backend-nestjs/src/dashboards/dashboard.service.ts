@@ -3,7 +3,7 @@ import { ExceptionMessages } from '@/shared/data/common.constant';
 import { CursorBasedPagiResponse } from '@/shared/dto/pagination.dto';
 import { UserRoleEnum } from '@/users/constants/user.data';
 import { UserService } from '@/users/user.service';
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -165,14 +165,15 @@ export class DashboardService implements OnModuleInit {
   async updateDashboard(id: string, payload: UpdateDashboardData, currentUser: JwtPayload): Promise<void> {
     const { isCustom, isDefault, name, customHtml, presetConfig, userId: newUserId } = payload;
     const dashboard = await this.dashboardRepository.findOne({ where: { id } });
-    if (!dashboard) throw new NotFoundException(ExceptionMessages.DASHBOARD_NOT_FOUND);
+    const notFoundException = new NotFoundException(ExceptionMessages.DASHBOARD_NOT_FOUND);
+    if (!dashboard) throw notFoundException;
     const now = new Date();
 
     // Validate user permissions for changing ownership
     if (newUserId && newUserId !== currentUser.id) {
       await this.userService.validateAndGetUser(newUserId);
       if (currentUser.role === UserRoleEnum.USER) {
-        throw new ForbiddenException(ExceptionMessages.NO_PERMISSION);
+        throw notFoundException;
       }
     }
 
@@ -180,7 +181,7 @@ export class DashboardService implements OnModuleInit {
     if (currentUser.role === UserRoleEnum.ADMIN) {
       const childUsers = await this.userService.getDirectChildIds(currentUser.id);
       if ((newUserId && !childUsers.includes(newUserId)) || !childUsers.includes(dashboard.userId)) {
-        throw new ForbiddenException(ExceptionMessages.NO_PERMISSION);
+        throw notFoundException;
       }
     }
 

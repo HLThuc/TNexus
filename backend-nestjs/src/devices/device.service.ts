@@ -13,7 +13,6 @@ import { UserService } from '@/users/user.service';
 import {
   BadRequestException,
   ConflictException,
-  ForbiddenException,
   Injectable,
   InternalServerErrorException,
   Logger,
@@ -204,7 +203,7 @@ export class DeviceService implements OnApplicationBootstrap, OnApplicationShutd
         token,
       },
     });
-    if (!device) throw new NotFoundException(ExceptionMessages.DEVICE_TOKEN_NOT_AVAILABLE);
+    if (!device) throw new NotFoundException(ExceptionMessages.DEVICE_NOT_FOUND);
     const deviceData: DeviceData = {
       id: device.id,
       token: device.token,
@@ -364,15 +363,16 @@ export class DeviceService implements OnApplicationBootstrap, OnApplicationShutd
       ])
       .where({ id })
       .getOne();
-    if (!device || !device.user) throw new NotFoundException(ExceptionMessages.DEVICE_NOT_FOUND);
+    const notFoundException = new NotFoundException(ExceptionMessages.DEVICE_NOT_FOUND);
+    if (!device || !device.user) throw notFoundException;
     if (device.userId !== currentUser.id) {
       // Validate ownership for USER role
       if (currentUser.role === UserRoleEnum.USER) {
-        throw new ForbiddenException(ExceptionMessages.ROLE_NO_PERMISSION_FOR_OTHERS);
+        throw notFoundException;
       }
       // Validate ownership for ADMIN role
       if (currentUser.role === UserRoleEnum.ADMIN && device.user.parentId !== currentUser.id) {
-        throw new ForbiddenException(ExceptionMessages.NO_AUTHORITY_FOR_USER);
+        throw notFoundException;
       }
     }
     // Fetch and update the status of the device
@@ -480,15 +480,16 @@ export class DeviceService implements OnApplicationBootstrap, OnApplicationShutd
    * Ensures the user can access or manage the specified device.
    */
   async validateDeviceOwnership(deviceId: string, currentUser: JwtPayload | JwtFullData): Promise<DeviceData> {
+    const deviceNotFoundExeption = new NotFoundException(ExceptionMessages.DEVICE_NOT_FOUND);
     const device = await this.validateAndGetDevice(deviceId);
     if (device.userId === currentUser.id || currentUser.role === UserRoleEnum.SUPER_ADMIN) return device;
     if (currentUser.role === UserRoleEnum.USER) {
-      throw new ForbiddenException(ExceptionMessages.ROLE_NO_PERMISSION_FOR_OTHERS);
+      throw deviceNotFoundExeption;
     }
     const targetUser = await this.userService.validateAndGetUser(device.userId);
     // Case current User is admin role, who are manager of device owner with user role
     if (targetUser.parentId !== currentUser.id) {
-      throw new ForbiddenException(ExceptionMessages.NO_AUTHORITY_FOR_USER);
+      throw deviceNotFoundExeption;
     }
     return device;
   }

@@ -398,7 +398,7 @@ export class UserService implements OnApplicationBootstrap, OnApplicationShutdow
       .where('id = :id', { id })
       .getOne();
     if (!user) {
-      throw new NotFoundException(ExceptionMessages.USER_ID_NOT_AVAILABLE);
+      throw new NotFoundException(ExceptionMessages.USER_NOT_FOUND);
     }
     if (oldPassword === newPassword) {
       throw new ForbiddenException(ExceptionMessages.PASSWORD_MUST_DIFFER);
@@ -459,7 +459,7 @@ export class UserService implements OnApplicationBootstrap, OnApplicationShutdow
       if (user) await this.cache.set(LocalCacheKey.validateAndGetUser(id, includeDeleted), user, 30_000);
     }
     if (!user) {
-      throw new NotFoundException(ExceptionMessages.USER_ID_NOT_EXIST);
+      throw new NotFoundException(ExceptionMessages.USER_NOT_FOUND);
     }
     return user;
   }
@@ -470,9 +470,9 @@ export class UserService implements OnApplicationBootstrap, OnApplicationShutdow
    * @param {string} validatingUserId - The ID of the user being validated for management rights.
    * @returns {Promise<void>} Throws an exception if validation fails, otherwise returns nothing.
    */
-  async validateUserManager(currentUser: JwtPayload, validatingUserId: string): Promise<void> {
+  async validateUserManager(currentUser: JwtPayload, validatingUserId: string, err?: Error): Promise<void> {
     function thr() {
-      throw new ForbiddenException(ExceptionMessages.NO_AUTHORITY_FOR_USER);
+      throw err || new NotFoundException(ExceptionMessages.USER_NOT_FOUND);
     }
     // Allow super admin or self
     if (currentUser.id === validatingUserId || currentUser.role === UserRoleEnum.SUPER_ADMIN) return;
@@ -489,9 +489,9 @@ export class UserService implements OnApplicationBootstrap, OnApplicationShutdow
    * @param {string} validatingUserId - The ID of the user being validated for management rights.
    * @returns {Promise<void>} Throws an exception if validation fails, otherwise returns validating user.
    */
-  async validateManagerAndGet(currentUser: JwtPayload, validatingUserId: string): Promise<SafeUser> {
+  async validateManagerAndGet(currentUser: JwtPayload, validatingUserId: string, err?: Error): Promise<SafeUser> {
     function thr() {
-      throw new ForbiddenException(ExceptionMessages.NO_AUTHORITY_FOR_USER);
+      throw err || new NotFoundException(ExceptionMessages.USER_NOT_FOUND);
     }
     const validatingUser = await this.validateAndGetUser(validatingUserId);
     // Allow super admin or self

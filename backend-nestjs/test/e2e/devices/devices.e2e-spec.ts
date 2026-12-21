@@ -52,6 +52,10 @@ describe('Devices (e2e)', () => {
     adminAccessToken = adminLogin.accessToken;
   });
 
+  beforeEach(async () => {
+    await redisClient.flushdb();
+  });
+
   afterAll(async () => {
     await resetDatabase(false);
     await closeDatabase();

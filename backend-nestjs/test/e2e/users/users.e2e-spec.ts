@@ -54,6 +54,10 @@ describe('Users (e2e)', () => {
     adminId = adminLogin.user.id;
   });
 
+  beforeEach(async () => {
+    await redisClient.flushdb();
+  });
+
   afterAll(async () => {
     await resetDatabase(false);
     await closeDatabase();

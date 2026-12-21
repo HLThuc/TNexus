@@ -130,11 +130,17 @@ yarn test:e2e
 Run one module with a Jest path pattern:
 
 ```bash
-yarn test:e2e users
-yarn test:e2e devices
-yarn test:e2e telemetry
+yarn test:e2e attributes
 yarn test:e2e auth
+yarn test:e2e dashboards
+yarn test:e2e devices
+yarn test:e2e events
 yarn test:e2e health
+yarn test:e2e mqtt
+yarn test:e2e rpc
+yarn test:e2e rules
+yarn test:e2e telemetry
+yarn test:e2e users
 ```
 
 Stop the test dependencies with `yarn docker:test:down`. E2E specs use the real PostgreSQL, Redis, and API dependencies; reset database state through the existing E2E helpers and never mock application services for these tests.

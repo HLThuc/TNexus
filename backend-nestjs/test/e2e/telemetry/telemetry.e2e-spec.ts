@@ -49,6 +49,7 @@ describe('Telemetry (e2e)', () => {
 
   beforeAll(async () => {
     await resetDatabase(false);
+    await redisClient.flushdb();
     runSeed();
     await ensureAdminPassword(api(), redisClient, adminEmail, adminNewPassword);
     const adminLogin = await login(api(), adminEmail, adminNewPassword);

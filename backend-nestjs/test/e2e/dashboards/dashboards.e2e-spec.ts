@@ -41,6 +41,7 @@ describe('Dashboards (e2e)', () => {
 
   beforeEach(async () => {
     await resetDatabase(true);
+    await redisClient.flushdb();
   });
 
   afterAll(async () => {

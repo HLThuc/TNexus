@@ -3,10 +3,10 @@ import { MqttScopeEnum } from '@/mqtt/constants/mqtt.data';
 import { MqttPrefixUrl } from '@/shared/configs/api-prefix.config';
 import { UserRoleEnum } from '@/users/constants/user.data';
 import { MqttClient } from 'mqtt';
-import { connectMqttClient } from '../../helpers/mqtt.helper';
 import request from 'supertest';
 import { createUser, ensureAdminPassword, login } from '../../helpers/auth.helper';
 import { closeDatabase, resetDatabase, runSeed } from '../../helpers/db.helper';
+import { connectMqttClient } from '../../helpers/mqtt.helper';
 import { createRedisClient } from '../../helpers/redis.helper';
 
 const api = () => request('http://api.localhost');
@@ -44,6 +44,7 @@ describe('RPC (e2e)', () => {
 
   beforeEach(async () => {
     await resetDatabase(true);
+    await redisClient.flushdb();
   });
 
   afterEach(async () => {

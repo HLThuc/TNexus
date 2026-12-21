@@ -1,12 +1,10 @@
 import { LoginResponse, RefreshPayload } from '@/auth/constants/auth.data';
-import { RedisService } from '@/redis/redis.service';
 import { ExceptionMessages } from '@/shared/data/common.constant';
 import { EMAIL_TEMPLATE_PATH_MAP, EmailTemplateTypeEnum } from '@/shared/email/constants/email.data';
+import { renderEmailTemplate } from '@/shared/email/email.util';
 import { sleep } from '@/shared/utils/common.util';
 import { RedisKey } from '@/shared/utils/redis-key.util';
 import { UserRoleEnum, UserStatusEnum } from '@/users/constants/user.data';
-import { EmailService } from '@/worker/email/email.service';
-import { ConfigService } from '@nestjs/config';
 import { readFile } from 'fs/promises';
 import request from 'supertest';
 import { parseToken } from '../../helpers/auth.helper';
@@ -25,7 +23,9 @@ describe('Auth (e2e)', () => {
   let refreshToken: string;
   if (!adminEmail) throw new Error('admin email is empty');
 
-  beforeEach(async () => {});
+  beforeEach(async () => {
+    await redisClient.flushdb();
+  });
 
   beforeAll(async () => {
     await resetDatabase(false);
@@ -123,9 +123,7 @@ describe('Auth (e2e)', () => {
     expect(typeof otp).toBe('string');
     const templatePath = EMAIL_TEMPLATE_PATH_MAP[EmailTemplateTypeEnum.OTP];
     let emailHtml = await readFile(templatePath, { encoding: 'utf-8' });
-    emailHtml = new EmailService(new ConfigService(), null as unknown as RedisService).renderTemplate(emailHtml, {
-      otp,
-    });
+    emailHtml = renderEmailTemplate(emailHtml, { otp });
     expect(emailHtml).toBeTruthy();
     const subject = 'Your Verification Code';
     await sleep(1000);

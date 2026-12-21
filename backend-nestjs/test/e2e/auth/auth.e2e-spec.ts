@@ -23,16 +23,13 @@ describe('Auth (e2e)', () => {
   let refreshToken: string;
   if (!adminEmail) throw new Error('admin email is empty');
 
-  beforeEach(async () => {
-    await flushRedisAndLocalCache(redisClient);
-  });
-
   beforeAll(async () => {
     await resetDatabase(false);
     runSeed();
   });
 
   afterAll(async () => {
+    await flushRedisAndLocalCache(redisClient);
     await closeDatabase();
     await redisClient.quit();
   });

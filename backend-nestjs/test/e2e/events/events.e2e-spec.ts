@@ -45,7 +45,6 @@ describe('Events (e2e)', () => {
   if (!adminPassword) throw new Error('admin password is empty');
 
   beforeAll(async () => {
-    await flushRedisAndLocalCache(redisClient);
     await resetDatabase(false);
     runSeed();
     await ensureAdminPassword(api(), redisClient, adminEmail, adminNewPassword);
@@ -54,12 +53,8 @@ describe('Events (e2e)', () => {
     adminId = adminLogin.user.id;
   });
 
-  beforeEach(async () => {
-    await resetDatabase(true);
-    await redisClient.flushdb();
-  });
-
   afterAll(async () => {
+    await flushRedisAndLocalCache(redisClient);
     await closeDatabase();
     await redisClient.quit();
   });

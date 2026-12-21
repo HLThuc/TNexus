@@ -1,73 +1,52 @@
-You are working on the TNexus repository (IoT platform: Vue 3 frontend, NestJS 11 backend + worker, PostgreSQL/TimescaleDB, Redis BullMQ, Mosquitto MQTT, Caddy, Docker Compose).
+You are working on the TNexus repository (IoT platform: Vue 3 frontend, NestJS 11 backend + worker, PostgreSQL/TimescaleDB, Redis, Mosquitto, Caddy, Docker Compose).
 
-TASK: Extend the backend E2E test suite, ONE MODULE AT A TIME. Do not refactor application source code. Do not touch production deployment logic.
+TASK: Extend the backend E2E test suite one module at a time. Do not refactor application source code or change production deployment logic.
 
-## Non-negotiable conventions extracted from the example (follow exactly)
+## Current test layout and conventions
 
-- HTTP base URL: `request('http://api.localhost')` — routes are prefixed with `/api/v1/...`. Do NOT use localhost:3000 or supertest against an in-process app.
-- DB lifecycle: `resetDatabase(true)` in `beforeEach`, `resetDatabase(false)` + `closeDatabase()` in `afterAll`. Import from `../../helpers/db.helper`.
-- Redis: use `createRedisClient()` from `../../helpers/redis.helper` and read/write state via `RedisKey.*` from `@/shared/utils/redis-key.util`. Never hardcode Redis key strings.
-- Auth: parse JWTs with `parseToken<T>()` from `../../helpers/auth.helper`; import token payload types from `@/auth/constants/auth.data`.
-- Error messages: assert against `ExceptionMessages.*` from `@/shared/data/common.constant`. Never hardcode English strings.
-- Enums: import `UserRoleEnum`, `UserStatusEnum`, etc. from their `@/.../constants/*.data` modules.
-- Async side effects (emails, queues, worker work): when the example uses `await sleep(...)` before asserting Redis/DB, do the same — but only when there is no better signal. Prefer polling helpers when the repo already provides one.
-- Test data: unique per suite, re-runnable, cleaned up by `resetDatabase`.
-- Tests must exercise real dependencies (real PG, real Redis, real Mosquitto). No mocking.
+- E2E specs live under `backend-nestjs/test/e2e/<module>/<module>.e2e-spec.ts`. Shared test helpers live in `backend-nestjs/test/helpers/` (not under `test/e2e/helpers/`).
+- Use `request('http://api.localhost')` for HTTP requests; API routes are prefixed with `/api/v1/...`. Do not use localhost:3000 or an in-process Nest app.
+- Use the repository's existing auth helpers (`login`, `createUser`, `ensureAdminPassword`, `parseToken`) from `test/helpers/auth.helper.ts` as appropriate. Import domain token types and enums from their source constants modules.
+- Use `createRedisClient()` from `test/helpers/redis.helper.ts`; use `RedisKey.*` from `@/shared/utils/redis-key.util` for application Redis keys. Do not invent or hardcode application Redis keys.
+- Use DB helpers from `test/helpers/db.helper.ts` where needed. Match the lifecycle and cleanup pattern of the closest existing spec; do not assume every suite uses the same reset setup. Prefer existing polling helpers such as `waitForDatabaseRows` when waiting for asynchronous worker effects.
+- Assert domain errors through `ExceptionMessages.*` from `@/shared/data/common.constant` when applicable; do not hardcode error text that is already represented by a constant.
+- Exercise real dependencies. Do not mock the API, database, Redis, worker, MQTT broker, or WebSocket server.
+- Use unique test data and clean up/ reset it using the established E2E setup. Never put credentials or tokens in source files.
 
-## Working method — MODULE BY MODULE, STOP AFTER EACH
+## Working method — ONE MODULE PER ROUND
 
-Do NOT implement all modules in one go. For each module below, run this loop and STOP for review:
+For the requested module only:
 
-(a) Read the module's logic end-to-end before writing any test: - `backend-nestjs/src/<module>/` — controller, service, DTOs, guards, constants - The module's doc: `docs/backend/<Module>.md` - Any logic the module depends on inside `backend-nestjs/src/shared/`, `backend-nestjs/src/worker/`, `backend-nestjs/src/redis/`, `backend-nestjs/src/queue/` — trace it, don't guess - Existing E2E helpers under `backend-nestjs/test/e2e/helpers/` and reuse/extend them (do not duplicate logic)
-(b) Post a short plan: endpoints hit, side effects asserted, which parts require the worker, which helpers you'll add/extend.
-(c) Write ONE spec file: `backend-nestjs/test/e2e/<module>.e2e-spec.ts`.
-(d) Run it: `yarn test:e2e --testPathPattern=<module>` (or the docker-compose.test.yml equivalent). Make it pass.
-(e) Report: pass/fail, what's covered, what's not, any source/doc bugs found, and what you'd do next module.
-(f) STOP and wait for my go-ahead before the next module.
+1. Read the relevant module source, its directly relevant docs, and only the helpers/specs needed to understand the established pattern. Trace worker/Redis/MQTT behavior when the test depends on it; do not broadly read unrelated test files.
+2. Post a short plan describing the behavior under test, requests/messages sent, observable effects, worker/dependency requirements, and any helper needed.
+3. Add or update one spec in `backend-nestjs/test/e2e/<module>/`. Add shared helpers only under `backend-nestjs/test/helpers/` and only when useful beyond the spec.
+4. Run the focused spec using the repository's Jest E2E config, for example:
+   `yarn test:e2e --runTestsByPath test/e2e/<module>/<module>.e2e-spec.ts`
+   Run it against the real test stack. Do not run the whole suite unless asked.
+5. Report the result, coverage, anything not covered, and any source/doc mismatch. Stop and wait for approval before starting another module.
 
-## Module order (one per round, do not batch)
+## Module scope
 
-## Module order (one per round, do not batch)
-
-1. users — CRUD via admin, role/status rules, parentId relationship, password handling (HTTP only). Note: `createUser` already goes into `auth.helper.ts` during the devices refactor — reuse it here, do not duplicate.
-2. devices — CRUD, ownership rules, attribute set/get (HTTP only)
-3. telemetry — POST telemetry, GET back, verify TimescaleDB rows via `db.helper`
-4. events — create event via API, verify persisted; if it also flows via WS, note it for the ws round
-5. mqtt — fake MQTT device using `mqtt.helper` (auth from env), publish telemetry/attributes, poll API until visible; assert worker handled it. Requires worker running.
-6. events-ws — trigger event via API, assert WS client receives it. Requires worker. Add `ws.helper` if missing.
-7. rules — create rule, trigger via telemetry (API or MQTT), assert the observable side effect the docs describe (event row / queue job / RPC call). Requires worker.
-8. rpc — API-initiated RPC → fake MQTT device replies → API returns reply. Requires worker.
-9. queue — assert BullMQ jobs enqueued/processed by inspecting Redis keys via `RedisKey.*` after a triggering action. Requires worker.
-10. rate-limit — exhaust a limited endpoint, assert 429 and the exact `ExceptionMessages.*`, then reset via Redis helper.
+Existing E2E coverage includes auth, users, devices, attributes, dashboards, telemetry, events, MQTT, rules, RPC, and health. Check the current tree before choosing work; do not recreate or assume a prescribed order for already existing specs.
 
 ## Hard constraints
 
-- If a route, DTO field, Redis key, or error message is not visible in source, STOP and report — never invent.
-- Do not modify application source. If a doc/source mismatch blocks a test, list it as a blocker instead of "fixing" it.
-- Do not add `sleep()` where a Redis/DB/WS poll is possible; do not remove the example's `sleep()` pattern where there is genuinely no signal.
-- Keep each spec self-contained; share only helpers and the seeded admin, never mutable state between spec files.
-- If `docker-compose.test.yml` lacks the worker and a module needs it, update ONLY that file to add it, and mention it in the report.
-- Never commit secrets. New env vars go into `.env.test.example` + `docs/testing.md`.
+- If a route, DTO field, message shape, channel, Redis key, or error response cannot be confirmed in source, stop and report the uncertainty instead of inventing it.
+- Do not modify application source to make a test pass. Report source/doc defects as blockers.
+- Do not add arbitrary sleeps when the behavior can be observed via a message, database/Redis poll, or another existing signal.
+- Keep each spec independent; do not share mutable state across spec files.
+- Keep secrets out of tracked files. If a new test environment variable is genuinely required, document it in `.env.test.example` and `docs/testing.md`.
 
-## Definition of done (per module)
+## Definition of done
 
-- `yarn test:e2e --testPathPattern=<module>` passes from a clean `docker-compose.test.yml up`.
-- Spec follows every convention listed above.
-- Re-runnable with no manual cleanup (relies on `resetDatabase`).
-- New helpers (if any) are added to `test/e2e/helpers/` with a short docblock, not inlined in the spec.
-- Short report per the loop step (e).
-- At the very end (after the LAST module is approved), update `docs/testing.md` with the full module list, required env vars, and how to run E2E locally + in CI; and add the CI job to `.github/workflows/deploy.yml` (or a separate `e2e.yml` if you justify it).
+- The focused spec passes against the real test stack from a clean test setup.
+- The spec follows the established helpers, lifecycle, and source-confirmed behavior.
+- It is repeatable without manual cleanup, and all opened sockets/clients are closed.
+- Report pass/fail, covered behavior, remaining gaps, and any blocker. Stop after this module until approved.
 
-## Start now with ONLY module 1 (devices)
+## How E2E tests run
 
-Post your plan (step b) first, then write `devices.e2e-spec.ts`, run it, and report. Do not start telemetry until I say go.
-
-## How E2E tests run (do not deviate)
-
-- Local dev + CI both run tests ON THE HOST, not inside a container.
-- Command: `yarn test:e2e` from `backend-nestjs/`.
-- Dependencies (PG, Redis, Mosquitto, API, worker) are started by
-  `docker-compose.test.yml` and reachable at `http://api.localhost` etc.
-- Do NOT run `docker compose ... run ... yarn test:e2e`. Do NOT add
-  test-runner services to docker-compose.test.yml.
-- If host lacks Node/yarn, tell me — do not work around it by containerizing.
+- Tests run on the host, not inside a container. Run `yarn test:e2e` from `backend-nestjs/`.
+- `docker-compose.test.yml` starts the required test dependencies/services. Use the repository's documented test setup and environment file.
+- Do not use `docker compose run ... yarn test:e2e` and do not add a test-runner container.
+- If host Node/Yarn or the required test stack is unavailable, report that constraint; do not work around it by containerizing the test runner.

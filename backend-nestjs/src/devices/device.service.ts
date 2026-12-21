@@ -9,6 +9,7 @@ import { LocalCacheKey } from '@/shared/utils/local-cache-key.util';
 import { MqttPublish } from '@/shared/utils/mqtt.util';
 import { RedisChannel, RedisKey } from '@/shared/utils/redis-key.util';
 import { UserRoleEnum } from '@/users/constants/user.data';
+import { User } from '@/users/entities/user.entity';
 import { UserService } from '@/users/user.service';
 import {
   BadRequestException,
@@ -475,14 +476,15 @@ export class DeviceService implements OnApplicationBootstrap, OnApplicationShutd
    * Validates ownership of a device based on current user role and permissions.
    * Ensures the user can access or manage the specified device.
    */
-  async validateDeviceOwnership(deviceId: string, currentUser: JwtPayload | JwtFullData): Promise<DeviceData> {
+  async validateDeviceOwnership(deviceId: string, currentUser: JwtPayload | JwtFullData | User): Promise<DeviceData> {
     const deviceNotFoundExeption = new NotFoundException(ExceptionMessages.DEVICE_NOT_FOUND);
     const device = await this.validateAndGetDevice(deviceId);
     if (device.userId === currentUser.id || currentUser.role === UserRoleEnum.SUPER_ADMIN) return device;
     if (currentUser.role === UserRoleEnum.USER) {
       throw deviceNotFoundExeption;
     }
-    const targetUser = await this.userService.validateAndGetUser(device.userId);
+    const targetUser =
+      currentUser instanceof User ? currentUser : await this.userService.validateAndGetUser(device.userId);
     // Case current User is admin role, who are manager of device owner with user role
     if (targetUser.parentId !== currentUser.id) {
       throw deviceNotFoundExeption;

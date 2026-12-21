@@ -1,4 +1,3 @@
-import { Device } from '@/devices/entities/device.entity';
 import { User } from '@/users/entities/user.entity';
 import {
   Column,
@@ -43,7 +42,7 @@ export class Rule {
 
   @ManyToOne(() => User, (user) => user.rules, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'user_id' })
-  user?: Device;
+  user?: User;
 
   @OneToMany(() => RuleAction, (ruleAction) => ruleAction.rule)
   ruleActions?: RuleAction[];

@@ -1,10 +1,12 @@
 import { AttributeScopeEnum } from '@/attributes/constants/attribute.data';
 import { JwtPayload } from '@/auth/constants/auth.data';
 import { DeviceService } from '@/devices/device.service';
+import { EventStatusEnum, EventTypeEnum } from '@/events/constants/event.data';
 import { RedisService } from '@/redis/redis.service';
 import { ExceptionMessages } from '@/shared/data/common.constant';
 import { TelemetryScopeEnum } from '@/shared/data/common.enum';
 import { compareTelemetryData } from '@/shared/utils/compare.util';
+import { EventUtil } from '@/shared/utils/event.util';
 import { RedisKey } from '@/shared/utils/redis-key.util';
 import { UserService } from '@/users/user.service';
 import {
@@ -374,18 +376,60 @@ export class RuleService implements OnModuleInit {
           ruleId: data.ruleId,
           executionOrder: 0,
         },
+        relations: {
+          rule: {
+            user: true,
+          },
+        },
       });
-      const totatActionNumber = await this.getTotalActionNumber(data.ruleId);
       if (!firstAction) {
         throw new InternalServerErrorException(ExceptionMessages.RULE_ACTION_NOT_FOUND_SHORT);
       }
+      const shouldDisable = {
+        disable: false,
+        reason: '',
+      };
+      if (!firstAction.rule || !firstAction.rule.user) {
+        shouldDisable.disable = true;
+        shouldDisable.reason = 'rule or user is not avaiable';
+      } else {
+        const user = firstAction.rule.user;
+        try {
+          await this.deviceService.validateDeviceOwnership(deviceId, user);
+        } catch (err) {
+          this.logger.error(`rule-threshold: validate device ownership fail ${err}`);
+          if (err instanceof NotFoundException) {
+            shouldDisable.disable = true;
+            shouldDisable.reason = 'device not found';
+          } else {
+            // bypass
+            return;
+          }
+        }
+      }
+      const totatActionNumber = await this.getTotalActionNumber(data.ruleId);
       data.lastRun = now.getTime();
       // update last run
       await this.redisService.set(key, data);
-      this.eventEmitter.emit(
-        RuleThresholdEvent.EVENT,
-        new RuleThresholdEvent(data.ruleId, totatActionNumber, firstAction),
-      );
+      if (shouldDisable.disable) {
+        await this.disableRule(data.ruleId);
+        if (!firstAction?.rule?.user) return;
+        EventUtil.pushEvent(
+          this.eventEmitter,
+          {
+            type: EventTypeEnum.RULE_ERROR,
+            status: EventStatusEnum.ACTIVE,
+            message: 'Unable to execute Rule Threshold',
+            detail: shouldDisable.reason,
+          },
+          firstAction.rule.user.id,
+        );
+      } else {
+        this.eventEmitter.emit(
+          RuleThresholdEvent.EVENT,
+          new RuleThresholdEvent(data.ruleId, totatActionNumber, firstAction),
+        );
+      }
     }
   }
 

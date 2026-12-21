@@ -2,7 +2,7 @@ import { AttributeScopeEnum } from '@/attributes/constants/attribute.data';
 import { DeviceData } from '@/devices/constants/device.data';
 import { EventTypeEnum } from '@/events/constants/event.data';
 import { sleep } from '@/shared/utils/common.util';
-import { UserRoleEnum, UserStatusEnum } from '@/users/constants/user.data';
+import { UserRoleEnum } from '@/users/constants/user.data';
 import request from 'supertest';
 import WebSocket from 'ws';
 import { createUser, login } from '../../helpers/auth.helper';
@@ -107,17 +107,16 @@ describe('WebSocket (e2e)', () => {
         password: normalPassword,
         role: UserRoleEnum.USER,
       });
-
       await expect(pushedMessage).resolves.toMatchObject({
-        type: EventTypeEnum.USER_CREATED,
-        message: 'new user has beed created',
-        detail: {
-          email: eventEmail,
-          name: 'WebSocket Created User',
-          createdBy: '1',
+        event: `EVENT:${EventTypeEnum.USER_CREATED}`,
+        data: {
+          message: 'new user has beed created',
+          detail: {
+            email: eventEmail,
+            name: 'WebSocket Created User',
+            createdBy: '1',
+          },
         },
-        status: UserStatusEnum.ACTIVE,
-        id: expect.any(String) as string,
         timestamp: expect.any(String) as string,
       });
       expect(createdUser.email).toBe(eventEmail);
@@ -152,9 +151,8 @@ describe('WebSocket (e2e)', () => {
       expect(response.body).toEqual({ success: true });
 
       await expect(pushedMessage).resolves.toEqual({
-        action: 'UPDATE',
+        event: `${AttributeScopeEnum.CLIENT}:UPDATE`,
         deviceId: device.id,
-        scope: AttributeScopeEnum.CLIENT,
         data,
         timestamp: expect.any(Number) as number,
       });
@@ -190,9 +188,8 @@ describe('WebSocket (e2e)', () => {
       expect(response.body).toEqual({ success: true });
 
       await expect(pushedMessage).resolves.toEqual({
-        action: 'UPDATE',
+        event: `TELEMETRY:UPDATE`,
         deviceId: device.id,
-        scope: 'TELEMETRY',
         data,
         timestamp: expect.any(Number) as number,
       });

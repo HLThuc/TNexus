@@ -1,13 +1,9 @@
 import request from 'supertest';
-import { closeDatabase, resetDatabase } from '../../helpers/db.helper';
+import { closeDatabase } from '../../helpers/db.helper';
 
 const api = () => request('http://api.localhost');
 
 describe('Health & API E2E', () => {
-  beforeEach(async () => {
-    await resetDatabase(true);
-  });
-
   afterAll(async () => {
     await closeDatabase();
   });

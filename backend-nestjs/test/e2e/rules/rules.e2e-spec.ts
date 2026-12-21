@@ -10,8 +10,8 @@ import { RedisChannel, RedisKey } from '@/shared/utils/redis-key.util';
 import { UserRoleEnum } from '@/users/constants/user.data';
 import { Queue } from 'bullmq';
 import request from 'supertest';
-import { createUser, ensureAdminPassword, login } from '../../helpers/auth.helper';
-import { closeDatabase, resetDatabase, runSeed, waitForDatabaseRows } from '../../helpers/db.helper';
+import { createUser, login } from '../../helpers/auth.helper';
+import { closeDatabase, waitForDatabaseRows } from '../../helpers/db.helper';
 import { createRedisClient } from '../../helpers/redis.helper';
 
 const api = () => request('http://api.localhost');
@@ -67,7 +67,7 @@ type RuleDetailResponse = Omit<Rule, 'user' | 'ruleActions'> & {
 describe('Rules (e2e)', () => {
   const adminEmail = process.env.SUPERADMIN_EMAIL;
   const adminPassword = process.env.SUPERADMIN_PASSWORD;
-  const adminNewPassword = 'RulesAdmin@123';
+  const adminNewPassword = 'Admin@123456';
   const normalPassword = 'RulesUser@123';
   const redisClient = createRedisClient();
   const ruleQueue = new Queue(QueueNameEnum.RULE, {
@@ -86,9 +86,6 @@ describe('Rules (e2e)', () => {
   if (!adminPassword) throw new Error('admin password is empty');
 
   beforeAll(async () => {
-    await resetDatabase(false);
-    runSeed();
-    await ensureAdminPassword(api(), redisClient, adminEmail, adminNewPassword);
     const adminLogin = await login(api(), adminEmail, adminNewPassword);
     adminAccessToken = adminLogin.accessToken;
   });
@@ -99,7 +96,6 @@ describe('Rules (e2e)', () => {
     }
     createdDevices.length = 0;
     await new Promise((resolve) => setTimeout(resolve, 100));
-    await redisClient.flushdb();
   });
 
   afterAll(async () => {

@@ -1,3 +1,4 @@
+import { RedisChannel } from '@/shared/utils/redis-key.util';
 import Redis from 'ioredis';
 
 export function createRedisClient(): Redis {
@@ -28,4 +29,9 @@ export async function withRedis<T>(fn: (client: Redis) => Promise<T>): Promise<T
   } finally {
     await client.quit();
   }
+}
+
+export async function flushRedisAndLocalCache(redis: Redis): Promise<void> {
+  await redis.flushdb();
+  await redis.publish(RedisChannel.CLEAR_LOCAL_CACHE, 'clear');
 }

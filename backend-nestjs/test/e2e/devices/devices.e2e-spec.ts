@@ -3,8 +3,8 @@ import { ExceptionMessages } from '@/shared/data/common.constant';
 import { RedisKey } from '@/shared/utils/redis-key.util';
 import { UserRoleEnum } from '@/users/constants/user.data';
 import request from 'supertest';
-import { createUser, ensureAdminPassword, login } from '../../helpers/auth.helper';
-import { closeDatabase, resetDatabase, runSeed } from '../../helpers/db.helper';
+import { createUser, login } from '../../helpers/auth.helper';
+import { closeDatabase } from '../../helpers/db.helper';
 import { createRedisClient } from '../../helpers/redis.helper';
 
 const api = () => request('http://api.localhost');
@@ -35,7 +35,7 @@ type DeviceListResponse = {
 describe('Devices (e2e)', () => {
   const adminEmail = process.env.SUPERADMIN_EMAIL;
   const adminPassword = process.env.SUPERADMIN_PASSWORD;
-  const adminNewPassword = 'DeviceAdmin@123';
+  const adminNewPassword = 'Admin@123456';
   const normalPassword = 'DeviceUser@123';
   const redisClient = createRedisClient();
 
@@ -45,19 +45,11 @@ describe('Devices (e2e)', () => {
   if (!adminPassword) throw new Error('admin password is empty');
 
   beforeAll(async () => {
-    await resetDatabase(false);
-    runSeed();
-    await ensureAdminPassword(api(), redisClient, adminEmail, adminNewPassword);
     const adminLogin = await login(api(), adminEmail, adminNewPassword);
     adminAccessToken = adminLogin.accessToken;
   });
 
-  beforeEach(async () => {
-    await redisClient.flushdb();
-  });
-
   afterAll(async () => {
-    await resetDatabase(false);
     await closeDatabase();
     await redisClient.quit();
   });
@@ -151,7 +143,6 @@ describe('Devices (e2e)', () => {
     const deleteResponse = await api()
       .delete(`/api/v1/devices/${created.id}`)
       .set('Authorization', `Bearer ${userLogin.accessToken}`);
-    console.log(deleteResponse.body);
     expect(deleteResponse.statusCode).toBe(200);
     expect(deleteResponse.body).toEqual({ success: true });
 

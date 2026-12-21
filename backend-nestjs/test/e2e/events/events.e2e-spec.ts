@@ -3,7 +3,7 @@ import { UserRoleEnum } from '@/users/constants/user.data';
 import request from 'supertest';
 import { createUser, ensureAdminPassword, login } from '../../helpers/auth.helper';
 import { closeDatabase, resetDatabase, runSeed, waitForDatabaseRows } from '../../helpers/db.helper';
-import { createRedisClient } from '../../helpers/redis.helper';
+import { createRedisClient, flushRedisAndLocalCache } from '../../helpers/redis.helper';
 
 const api = () => request('http://api.localhost');
 
@@ -34,7 +34,7 @@ type EventDbRow = {
 describe('Events (e2e)', () => {
   const adminEmail = process.env.SUPERADMIN_EMAIL;
   const adminPassword = process.env.SUPERADMIN_PASSWORD;
-  const adminNewPassword = 'EventsAdmin@123';
+  const adminNewPassword = 'Admin@123456';
   const normalPassword = 'EventsUser@123';
   const redisClient = createRedisClient();
 
@@ -45,6 +45,7 @@ describe('Events (e2e)', () => {
   if (!adminPassword) throw new Error('admin password is empty');
 
   beforeAll(async () => {
+    await flushRedisAndLocalCache(redisClient);
     await resetDatabase(false);
     runSeed();
     await ensureAdminPassword(api(), redisClient, adminEmail, adminNewPassword);
@@ -59,7 +60,6 @@ describe('Events (e2e)', () => {
   });
 
   afterAll(async () => {
-    await resetDatabase(false);
     await closeDatabase();
     await redisClient.quit();
   });

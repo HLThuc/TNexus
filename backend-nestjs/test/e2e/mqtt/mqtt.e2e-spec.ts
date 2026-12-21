@@ -7,8 +7,8 @@ import { MqttDownstreamTopics } from '@/shared/utils/mqtt.util';
 import { UserRoleEnum } from '@/users/constants/user.data';
 import { MqttClient } from 'mqtt';
 import request from 'supertest';
-import { createUser, ensureAdminPassword, login } from '../../helpers/auth.helper';
-import { closeDatabase, resetDatabase, runSeed } from '../../helpers/db.helper';
+import { createUser, login } from '../../helpers/auth.helper';
+import { closeDatabase } from '../../helpers/db.helper';
 import { connectMqttClient } from '../../helpers/mqtt.helper';
 import { createRedisClient } from '../../helpers/redis.helper';
 
@@ -26,7 +26,7 @@ type SuccessResponse = {
 describe('MQTT (e2e)', () => {
   const adminEmail = process.env.SUPERADMIN_EMAIL;
   const adminPassword = process.env.SUPERADMIN_PASSWORD;
-  const adminNewPassword = 'MqttAdmin@123';
+  const adminNewPassword = 'Admin@123456';
   const normalPassword = 'MqttUser@123';
   const redisClient = createRedisClient();
 
@@ -39,9 +39,6 @@ describe('MQTT (e2e)', () => {
   if (!adminPassword) throw new Error('admin password is empty');
 
   beforeAll(async () => {
-    await resetDatabase(false);
-    runSeed();
-    await ensureAdminPassword(api(), redisClient, adminEmail, adminNewPassword);
     const adminLogin = await login(api(), adminEmail, adminNewPassword);
     adminAccessToken = adminLogin.accessToken;
     const createRes = await createOwnedDevice('mqtt-shared-sub@example.com', 'MQTT Shared Subscription Device');
@@ -57,7 +54,6 @@ describe('MQTT (e2e)', () => {
   });
 
   afterAll(async () => {
-    await resetDatabase(false);
     await closeDatabase();
     await redisClient.quit();
   });

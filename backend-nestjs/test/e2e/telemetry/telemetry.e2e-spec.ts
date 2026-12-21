@@ -4,8 +4,8 @@ import { RedisKey } from '@/shared/utils/redis-key.util';
 import { TelemetryHistoryData, TelemetryLatestData } from '@/telemetry/constants/telemetry.data';
 import { UserRoleEnum } from '@/users/constants/user.data';
 import request from 'supertest';
-import { createUser, ensureAdminPassword, login } from '../../helpers/auth.helper';
-import { closeDatabase, resetDatabase, runSeed, waitForDatabaseRows } from '../../helpers/db.helper';
+import { createUser, login } from '../../helpers/auth.helper';
+import { closeDatabase, waitForDatabaseRows } from '../../helpers/db.helper';
 import { createRedisClient } from '../../helpers/redis.helper';
 
 const api = () => request('http://api.localhost');
@@ -38,7 +38,7 @@ type TelemetryDbRow = {
 describe('Telemetry (e2e)', () => {
   const adminEmail = process.env.SUPERADMIN_EMAIL;
   const adminPassword = process.env.SUPERADMIN_PASSWORD;
-  const adminNewPassword = 'TelemetryAdmin@123';
+  const adminNewPassword = 'Admin@123456';
   const normalPassword = 'TelemetryUser@123';
   const redisClient = createRedisClient();
 
@@ -48,16 +48,11 @@ describe('Telemetry (e2e)', () => {
   if (!adminPassword) throw new Error('admin password is empty');
 
   beforeAll(async () => {
-    await resetDatabase(false);
-    await redisClient.flushdb();
-    runSeed();
-    await ensureAdminPassword(api(), redisClient, adminEmail, adminNewPassword);
     const adminLogin = await login(api(), adminEmail, adminNewPassword);
     adminAccessToken = adminLogin.accessToken;
   });
 
   afterAll(async () => {
-    await resetDatabase(false);
     await closeDatabase();
     await redisClient.quit();
   });

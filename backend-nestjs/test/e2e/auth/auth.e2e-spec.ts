@@ -9,7 +9,7 @@ import { readFile } from 'fs/promises';
 import request from 'supertest';
 import { parseToken } from '../../helpers/auth.helper';
 import { closeDatabase, resetDatabase, runSeed } from '../../helpers/db.helper';
-import { createRedisClient } from '../../helpers/redis.helper';
+import { createRedisClient, flushRedisAndLocalCache } from '../../helpers/redis.helper';
 
 const api = () => request('http://api.localhost');
 
@@ -18,13 +18,13 @@ describe('Auth (e2e)', () => {
   const adminPassword = process.env.SUPERADMIN_PASSWORD;
   const userEmail = 'user@example.com';
   const userPassword = 'userpassword';
-  const newPassword = '12345678';
+  const newPassword = 'Admin@123456';
   const redisClient = createRedisClient();
   let refreshToken: string;
   if (!adminEmail) throw new Error('admin email is empty');
 
   beforeEach(async () => {
-    await redisClient.flushdb();
+    await flushRedisAndLocalCache(redisClient);
   });
 
   beforeAll(async () => {

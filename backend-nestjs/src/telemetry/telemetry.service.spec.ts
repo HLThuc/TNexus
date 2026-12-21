@@ -361,14 +361,16 @@ describe('TelemetryService', () => {
 
       expect(telemetryBatchService.saveData).toHaveBeenCalledWith(deviceId, payload.data, now, true);
 
-      expect(mockPublishWebsocketMessage).toHaveBeenCalledWith(
-        redisService,
-        'TELEMETRY',
-        expect.objectContaining({
-          topics: ['user-1'],
-          payload: expect.stringContaining('"action":"UPDATE"') as string,
-        }),
-      );
+      expect(mockPublishWebsocketMessage).toHaveBeenCalledWith(redisService, 'TELEMETRY', {
+        topics: ['user-1'],
+        payload: {
+          deviceId,
+          scope: TelemetryScopeEnum.TELEMETRY,
+          action: 'UPDATE',
+          data: payload.data,
+          timestamp: expect.any(Number) as number,
+        },
+      });
 
       expect(ruleService.checkThresholdAndProcess).toHaveBeenCalledWith(
         deviceId,
@@ -617,14 +619,16 @@ describe('TelemetryService', () => {
         'humidity',
       ]);
       expect(deviceLatestMetricCacheService.deleteMulti).toHaveBeenCalledWith(deviceId, ['temp', 'humidity']);
-      expect(mockPublishWebsocketMessage).toHaveBeenCalledWith(
-        redisService,
-        'TELEMETRY',
-        expect.objectContaining({
-          topics: ['user-1'],
-          payload: expect.stringContaining('"action":"DELETE"') as string,
-        }),
-      );
+      expect(mockPublishWebsocketMessage).toHaveBeenCalledWith(redisService, 'TELEMETRY', {
+        topics: ['user-1'],
+        payload: {
+          deviceId,
+          scope: TelemetryScopeEnum.TELEMETRY,
+          action: 'DELETE',
+          data: ['temp', 'humidity'],
+          timestamp: expect.any(Number) as number,
+        },
+      });
     });
 
     it('should skip update when no old metrics and skip insert when no new metrics', async () => {

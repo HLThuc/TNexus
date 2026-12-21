@@ -14,25 +14,22 @@ jest.mock('resend', () => ({
 describe('EmailService', () => {
   let service: EmailService;
   let redisHsetex: jest.Mock;
-  const originalEnv = process.env.ENVIRONMENT;
+  let configGet: jest.Mock;
 
-  beforeEach(async () => {
-    jest.clearAllMocks();
-    mockResendSend.mockReset();
-    redisHsetex = jest.fn().mockResolvedValue(1);
+  const createModule = async (enableSendEmail: string | undefined) => {
+    configGet = jest.fn().mockImplementation((key: string) => {
+      if (key === 'RESEND_API_KEY') return 'test-key';
+      if (key === 'EMAIL_FROM_TEXT') return 'noreply@test.com';
+      if (key === 'ENABLE_SEND_EMAIL') return enableSendEmail;
+      return undefined;
+    });
 
     const module = await Test.createTestingModule({
       providers: [
         EmailService,
         {
           provide: ConfigService,
-          useValue: {
-            get: jest.fn().mockImplementation((key: string) => {
-              if (key === 'RESEND_API_KEY') return 'test-key';
-              if (key === 'EMAIL_FROM_TEXT') return 'noreply@test.com';
-              return undefined;
-            }),
-          },
+          useValue: { get: configGet },
         },
         {
           provide: RedisService,
@@ -40,18 +37,23 @@ describe('EmailService', () => {
         },
       ],
     }).compile();
-    service = module.get(EmailService);
-  });
 
-  afterEach(() => {
-    if (originalEnv === undefined) {
-      delete process.env.ENVIRONMENT;
-    } else {
-      process.env.ENVIRONMENT = originalEnv;
-    }
+    service = module.get(EmailService);
+    service.onModuleInit();
+    return service;
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockResendSend.mockReset();
+    redisHsetex = jest.fn().mockResolvedValue(1);
   });
 
   describe('renderTemplate', () => {
+    beforeEach(async () => {
+      await createModule('false');
+    });
+
     it('should return empty string when template is empty', () => {
       expect(renderEmailTemplate('', {})).toBe('');
     });
@@ -81,11 +83,33 @@ describe('EmailService', () => {
     });
   });
 
+  describe('onModuleInit', () => {
+    it('should treat "true" as enabled (case-insensitive)', async () => {
+      await createModule('TRUE');
+      mockResendSend.mockResolvedValue({ data: { id: 'email-1' }, error: null });
+
+      const result = await service.sendEmail('to@test.com', 'subject', '<p>html</p>');
+
+      expect(result).toBe(true);
+      expect(mockResendSend).toHaveBeenCalled();
+      expect(redisHsetex).not.toHaveBeenCalled();
+    });
+
+    it.each(['false', 'FALSE', 'no', '0', undefined])('should treat %p as disabled', async (value) => {
+      await createModule(value);
+
+      const result = await service.sendEmail('to@test.com', 'subject', '<p>html</p>');
+
+      expect(result).toBe(true);
+      expect(mockResendSend).not.toHaveBeenCalled();
+      expect(redisHsetex).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('sendEmail', () => {
-    describe('test environment (mock via redis)', () => {
-      beforeEach(() => {
-        process.env.ENVIRONMENT = 'test';
-        expect(process.env.ENVIRONMENT).toBe('test');
+    describe('when ENABLE_SEND_EMAIL is false (mock via redis)', () => {
+      beforeEach(async () => {
+        await createModule('false');
       });
 
       it('should write email data to redis and skip resend', async () => {
@@ -116,32 +140,27 @@ describe('EmailService', () => {
       });
     });
 
-    describe('non-test environment (send via resend)', () => {
-      it.each(['production', 'development', 'staging', undefined])(
-        'should call resend when ENVIRONMENT is %p',
-        async (envValue) => {
-          if (envValue === undefined) {
-            delete process.env.ENVIRONMENT;
-          } else {
-            process.env.ENVIRONMENT = envValue;
-          }
-          mockResendSend.mockResolvedValue({ data: { id: 'email-1' }, error: null });
+    describe('when ENABLE_SEND_EMAIL is true (send via resend)', () => {
+      beforeEach(async () => {
+        await createModule('true');
+      });
 
-          const result = await service.sendEmail('to@test.com', 'subject', '<p>html</p>');
+      it('should call resend with correct payload', async () => {
+        mockResendSend.mockResolvedValue({ data: { id: 'email-1' }, error: null });
 
-          expect(result).toBe(true);
-          expect(redisHsetex).not.toHaveBeenCalled();
-          expect(mockResendSend).toHaveBeenCalledWith({
-            from: 'noreply@test.com',
-            to: ['to@test.com'],
-            subject: 'subject',
-            html: '<p>html</p>',
-          });
-        },
-      );
+        const result = await service.sendEmail('to@test.com', 'subject', '<p>html</p>');
+
+        expect(result).toBe(true);
+        expect(redisHsetex).not.toHaveBeenCalled();
+        expect(mockResendSend).toHaveBeenCalledWith({
+          from: 'noreply@test.com',
+          to: ['to@test.com'],
+          subject: 'subject',
+          html: '<p>html</p>',
+        });
+      });
 
       it('should return false when resend returns error', async () => {
-        process.env.ENVIRONMENT = 'production';
         mockResendSend.mockResolvedValue({ data: null, error: { message: 'fail' } });
 
         const result = await service.sendEmail('to@test.com', 'subject', '<p>html</p>');
@@ -150,7 +169,6 @@ describe('EmailService', () => {
       });
 
       it('should return false when resend returns null data with no error', async () => {
-        process.env.ENVIRONMENT = 'production';
         mockResendSend.mockResolvedValue({ data: null, error: null });
 
         const result = await service.sendEmail('to@test.com', 'subject', '<p>html</p>');
@@ -159,7 +177,6 @@ describe('EmailService', () => {
       });
 
       it('should return false when resend returns data with error object present', async () => {
-        process.env.ENVIRONMENT = 'production';
         mockResendSend.mockResolvedValue({
           data: { id: 'email-1' },
           error: { message: 'partial' },

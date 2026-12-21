@@ -19,7 +19,7 @@ export class EmailService implements OnModuleInit {
     this.resend = new Resend(this.configService.get<string>('RESEND_API_KEY'));
     this.emailFrom = this.configService.get<string>('EMAIL_FROM_TEXT') || '';
     const enable = this.configService.get<string>('ENABLE_SEND_EMAIL', 'false');
-    this.enable = enable.toLowerCase() === 'true';
+    this.enable = (enable ?? 'false').toLowerCase() === 'true';
   }
 
   async sendEmail(to: string, subject: string, html: string): Promise<boolean> {

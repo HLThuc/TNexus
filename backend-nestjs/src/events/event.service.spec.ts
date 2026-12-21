@@ -373,13 +373,14 @@ describe('EventService', () => {
     };
 
     it('should save event, create userEvents, and publish WS', async () => {
-      eventRepository.save.mockResolvedValue({
+      const event = {
         id: '100',
         type: EventTypeEnum.DEVICE_ONLINE,
         status: EventStatusEnum.ACTIVE,
         detail: null,
         message: 'device is online',
-      });
+      };
+      eventRepository.save.mockResolvedValue(event);
       userService.getIdAndManagerIds.mockResolvedValue(['1', '2']);
       userEventRepository.create
         .mockReturnValueOnce({ userId: '1', eventId: '100' })
@@ -400,29 +401,26 @@ describe('EventService', () => {
         'EVENT',
         expect.objectContaining({
           topics: ['1', '2'],
-          payload: expect.stringContaining('"id":"100"') as string,
+          payload: event,
         }),
       );
     });
 
     it('should still publish WS with empty userIds', async () => {
-      eventRepository.save.mockResolvedValue({
+      const event = {
         id: '100',
         type: EventTypeEnum.DEVICE_ONLINE,
         status: EventStatusEnum.ACTIVE,
         detail: null,
         message: 'device is online',
-      });
+      };
+      eventRepository.save.mockResolvedValue(event);
       userService.getIdAndManagerIds.mockResolvedValue([]);
       userEventRepository.save.mockResolvedValue([]);
 
       await service.pushEvent(eventData, userId);
 
-      expect(mockPublishWebsocketMessage).toHaveBeenCalledWith(
-        redisService,
-        'EVENT',
-        expect.objectContaining({ topics: [] }),
-      );
+      expect(mockPublishWebsocketMessage).toHaveBeenCalledWith(redisService, 'EVENT', { topics: [], payload: event });
     });
   });
 

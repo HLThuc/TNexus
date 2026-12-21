@@ -73,6 +73,7 @@ export const RedisChannel = {
   FLUSH_TELEMETRY: 'flush-telemetry-chanel',
   USER_UPDATE_DEL: 'user-update-del',
   DEVICE_UPDATE_DEL: 'dv-update-del',
+  CLEAR_LOCAL_CACHE: 'cache-clear',
 } as const;
 
 export type RedisChannel = (typeof RedisChannel)[keyof typeof RedisChannel];

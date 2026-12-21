@@ -1,9 +1,11 @@
 import { RedisService } from '@/redis/redis.service';
 import { RedisKey } from '@/shared/utils/redis-key.util';
 import { Injectable, OnApplicationBootstrap } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 
 @Injectable()
 export class RateLimitService implements OnApplicationBootstrap {
+  private isEnable = true;
   /**
    * Lua script for rate limiting with sliding window counter algorithm.
    * This implements a token bucket algorithm that tracks current and previous windows,
@@ -33,10 +35,15 @@ export class RateLimitService implements OnApplicationBootstrap {
     return 1
   `;
 
-  constructor(private readonly redisService: RedisService) {}
+  constructor(
+    private readonly redisService: RedisService,
+    private readonly configService: ConfigService,
+  ) {}
 
   onApplicationBootstrap() {
     this.redisService.redisClient.defineCommand('checkRateLimit', { lua: this.luaCheckLimit, numberOfKeys: 2 });
+    const isEnableStr = this.configService.get<string>('ENABLE_RATELIMIT', 'true');
+    if (isEnableStr.toLowerCase() === 'false') this.isEnable = false;
   }
 
   /**
@@ -49,6 +56,7 @@ export class RateLimitService implements OnApplicationBootstrap {
    * @returns Promise<boolean> - True if request is allowed, false otherwise
    */
   async isAllowed(key: string, limit: number, windowSec: number): Promise<boolean> {
+    if (!this.isEnable) return true;
     const now = Date.now();
     const windowsMs = windowSec * 1000;
     const currentWindow = Math.floor(now / windowsMs);
@@ -80,6 +88,7 @@ export class RateLimitService implements OnApplicationBootstrap {
    * @param value - Amount to increment the counter by
    */
   async raiseValue(key: string, limit: number, windowSec: number, value: number): Promise<void> {
+    if (!this.isEnable) return;
     const now = Date.now();
     const windowsMs = windowSec * 1000;
     const currentWindow = Math.floor(now / windowsMs);

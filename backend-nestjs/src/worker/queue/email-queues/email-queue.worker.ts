@@ -1,6 +1,7 @@
 import { bullMqRedisClient } from '@/shared/configs/redis.config';
 import { ExceptionMessages } from '@/shared/data/common.constant';
 import { EMAIL_TEMPLATE_PATH_MAP, EmailQueue } from '@/shared/email/constants/email.data';
+import { renderEmailTemplate } from '@/shared/email/email.util';
 import { EmailService } from '@/worker/email/email.service';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { Job, Worker } from 'bullmq';
@@ -48,7 +49,7 @@ export class EmailQueueWorker implements OnModuleInit, OnModuleDestroy {
       throw new Error(ExceptionMessages.TEMPLATE_PATH_NOT_FOUND.replace('{templateType}', String(data.templateType)));
     }
     let html = await readFile(templatePath, { encoding: 'utf-8' });
-    html = this.emailService.renderTemplate(html, data.templateContext);
+    html = renderEmailTemplate(html, data.templateContext);
     const subject = data.subject;
     const to = data.to;
     await this.emailService.sendEmail(to, subject, html);

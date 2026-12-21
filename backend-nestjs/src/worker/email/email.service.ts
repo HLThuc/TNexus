@@ -1,7 +1,6 @@
 import { RedisService } from '@/redis/redis.service';
-import { ExceptionMessages } from '@/shared/data/common.constant';
 import { RedisKey } from '@/shared/utils/redis-key.util';
-import { Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Resend } from 'resend';
 
@@ -16,16 +15,6 @@ export class EmailService {
   ) {
     this.resend = new Resend(configService.get<string>('RESEND_API_KEY'));
     this.emailFrom = configService.get<string>('EMAIL_FROM_TEXT') || '';
-  }
-
-  renderTemplate(templateStr: string, context: Record<string, any>): string {
-    if (!templateStr) return '';
-    return templateStr.replace(/\{\{(\w+)\}\}/g, (_, key) => {
-      if (typeof key !== 'string') {
-        throw new InternalServerErrorException(ExceptionMessages.EMAIL_TEMPLATE_KEY_MUST_BE_STRING);
-      }
-      return context[key] !== undefined ? String(context[key]) : `{{${key}}}`;
-    });
   }
 
   async sendEmail(to: string, subject: string, html: string): Promise<boolean> {

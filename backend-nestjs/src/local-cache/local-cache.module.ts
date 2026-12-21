@@ -1,3 +1,4 @@
+import { RedisModule } from '@/redis/redis.module';
 import { CacheModule } from '@nestjs/cache-manager';
 import { Module } from '@nestjs/common';
 import { CacheService } from './local-cache.service';
@@ -7,6 +8,7 @@ import { CacheService } from './local-cache.service';
     CacheModule.register({
       stores: [],
     }),
+    RedisModule,
   ],
   exports: [CacheService],
   providers: [CacheService],

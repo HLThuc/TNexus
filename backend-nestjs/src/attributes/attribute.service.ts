@@ -12,7 +12,7 @@ import { singleFlightLock } from '@/shared/utils/distributed-lock.util';
 import { MqttPublish } from '@/shared/utils/mqtt.util';
 import { RedisKey } from '@/shared/utils/redis-key.util';
 import { publishWebsocketMessage } from '@/shared/utils/websocket.ultil';
-import { RedisWebsocketData } from '@/worker/websockets/constants/websocket.data';
+import { WebsocketPayload } from '@/worker/websockets/constants/websocket.data';
 import { BadGatewayException, BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
@@ -178,9 +178,9 @@ export class AttributeService {
       timestamp: new Date().getTime(),
     };
     const owners = await this.deviceService.getDeviceOwners(deviceId);
-    const wsMessage: RedisWebsocketData = {
+    const wsMessage: WebsocketPayload = {
       topics: owners,
-      payload: JSON.stringify(wsData),
+      payload: wsData,
     };
     // Publish websocket message to notify real-time updates
     await publishWebsocketMessage(this.redisService, AttributeScopeToWsChanel[scope], wsMessage);
@@ -261,9 +261,9 @@ export class AttributeService {
         timestamp: new Date().getTime(),
       };
       const owners = await this.deviceService.getDeviceOwners(deviceId);
-      const wsMessage: RedisWebsocketData = {
+      const wsMessage: WebsocketPayload = {
         topics: owners,
-        payload: JSON.stringify(wsData),
+        payload: wsData,
       };
       // Publish websocket message to notify real-time updates
       await publishWebsocketMessage(this.redisService, AttributeScopeToWsChanel[scope], wsMessage);

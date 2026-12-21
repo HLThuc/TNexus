@@ -1,5 +1,4 @@
 import { DeviceService } from '@/devices/device.service';
-import { Event } from '@/events/entities/event.entity';
 import { RedisService } from '@/redis/redis.service';
 import { Injectable } from '@nestjs/common';
 import { BaseWebsocketGateway } from '../abstracts/websocket.gateway';
@@ -19,18 +18,5 @@ export class EventGateway extends BaseWebsocketGateway {
 
   canSubscribe(_client: WebsocketClient, _payload: WsSubscribePayload): boolean {
     return true;
-  }
-
-  broadcast(payload: Event, topics: string[]): void {
-    const { message, type, detail, timestamp } = payload;
-    const content = JSON.stringify({
-      event: `${this.channel}:${type}`,
-      data: {
-        message,
-        detail,
-      },
-      timestamp,
-    });
-    this.publish(topics, content);
   }
 }

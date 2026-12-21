@@ -10,7 +10,7 @@ import { singleFlightLock } from '@/shared/utils/distributed-lock.util';
 import { processTelemetryRawData } from '@/shared/utils/process-telemetry-data.util';
 import { RedisKey } from '@/shared/utils/redis-key.util';
 import { publishWebsocketMessage } from '@/shared/utils/websocket.ultil';
-import { RedisWebsocketData } from '@/worker/websockets/constants/websocket.data';
+import { WebsocketPayload } from '@/worker/websockets/constants/websocket.data';
 import { BadRequestException, ForbiddenException, Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { Between, DataSource, In, LessThan, Repository } from 'typeorm';
@@ -263,9 +263,9 @@ export class TelemetryService implements OnApplicationBootstrap {
       timestamp: now.getTime(),
     };
     const owners = await this.deviceService.getDeviceOwners(deviceId);
-    const wsMessage: RedisWebsocketData = {
+    const wsMessage: WebsocketPayload = {
       topics: owners,
-      payload: JSON.stringify(wsData),
+      payload: wsData,
     };
     // publish ws message to subscribed clients
     await publishWebsocketMessage(this.redisService, 'TELEMETRY', wsMessage);
@@ -470,9 +470,9 @@ export class TelemetryService implements OnApplicationBootstrap {
       timestamp: now.getTime(),
     };
     const owners = await this.deviceService.getDeviceOwners(deviceId);
-    const wsMessage: RedisWebsocketData = {
+    const wsMessage: WebsocketPayload = {
       topics: owners,
-      payload: JSON.stringify(wsData),
+      payload: wsData,
     };
     await publishWebsocketMessage(this.redisService, 'TELEMETRY', wsMessage);
     return true;

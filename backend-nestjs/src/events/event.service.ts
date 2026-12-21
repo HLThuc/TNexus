@@ -2,7 +2,7 @@ import { JwtPayload } from '@/auth/constants/auth.data';
 import { RedisService } from '@/redis/redis.service';
 import { publishWebsocketMessage } from '@/shared/utils/websocket.ultil';
 import { UserService } from '@/users/user.service';
-import { RedisWebsocketData } from '@/worker/websockets/constants/websocket.data';
+import { WebsocketPayload } from '@/worker/websockets/constants/websocket.data';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { MoreThan, Repository } from 'typeorm';
@@ -231,9 +231,9 @@ export class EventService {
       }),
     );
     await this.userEventRepository.save(userEvents);
-    const wsMessage: RedisWebsocketData = {
+    const wsMessage: WebsocketPayload = {
       topics: userIds,
-      payload: JSON.stringify(savedEvent),
+      payload: savedEvent,
     };
     await publishWebsocketMessage(this.redisService, 'EVENT', wsMessage);
   }

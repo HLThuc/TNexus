@@ -1,4 +1,6 @@
 import { JwtPayload } from '@/auth/constants/auth.data';
+import { Event } from '@/events/entities/event.entity';
+import { TelemetryActionData } from '@/shared/data/common.data';
 import WebSocket from 'ws';
 import { RedisWebsocketDto } from './websocket.dto';
 
@@ -30,3 +32,8 @@ export interface BaseWsBoardcastBody {
 export type WsChannels = 'CLIENT-ATTRIBUTE' | 'EVENT' | 'SERVER-ATTRIBUTE' | 'SHARED-ATTRIBUTE' | 'TELEMETRY';
 
 export type RedisWebsocketData = InstanceType<typeof RedisWebsocketDto>;
+
+export type WebsocketPayload = {
+  topics: string[];
+  payload: TelemetryActionData | Event;
+};

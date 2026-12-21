@@ -1,4 +1,5 @@
 import { RedisService } from '@/redis/redis.service';
+import { renderEmailTemplate } from '@/shared/email/email.util';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { EmailService } from './email.service';
@@ -52,31 +53,31 @@ describe('EmailService', () => {
 
   describe('renderTemplate', () => {
     it('should return empty string when template is empty', () => {
-      expect(service.renderTemplate('', {})).toBe('');
+      expect(renderEmailTemplate('', {})).toBe('');
     });
 
     it('should return template unchanged when no placeholder', () => {
-      expect(service.renderTemplate('hello world', {})).toBe('hello world');
+      expect(renderEmailTemplate('hello world', {})).toBe('hello world');
     });
 
     it('should replace placeholder with context value', () => {
-      expect(service.renderTemplate('hello {{name}}', { name: 'Alice' })).toBe('hello Alice');
+      expect(renderEmailTemplate('hello {{name}}', { name: 'Alice' })).toBe('hello Alice');
     });
 
     it('should stringify non-string context values', () => {
-      expect(service.renderTemplate('count: {{n}}', { n: 42 })).toBe('count: 42');
+      expect(renderEmailTemplate('count: {{n}}', { n: 42 })).toBe('count: 42');
     });
 
     it('should keep placeholder when context key missing', () => {
-      expect(service.renderTemplate('hello {{name}}', {})).toBe('hello {{name}}');
+      expect(renderEmailTemplate('hello {{name}}', {})).toBe('hello {{name}}');
     });
 
     it('should replace all occurrences', () => {
-      expect(service.renderTemplate('{{a}} {{a}}', { a: 'x' })).toBe('x x');
+      expect(renderEmailTemplate('{{a}} {{a}}', { a: 'x' })).toBe('x x');
     });
 
     it('should not match keys with non-word chars', () => {
-      expect(service.renderTemplate('{{a-b}}', { 'a-b': 'x' })).toBe('{{a-b}}');
+      expect(renderEmailTemplate('{{a-b}}', { 'a-b': 'x' })).toBe('{{a-b}}');
     });
   });
 

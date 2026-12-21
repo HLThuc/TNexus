@@ -1,11 +1,13 @@
 import { AttributeScopeEnum } from '@/attributes/constants/attribute.data';
 import { JwtPayload } from '@/auth/constants/auth.data';
 import { DeviceService } from '@/devices/device.service';
+import { EventStatusEnum, EventTypeEnum } from '@/events/constants/event.data';
 import { RedisServiceMock } from '@/redis/constants/redis.data.mock';
 import { RedisService } from '@/redis/redis.service';
 import { ExceptionMessages } from '@/shared/data/common.constant';
 import { MockTransactionManager } from '@/shared/data/common.data.mock';
 import { CompareOperatorEnum, TelemetryScopeEnum } from '@/shared/data/common.enum';
+import { EventUtil } from '@/shared/utils/event.util';
 import { RedisKey } from '@/shared/utils/redis-key.util';
 import { UserRoleEnum, UserStatusEnum } from '@/users/constants/user.data';
 import { UserService } from '@/users/user.service';
@@ -37,6 +39,8 @@ const mockCompareTelemetryData = jest.fn();
 jest.mock('@/shared/utils/compare.util', () => ({
   compareTelemetryData: (...args: unknown[]): unknown => mockCompareTelemetryData(...args),
 }));
+
+const pushEventSpy = jest.spyOn(EventUtil, 'pushEvent').mockImplementation();
 
 // ---------------------------------------------------------------
 // Typed helpers
@@ -753,7 +757,8 @@ describe('RuleService', () => {
         JSON.stringify({ ruleId: 'rule-1', minInterval: 60, value: 30, operator: '>' }),
       );
       mockCompareTelemetryData.mockReturnValue(true);
-      const action = { ruleId: 'rule-1', executionOrder: 0 } as RuleAction;
+      deviceService.validateDeviceOwnership.mockResolvedValue(null);
+      const action = { ruleId: 'rule-1', executionOrder: 0, rule: { user: { email: 'test@example' } } } as RuleAction;
       ruleActionRepository.findOne.mockResolvedValue(action);
       ruleActionRepository.count.mockResolvedValue(3);
 
@@ -771,8 +776,9 @@ describe('RuleService', () => {
       redisService.get.mockResolvedValue(
         JSON.stringify({ ruleId: 'rule-1', minInterval: 60, value: 30, operator: '>' }),
       );
+      deviceService.validateDeviceOwnership.mockResolvedValue(null);
       mockCompareTelemetryData.mockReturnValue(true);
-      const action = { ruleId: 'rule-1', executionOrder: 0 } as RuleAction;
+      const action = { ruleId: 'rule-1', executionOrder: 0, rule: { user: { email: 'test@example' } } } as RuleAction;
       ruleActionRepository.findOne.mockResolvedValue(action);
       ruleActionRepository.count.mockResolvedValue(5);
 
@@ -780,6 +786,56 @@ describe('RuleService', () => {
 
       const emittedEvent = ((eventEmitter.emit as jest.Mock).mock.calls[0] as unknown[])[1] as RuleThresholdEvent;
       expect(emittedEvent).toBeInstanceOf(RuleThresholdEvent);
+    });
+
+    it('should disable rule and push RULE_ERROR event when device ownership validation throws NotFoundException', async () => {
+      redisService.redisClient.exists.mockResolvedValue(1);
+      redisService.get.mockResolvedValue(
+        JSON.stringify({ ruleId: 'rule-1', minInterval: 60, value: 30, operator: '>' }),
+      );
+      mockCompareTelemetryData.mockReturnValue(true);
+      deviceService.validateDeviceOwnership.mockRejectedValue(new NotFoundException());
+      const action = {
+        ruleId: 'rule-1',
+        executionOrder: 0,
+        rule: { user: { id: 'user-1', email: 'test@example' } },
+      } as RuleAction;
+      ruleActionRepository.findOne.mockResolvedValue(action);
+      ruleActionRepository.count.mockResolvedValue(3);
+      const disableRuleSpy = jest.spyOn(service, 'disableRule').mockResolvedValue(undefined);
+      await service.checkThresholdAndProcess(deviceId, scope, metricName, 35);
+
+      expect(redisService.set).toHaveBeenCalledWith(
+        RedisKey.ruleThreshold(deviceId, scope, metricName),
+        expect.objectContaining({ ruleId: 'rule-1', lastRun: expect.any(Number) as number }),
+      );
+      expect(disableRuleSpy).toHaveBeenCalledWith('rule-1');
+      expect(eventEmitter.emit).not.toHaveBeenCalledWith(RuleThresholdEvent.EVENT, expect.anything());
+      expect(pushEventSpy).toHaveBeenCalledWith(
+        eventEmitter,
+        expect.objectContaining({
+          type: EventTypeEnum.RULE_ERROR,
+          status: EventStatusEnum.ACTIVE,
+          detail: 'device not found',
+        }),
+        'user-1',
+      );
+    });
+
+    it('should bypass without disabling when device ownership validation throws non-NotFoundException', async () => {
+      redisService.redisClient.exists.mockResolvedValue(1);
+      redisService.get.mockResolvedValue(
+        JSON.stringify({ ruleId: 'rule-1', minInterval: 60, value: 30, operator: '>' }),
+      );
+      mockCompareTelemetryData.mockReturnValue(true);
+      deviceService.validateDeviceOwnership.mockRejectedValue(new Error('boom'));
+      const action = { ruleId: 'rule-1', executionOrder: 0, rule: { user: { id: 'user-1' } } } as RuleAction;
+      ruleActionRepository.findOne.mockResolvedValue(action);
+      const disableRuleSpy = jest.spyOn(service, 'disableRule').mockResolvedValue(undefined);
+      await service.checkThresholdAndProcess(deviceId, scope, metricName, 35);
+
+      expect(disableRuleSpy).not.toHaveBeenCalled();
+      expect(eventEmitter.emit).not.toHaveBeenCalled();
     });
   });
 

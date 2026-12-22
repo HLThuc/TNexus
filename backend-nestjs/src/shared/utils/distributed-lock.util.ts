@@ -5,6 +5,21 @@ import { IsNotEmpty, IsOptional, IsString } from 'class-validator';
 import { randomUUID } from 'crypto';
 import { validateInstance } from './common.util';
 
+export class SingleFliKeys {
+  static cacheDevcieByToken(token: string): string {
+    return `sf:dvtk:${token}`;
+  }
+  static cacheDevcieById(deviceId: string): string {
+    return `sf:dvid:${deviceId}`;
+  }
+  static isUserDeleted(userId: string): string {
+    return `usr:del:${userId}`;
+  }
+  static validateAndGetUser(userId: string): string {
+    return `usr:valget:${userId}`;
+  }
+}
+
 class MsgDto<T> {
   @IsNotEmpty()
   @IsString()

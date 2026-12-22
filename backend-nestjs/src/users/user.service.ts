@@ -5,6 +5,7 @@ import { RedisSubscription } from '@/redis/constants/redis.data';
 import { RedisService } from '@/redis/redis.service';
 import { ExceptionMessages } from '@/shared/data/common.constant';
 import { CursorBasedPagiResponse, PaginationResponse } from '@/shared/dto/pagination.dto';
+import { singleFlightLock, SingleFliKeys } from '@/shared/utils/distributed-lock.util';
 import { EventUtil } from '@/shared/utils/event.util';
 import { LocalCacheKey } from '@/shared/utils/local-cache-key.util';
 import { RedisChannel, RedisKey } from '@/shared/utils/redis-key.util';
@@ -450,13 +451,18 @@ export class UserService implements OnApplicationBootstrap, OnApplicationShutdow
       LocalCacheKey.validateAndGetUser(id, includeDeleted),
     );
     if (!user) {
-      const query = this.userRepository
-        .createQueryBuilder('u')
-        .select(['u.id', 'u.email', 'u.name', 'u.role', 'u.status', 'u.parentId', 'u.createdAt'])
-        .where('u.id = :id', { id });
-      if (includeDeleted) query.withDeleted();
-      user = await query.getOne();
-      if (user) await this.cache.set(LocalCacheKey.validateAndGetUser(id, includeDeleted), user, 30_000);
+      const singleFliKey = SingleFliKeys.validateAndGetUser(id);
+      const res = await singleFlightLock(this.redisService, singleFliKey, async () => {
+        const query = this.userRepository
+          .createQueryBuilder('u')
+          .select(['u.id', 'u.email', 'u.name', 'u.role', 'u.status', 'u.parentId', 'u.createdAt'])
+          .where('u.id = :id', { id });
+        if (includeDeleted) query.withDeleted();
+        const user = await query.getOne();
+        if (user) await this.cache.set(LocalCacheKey.validateAndGetUser(id, includeDeleted), user, 30_000);
+        return user;
+      });
+      if (res.status === 'ok' && res.data) user = res.data;
     }
     if (!user) {
       throw new NotFoundException(ExceptionMessages.USER_NOT_FOUND);
@@ -549,16 +555,19 @@ export class UserService implements OnApplicationBootstrap, OnApplicationShutdow
     const ttl = 3 * 60 * 60;
     let deletedAt = await this.redisService.redisClient.getex(redisKey, 'EX', ttl);
     if (deletedAt === null) {
-      const user = await this.userRepository
-        .createQueryBuilder('u')
-        .select('u.deleted_at', 'deletedAt')
-        .where('u.id = :id', { id })
-        .withDeleted()
-        .getRawOne<{ deletedAt: string }>();
-      if (!user) {
+      const singleFliKey = SingleFliKeys.isUserDeleted(id);
+      const res = await singleFlightLock(this.redisService, singleFliKey, async () => {
+        return await this.userRepository
+          .createQueryBuilder('u')
+          .select('u.deleted_at', 'deletedAt')
+          .where('u.id = :id', { id })
+          .withDeleted()
+          .getRawOne<{ deletedAt: string }>();
+      });
+      if (res.status === 'err' || !res.data) {
         throw new NotFoundException(ExceptionMessages.USER_NOT_FOUND);
       }
-      deletedAt = user.deletedAt;
+      deletedAt = res.data.deletedAt;
       if (deletedAt) {
         const res = await this.redisService.redisClient.setNewerDatetime(redisKey, deletedAt, ttl);
         if (!Number(res)) throw new ConflictException(ExceptionMessages.USER_DATA_HAS_CHANGED);

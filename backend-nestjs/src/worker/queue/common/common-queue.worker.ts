@@ -6,14 +6,16 @@ import { QueueNameEnum } from '@/queue/constants/rule-queue.data';
 import { bullMqRedisClient } from '@/shared/configs/redis.config';
 import { DeviceIdDto } from '@/shared/dto/common.dto';
 import { CommonJobName } from '@/shared/utils/common-job.util';
-import { validateInstance } from '@/shared/utils/common.util';
+import { sleep, validateInstance } from '@/shared/utils/common.util';
 import { RpcWorkerService } from '@/worker/rpc/rpc.worker.service';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { Job, Worker } from 'bullmq';
 
 @Injectable()
 export class CommonQueueWorker implements OnModuleInit, OnModuleDestroy {
+  private lastRpcPersistentAt = 0;
   private commonWorker!: Worker;
+  private readonly RPC_PERSISTENT_INTERVAL = 300;
   private readonly logger = new Logger(CommonQueueWorker.name);
 
   constructor(
@@ -56,6 +58,12 @@ export class CommonQueueWorker implements OnModuleInit, OnModuleDestroy {
   }
 
   private async handleDeviceStatus(job: Job): Promise<void> {
+    const now = Date.now();
+    const elapsed = now - this.lastRpcPersistentAt;
+    if (elapsed < this.RPC_PERSISTENT_INTERVAL) {
+      await sleep(this.RPC_PERSISTENT_INTERVAL);
+      this.lastRpcPersistentAt = now;
+    }
     try {
       const deviceData = validateInstance(DeviceDataDto, job.data);
       const isOnline = deviceData.status === DeviceStatusEnum.ONLINE;

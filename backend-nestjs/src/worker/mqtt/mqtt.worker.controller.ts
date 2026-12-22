@@ -2,7 +2,6 @@ import { DeviceStatusEnum } from '@/devices/constants/device.data';
 import { DeviceService } from '@/devices/device.service';
 import { ApiV1Prefix, MqttPrefixUrl } from '@/shared/configs/api-prefix.config';
 import { ExceptionMessages } from '@/shared/data/common.constant';
-import { CommonJobName, CommonJobUtil } from '@/shared/utils/common-job.util';
 import {
   Body,
   Controller,
@@ -138,11 +137,5 @@ export class MqttWorkerController implements OnModuleInit {
     if (!device) return;
     device.status = DeviceStatusEnum.ONLINE;
     this.deviceWorkerService.handleDeviceStatusEvent(device);
-    CommonJobUtil.addJob(
-      this.eventEmitter,
-      CommonJobName.RPC_PERSISTENT,
-      { deviceId: device.id },
-      { delay: 350, removeOnComplete: true },
-    );
   }
 }

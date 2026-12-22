@@ -67,6 +67,12 @@ export class DeviceWorkerService {
           // Don't create a new job for online devices
           return false;
         }
+        CommonJobUtil.addJob(
+          this.eventEmitter,
+          CommonJobName.RPC_PERSISTENT,
+          { deviceId: deviceInfo.id },
+          { delay: 350, removeOnComplete: true },
+        );
 
         // Allow creation of a new job for this device
         return true;

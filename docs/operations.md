@@ -1,4 +1,4 @@
-<!-- source: .github/workflows/deploy.yml | docker-compose.prod.yml | caddy/Caddyfile | scripts/*.sh | Dockerfiles | README.md | last-verified: e38e6df -->
+<!-- source: .github/workflows/deploy.yml | docker-compose.prod.yml | caddy/Caddyfile | scripts/*.sh | Dockerfiles | README.md | last-verified: 642f8dd -->
 
 # Operations
 
@@ -68,6 +68,7 @@ Edit production values on the host under `/opt/TNexus`. `scripts/sync-config.sh`
 | --------------------------------- | --------------------------------- | ------------------------------------------------------ | ------------------ |
 | `/opt/TNexus/.env`                | `BACKEND_PORT`                    | host override for backend port mapping                 | no                 |
 | `/opt/TNexus/.env`                | `BACKEND_URL`                     | no current backend consumer found                      | no                 |
+| `/opt/TNexus/.env`                | `BACKEND_REPLICAS`                | Compose backend replica count                           | no                 |
 | `/opt/TNexus/.env`                | `WEBSOCKET_PORT`                  | host override for WebSocket port mapping               | no                 |
 | `/opt/TNexus/.env`                | `FRONTEND_PORT`                   | host override for frontend port mapping                | no                 |
 | `/opt/TNexus/.env`                | `FRONTEND_URL`                    | no current backend consumer found                      | no                 |
@@ -76,14 +77,16 @@ Edit production values on the host under `/opt/TNexus`. `scripts/sync-config.sh`
 | `/opt/TNexus/.env`                | `DB_USER`                         | PostgreSQL username                                    | yes                |
 | `/opt/TNexus/.env`                | `DB_PASSWORD`                     | PostgreSQL password                                    | yes                |
 | `/opt/TNexus/.env`                | `REDIS_PORT`                      | host Redis port mapping                                | no                 |
+| `/opt/TNexus/.env`                | `REDIS_TELEMETRY_PORT`            | host telemetry Redis port mapping                      | no                 |
 | `/opt/TNexus/.env`                | `REDIS_PASSWORD`                  | Redis authentication password                          | yes                |
 | `/opt/TNexus/.env`                | `MQTT_TCP_PORT`                   | host MQTT TCP port mapping                             | no                 |
 | `/opt/TNexus/.env`                | `MQTT_OVER_WS_PORT`               | host MQTT WebSocket port mapping                       | no                 |
-| `/opt/TNexus/.env`                | `MOSQUITTO_REBUILD_PLUGIN`        | rebuild custom Mosquitto plugin during Docker build    | no                 |
+| `/opt/TNexus/.env`                | `REBUILD_MOSQUITTO_PLUGIN`        | rebuild custom Mosquitto plugin during Docker build    | no                 |
 | `/opt/TNexus/.env`                | `MQTT_BACKEND_USERNAME`           | Mosquitto backend administrator username               | yes                |
 | `/opt/TNexus/.env`                | `MQTT_BACKEND_PASSWORD`           | Mosquitto backend administrator password               | yes                |
 | `/opt/TNexus/backend-nestjs/.env` | `ENVIRONMENT`                     | application environment                                | yes                |
 | `/opt/TNexus/backend-nestjs/.env` | `DB_HOST`                         | PostgreSQL Compose service host                        | yes                |
+| `/opt/TNexus/backend-nestjs/.env` | `DATASOURCE_POOL_SIZE`            | TypeORM PostgreSQL connection-pool size                | no                 |
 | `/opt/TNexus/backend-nestjs/.env` | `REDIS_HOST`                      | Redis Compose service host                             | yes                |
 | `/opt/TNexus/backend-nestjs/.env` | `JWT_ACCESS_SECRET`               | JWT access-token signing secret                        | yes                |
 | `/opt/TNexus/backend-nestjs/.env` | `JWT_ACCESS_EXPIRES_IN`           | access-token lifetime in seconds                       | yes                |
@@ -96,6 +99,7 @@ Edit production values on the host under `/opt/TNexus`. `scripts/sync-config.sh`
 | `/opt/TNexus/backend-nestjs/.env` | `EMAIL_TOKEN_RESET_PASSWORD_TTL`  | reset-email token lifetime; optional/defaulted in code | no                 |
 | `/opt/TNexus/backend-nestjs/.env` | `SADMIN_TOKEN_RESET_PASSWORD_TTL` | super-admin token lifetime; optional/defaulted in code | no                 |
 | `/opt/TNexus/backend-nestjs/.env` | `RESEND_API_KEY`                  | Resend email API credential                            | service-dependent  |
+| `/opt/TNexus/backend-nestjs/.env` | `ENABLE_SEND_EMAIL`               | enable or disable outbound email delivery              | no                 |
 | `/opt/TNexus/backend-nestjs/.env` | `EMAIL_FROM_TEXT`                 | sender display text                                    | service-dependent  |
 | `/opt/TNexus/backend-nestjs/.env` | `TELEMETRY_FLUSH_INTERVAL_SEC`    | telemetry batch flush interval                         | no                 |
 | `/opt/TNexus/backend-nestjs/.env` | `TELEMETRY_BATCH_SIZE`            | telemetry batch size                                   | no                 |
@@ -106,6 +110,7 @@ Edit production values on the host under `/opt/TNexus`. `scripts/sync-config.sh`
 | `/opt/TNexus/backend-nestjs/.env` | `MAX_RULE_PER_USER`               | rule limit per user                                    | no                 |
 | `/opt/TNexus/backend-nestjs/.env` | `MAX_DASHBOARD_PER_USER`          | dashboard limit per user                               | no                 |
 | `/opt/TNexus/backend-nestjs/.env` | `MAX_WEBSOCKET_CLIENT`            | WebSocket client limit                                 | no                 |
+| `/opt/TNexus/backend-nestjs/.env` | `ENABLE_RATELIMIT`                | enable or disable API rate limiting                    | no                 |
 | `/opt/TNexus/frontend-vuejs/.env` | `VITE_API_BASE_URL`               | frontend REST API base URL                             | yes for deployment |
 | `/opt/TNexus/frontend-vuejs/.env` | `VITE_WS_URL`                     | frontend WebSocket URL                                 | yes for deployment |
 

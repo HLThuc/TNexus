@@ -18,7 +18,7 @@ TNexus is an IoT platform for managing devices, attributes, telemetry, events, d
 | Frontend         | Vue 3.5, Vite 8, TypeScript, Pinia, Vue Router |
 | Backend          | NestJS 11, TypeScript, Node.js 22              |
 | Database         | PostgreSQL 16 with TimescaleDB                 |
-| Cache and queues | Redis 7.4, BullMQ                              |
+| Cache and queues | Redis 8.2, BullMQ                              |
 | Messaging        | Eclipse Mosquitto MQTT broker                  |
 | Web access       | Caddy, REST API, Swagger, WebSockets           |
 | Runtime          | Docker Compose                                 |
@@ -28,24 +28,29 @@ TNexus is an IoT platform for managing devices, attributes, telemetry, events, d
 ```mermaid
 flowchart LR
     Browser[Vue 3 frontend]
+    Device[IoT devices]
     Caddy[Caddy]
     API[NestJS API]
     Worker[NestJS worker]
     PG[(PostgreSQL / TimescaleDB)]
-    Redis[(Redis)]
-    MQTT[MQTT broker]
-    Device[IoT device]
+    Redis[(Redis: cache, pub/sub, queues)]
+    RedisTelemetry[(Redis: telemetry buffer and cache)]
+    MQTT[Mosquitto broker]
 
     Browser -->|HTTP /api/v1| Caddy --> API
-    Browser <-->|WebSocket /ws/v1| Worker
-    Device -->|Telemetry, attributes, RPC| MQTT --> Worker
+    Browser <-->|WebSocket /ws/v1| Caddy <-->|WebSocket proxy| Worker
+    Device <-->|MQTT telemetry, attributes, RPC| MQTT
+    MQTT -->|auth, ACL, status callbacks| Worker
+    Worker --> MQTT
     API --> PG
     Worker --> PG
     API <--> Redis
     Worker <--> Redis
+    API --> RedisTelemetry
+    Worker <--> RedisTelemetry
 ```
 
-The API process serves REST endpoints and Swagger. The worker process handles MQTT callbacks, WebSockets, queues, scheduled tasks, email, and RPC. See [Architecture](docs/architecture.md) for the request flows and process responsibilities.
+The API process serves REST endpoints and Swagger. The worker process handles MQTT callbacks, WebSockets, queues, scheduled tasks, email, and RPC. Telemetry buffering and its cache use a dedicated Redis instance; shared application state uses the general Redis instance. See [Architecture](docs/architecture.md) for request flows and process responsibilities, and the [entity relationship diagram](docs/ERD.drawio.svg) for the database model.
 
 ## Local Setup
 
@@ -143,8 +148,10 @@ For production hosts, configure `/opt/TNexus/.env`, `/opt/TNexus/backend-nestjs/
 | Testing                     | [docs/testing.md](docs/testing.md)                             |
 | Backend conventions         | [docs/CONVENTIONS.md](docs/CONVENTIONS.md)                     |
 | WebSocket protocol          | [docs/websocket.md](docs/websocket.md)                         |
-| Entity relationship diagram | [docs/ERD.drawio](docs/ERD.drawio)                             |
+| Entity relationship diagram | [docs/ERD.drawio.svg](docs/ERD.drawio.svg)                     |
 | Dashboard custom HTML       | [docs/dashboard-custom-html.md](docs/dashboard-custom-html.md) |
+| MQTT guide                  | [docs/mqtt-guide.md](docs/mqtt-guide.md)                       |
+| Transport API               | [docs/transport-api.md](docs/transport-api.md)                 |
 
 ## Backend Modules
 

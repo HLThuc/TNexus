@@ -1,3 +1,4 @@
+import { RedisSubscription } from '@/redis/constants/redis.data';
 import { RedisService } from '@/redis/redis.service';
 import { ExceptionMessages } from '@/shared/data/common.constant';
 import { MetricDataType } from '@/shared/data/common.data';
@@ -27,6 +28,7 @@ export class TelemetryWorkerService implements OnApplicationBootstrap, OnApplica
   private flushIntervalSecond: number = 5;
   private isFlushing: boolean = false;
   private flushRetryTime: number = 3;
+  private flushTelemetrySub?: RedisSubscription;
   private idxExecutionCb = async () => {
     await this.indexTelemetryHash();
   };
@@ -83,18 +85,19 @@ export class TelemetryWorkerService implements OnApplicationBootstrap, OnApplica
         this.logger.error('Error occurred during telemetry batch flush', err);
       });
     }, this.flushIntervalSecond * 1000);
-    await this.redisService.subscribe(RedisChannel.FLUSH_TELEMETRY, (channel, message) => {
-      if (channel === RedisChannel.FLUSH_TELEMETRY) {
-        this.logger.log(`Received flush message: ${message}`);
-        void (async () => {
+    this.flushTelemetrySub = await this.redisService.subscribe(
+      RedisChannel.FLUSH_TELEMETRY,
+      async (channel, message) => {
+        if (channel === RedisChannel.FLUSH_TELEMETRY) {
+          this.logger.log(`Received flush message: ${message}`);
           try {
             await this.processTelemetryBatch();
           } catch (error) {
             this.logger.error('Error flushing buffer upon signal:', error);
           }
-        })();
-      }
-    });
+        }
+      },
+    );
     await this.redisService.subscribeOnReadyEvent('telemetry', this.idxExecutionCb);
     this.redisService.redisTlClient.defineCommand('getTelemetryFromQueue', {
       lua: this.luaGetTelemetryFromQueue,
@@ -102,8 +105,9 @@ export class TelemetryWorkerService implements OnApplicationBootstrap, OnApplica
     });
   }
 
-  onApplicationShutdown() {
+  async onApplicationShutdown() {
     if (this.timer) clearInterval(this.timer);
+    await this.flushTelemetrySub?.unsubscribe();
     this.redisService.unsubscribeOnReadyEvent('telemetry', this.idxExecutionCb);
   }
 

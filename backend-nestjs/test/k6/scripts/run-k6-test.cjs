@@ -50,6 +50,7 @@ async function main() {
     env: {
       ...process.env,
       DEVICE_IDS: result.deviceIds.join(','),
+      DEVICE_TOKENS: result.deviceTokens.join(','),
       K6_USER_EMAIL: result.user.email,
       K6_USER_PASSWORD: password,
     },

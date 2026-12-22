@@ -7,6 +7,13 @@ import { authHeaders, login } from '../libs/auth.js';
 import { ADMIN_EMAIL, BASE_URL } from '../libs/config.js';
 
 const DEVICE_IDS = (__ENV.DEVICE_IDS || '').split(',').filter(Boolean);
+const WRITE_TYPE = (__ENV.WRITE_TYPE || 'attributes').toLowerCase();
+const ATTRIBUTE_SCOPE = __ENV.SCOPE || 'SHARED';
+const LOAD_PROFILE = __ENV.LOAD_PROFILE || 'multiRecord';
+
+if (!['telemetry', 'attributes'].includes(WRITE_TYPE)) {
+  throw new Error('WRITE_TYPE must be telemetry or attributes.');
+}
 
 // ============================================================
 // CONFIGURATION
@@ -14,56 +21,85 @@ const DEVICE_IDS = (__ENV.DEVICE_IDS || '').split(',').filter(Boolean);
 
 const FAILURE_THRESHOLD = 0.01; // 1%
 
-const targetTest = {
-  singleRecord: {
-    startRate: 3000,
-    STAGE_BOUNDS: [
-      { name: '3000', start: 0, end: 45, target: 3000 },
-      { name: '4000', start: 45, end: 90, target: 4000 },
-      { name: '4500', start: 90, end: 135, target: 4500 },
-      { name: '5000', start: 135, end: 180, target: 5000 },
-      { name: '5500', start: 180, end: 225, target: 5500 },
-      { name: '6000', start: 225, end: 270, target: 6000 },
-      { name: '6500', start: 270, end: 315, target: 6500 },
-      { name: '7000', start: 315, end: 360, target: 7000 },
-      { name: 'rampdown', start: 360, end: 390, target: 0 },
-    ],
-    stages: [
-      { duration: '45s', target: 3000 },
-      { duration: '45s', target: 4000 },
-      { duration: '45s', target: 4500 },
-      { duration: '45s', target: 5000 },
-      { duration: '45s', target: 5500 },
-      { duration: '45s', target: 6000 },
-      { duration: '45s', target: 6500 },
-      { duration: '45s', target: 7000 },
-      { duration: '30s', target: 0 },
-    ],
+// LOAD_PROFILE selects a rate schedule within the selected write type.
+const LOAD_PROFILES = {
+  telemetry: {
+    singleRecord: {
+      startRate: 3000,
+      stages: [
+        { duration: '45s', target: 3000 },
+        { duration: '45s', target: 4000 },
+        { duration: '45s', target: 4500 },
+        { duration: '45s', target: 5000 },
+        { duration: '45s', target: 5500 },
+        { duration: '45s', target: 6000 },
+        { duration: '45s', target: 6500 },
+        { duration: '45s', target: 7000 },
+        { name: 'rampdown', duration: '30s', target: 0 },
+      ],
+    },
+    multiRecord: {
+      startRate: 1500,
+      stages: [
+        { name: 'warmup', duration: '30s', target: 1500 },
+        { duration: '2m', target: 1600 },
+        { duration: '2m', target: 1700 },
+        { duration: '2m', target: 1800 },
+        { duration: '30s', target: 2000 },
+        { name: 'rampdown', duration: '30s', target: 0 },
+      ],
+    },
   },
-  multiRecord: {
-    startRate: 1500,
-    STAGE_BOUNDS: [
-      { name: 'warmup', start: 0, end: 30, target: 1500 },
-      { name: '1600', start: 30, end: 150, target: 1600 },
-      { name: '1700', start: 150, end: 270, target: 1700 },
-      { name: '1800', start: 270, end: 390, target: 1800 },
-      { name: '2000', start: 390, end: 420, target: 2000 },
-      { name: 'rampdown', start: 420, end: 450, target: 0 },
-    ],
-    stages: [
-      { duration: '30s', target: 1500 },
-      { duration: '2m', target: 1600 },
-      { duration: '2m', target: 1700 },
-      { duration: '2m', target: 1800 },
-      { duration: '30s', target: 2000 },
-      { duration: '30s', target: 0 },
-    ],
+  attributes: {
+    singleRecord: {
+      startRate: 500,
+      stages: [
+        { name: 'warmup', duration: '30s', target: 500 },
+        { duration: '45s', target: 1000 },
+        { duration: '45s', target: 1500 },
+        { duration: '45s', target: 2000 },
+        { duration: '45s', target: 2500 },
+        { duration: '30s', target: 0 },
+      ],
+    },
+    multiRecord: {
+      startRate: 500,
+      stages: [
+        { name: 'warmup', duration: '30s', target: 500 },
+        { duration: '2m', target: 1000 },
+        { duration: '2m', target: 1500 },
+        { duration: '2m', target: 1800 },
+        { duration: '30s', target: 2000 },
+        { name: 'rampdown', duration: '30s', target: 0 },
+      ],
+    },
   },
 };
 
-const TestStage = targetTest['multiRecord'];
+const TestStage = LOAD_PROFILES[WRITE_TYPE]?.[LOAD_PROFILE];
 
-const STAGE_BOUNDS = TestStage.STAGE_BOUNDS;
+if (!TestStage) {
+  throw new Error(
+    `LOAD_PROFILE must be one of: ${Object.keys(LOAD_PROFILES[WRITE_TYPE]).join(', ')} for ${WRITE_TYPE}.`,
+  );
+}
+
+const K6_STAGES = TestStage.stages.map(({ duration, target }) => ({ duration, target }));
+
+let elapsed = 0;
+const STAGE_BOUNDS = TestStage.stages.map((stage) => {
+  const duration = stage.duration.endsWith('m')
+    ? Number(stage.duration.slice(0, -1)) * 60
+    : Number(stage.duration.slice(0, -1));
+  const bound = {
+    name: stage.name || (stage.target === 0 ? 'rampdown' : String(stage.target)),
+    start: elapsed,
+    end: elapsed + duration,
+    target: stage.target,
+  };
+  elapsed += duration;
+  return bound;
+});
 
 const STATUS_CODES = [
   200, 201, 202, 204, 301, 302, 304, 400, 401, 403, 404, 405, 409, 422, 429, 500, 501, 502, 503, 504,
@@ -109,7 +145,7 @@ export const options = {
       preAllocatedVUs: 2000,
       maxVUs: 10000,
 
-      stages: TestStage.stages,
+      stages: K6_STAGES,
     },
   },
 
@@ -134,7 +170,10 @@ export function setup() {
 
   const token = login(BASE_URL, email, password);
 
-  console.log(`Breaking point test: ${DEVICE_IDS.length} devices, user: ${email}`);
+  console.log(
+    `Breaking point test (${WRITE_TYPE} write): ${DEVICE_IDS.length} devices, ` +
+      `${WRITE_TYPE === 'attributes' ? `scope: ${ATTRIBUTE_SCOPE}, ` : ''}user: ${email}`,
+  );
 
   return {
     token,
@@ -177,20 +216,40 @@ export default function (data) {
   const deviceIndex = iteration % data.deviceIds.length;
   const deviceId = data.deviceIds[deviceIndex];
 
-  const payload = {
-    data: {
-      temp: +(Math.random() * 100).toFixed(2),
-      humidity: +(Math.random() * 100).toFixed(2),
-      pressure: +(Math.random() * 1000).toFixed(2),
-      voltage: +(220 + Math.random() * 10).toFixed(2),
-      current: +(Math.random() * 10).toFixed(2),
-    },
-  };
+  const telemetryData =
+    LOAD_PROFILE === 'singleRecord'
+      ? { temp: +(Math.random() * 100).toFixed(2) }
+      : {
+          temp: +(Math.random() * 100).toFixed(2),
+          humidity: +(Math.random() * 100).toFixed(2),
+          pressure: +(Math.random() * 1000).toFixed(2),
+          voltage: +(220 + Math.random() * 10).toFixed(2),
+          current: +(Math.random() * 10).toFixed(2),
+        };
 
-  const res = http.post(`${BASE_URL}/telemetry/devices/${deviceId}`, JSON.stringify(payload), {
+  const attributeData =
+    LOAD_PROFILE === 'singleRecord'
+      ? { status: iteration % 2 === 0 ? 'online' : 'offline' }
+      : {
+          status: iteration % 2 === 0 ? 'online' : 'offline',
+          uptime: Math.floor(Date.now() / 1000),
+          firmware: '1.2.3',
+        };
+
+  const payload =
+    WRITE_TYPE === 'telemetry'
+      ? { data: telemetryData }
+      : { data: attributeData };
+
+  const endpoint =
+    WRITE_TYPE === 'telemetry'
+      ? `${BASE_URL}/telemetry/devices/${deviceId}`
+      : `${BASE_URL}/attributes/${ATTRIBUTE_SCOPE}/devices/${deviceId}`;
+  const requestName = WRITE_TYPE === 'telemetry' ? 'POST /telemetry' : 'POST /attributes';
+  const res = http.post(endpoint, JSON.stringify(payload), {
     headers,
     tags: {
-      name: 'POST /telemetry',
+      name: requestName,
     },
   });
 
@@ -219,7 +278,7 @@ export default function (data) {
   // ----------------------------------------------------------
 
   check(res, {
-    'telemetry 2xx': (r) => r.status >= 200 && r.status < 300,
+    [`${WRITE_TYPE} 2xx`]: (r) => r.status >= 200 && r.status < 300,
 
     'not 429': (r) => r.status !== 429,
 
@@ -420,7 +479,7 @@ export function handleSummary(data) {
   push('==============================================================');
 
   if (!hasData) {
-    push('NO DATA: No telemetry requests were recorded.');
+    push(`NO DATA: No ${WRITE_TYPE} requests were recorded.`);
   } else if (breakingPoint) {
     push('');
     push(`BREAKING STAGE : ${breakingPoint.stage} RPS`);

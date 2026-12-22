@@ -202,11 +202,13 @@ async function prepareK6Data(options = {}) {
     const deviceIdColumn = deviceMetadata.primaryColumns[0];
     if (!deviceIdColumn) throw new Error('Devices entity metadata has no primary key.');
     const deviceIds = [];
+    const deviceTokens = [];
     for (let index = 1; index <= deviceCount; index += 1) {
       const deviceValues = {};
+      const deviceToken = randomUUID();
       setValue(deviceMetadata, deviceValues, 'name', `${devicePrefix}-${index}`);
       setValue(deviceMetadata, deviceValues, 'status', enumMember(statusColumn, 'OFFLINE'));
-      setValue(deviceMetadata, deviceValues, 'token', randomUUID());
+      setValue(deviceMetadata, deviceValues, 'token', deviceToken);
       setValue(deviceMetadata, deviceValues, 'userId', userId);
       const deviceRow = await insertEntity(dataSource, deviceMetadata, deviceValues);
       if (String(deviceRow[columnFor(deviceMetadata, 'userId').databaseName]) !== String(userId)) {
@@ -215,12 +217,14 @@ async function prepareK6Data(options = {}) {
       const id = deviceRow[deviceIdColumn.databaseName];
       if (id === undefined) throw new Error(`Inserted device ${index} did not return its primary key.`);
       deviceIds.push(String(id));
+      deviceTokens.push(deviceToken);
     }
 
     return {
       adminEmail,
       user: { id: String(userId), email: userEmail },
       deviceIds,
+      deviceTokens,
     };
   } finally {
     await redis.quit();

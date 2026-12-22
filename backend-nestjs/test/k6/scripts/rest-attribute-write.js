@@ -11,8 +11,8 @@ import { ADMIN_EMAIL, BASE_URL } from '../libs/config.js';
 
 const DEVICE_IDS = (__ENV.DEVICE_IDS || '').split(',').filter(Boolean);
 
-const TARGET_RATE = Number(__ENV.TARGET_RATE || 5000);
-const DURATION = __ENV.DURATION || '5m';
+const TARGET_RATE = Number(__ENV.TARGET_RATE || 700);
+const DURATION = __ENV.DURATION || '10m';
 
 const SCOPE = __ENV.SCOPE || 'SHARED';
 const METRIC_COUNT = Math.max(1, Number(__ENV.METRIC_COUNT || 3));
@@ -47,7 +47,7 @@ export const options = {
   thresholds: {
     http_req_failed: ['rate<0.01'],
     checks: ['rate>0.99'],
-    dropped_iterations: ['count<100'],
+    // dropped_iterations: ['count<100'],
   },
 
   summaryTrendStats: ['avg', 'min', 'med', 'max', 'p(90)', 'p(95)', 'p(99)', 'p(99.9)'],

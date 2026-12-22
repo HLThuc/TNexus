@@ -21,11 +21,12 @@ test/k6/
 ├── results/
 │   ├── rest-telemetry-write.md
 │   ├── rest-attribute-write.md
+│   ├── mqtt-telemetry.md
 │   ├── mixed-iot.md
 │   └── stress-breaking-point.md
 └── README.md
 
-MQTT is not part of the completed benchmark set; the excluded `mqtt-telemetry.js` script remains under `scripts/` for separate development.
+The MQTT sustained-load result is documented in [mqtt-telemetry.md](./results/mqtt-telemetry.md).
 ```
 
 ## Prerequisites
@@ -140,6 +141,12 @@ Observed results:
 
 See [REST telemetry report](./results/rest-telemetry-write.md).
 
+### `mqtt-telemetry.js` — Persistent MQTT telemetry load
+
+Opens one persistent MQTT connection per device and publishes QoS 1 telemetry at a configured global target rate. The completed benchmark used 2,000 devices and a 3,000 messages/second target for 10 minutes per run.
+
+See [MQTT telemetry report](./results/mqtt-telemetry.md).
+
 ### `rest-attribute-write.js` — Sustained attribute load
 
 Defaults to 5,000 RPS for 5 minutes and sends 3 shared attributes per request. None of the completed 5k RPS configurations passed all thresholds.
@@ -174,6 +181,21 @@ Runs staged target-RPS buckets and records per-stage actual throughput, failures
 
 ```bash
 node test/k6/scripts/run-k6-test.cjs stress-breaking-point.js 2000
+```
+
+The test writes telemetry by default. `WRITE_TYPE` selects `telemetry` or `attributes`, and `LOAD_PROFILE` selects `singleRecord` or `multiRecord`. Profiles are separate for each write type; attribute profiles use lower RPS targets. `SCOPE` selects the attribute scope (defaults to `SHARED`).
+
+```bash
+# Telemetry (default write type and profile)
+node test/k6/scripts/run-k6-test.cjs stress-breaking-point.js 2000
+
+# Attribute writes with the multi-record load profile
+WRITE_TYPE=attributes LOAD_PROFILE=multiRecord SCOPE=SHARED \\
+  node test/k6/scripts/run-k6-test.cjs stress-breaking-point.js 2000
+
+# Attribute writes with the single-record load profile
+WRITE_TYPE=attributes LOAD_PROFILE=singleRecord SCOPE=SHARED \\
+  node test/k6/scripts/run-k6-test.cjs stress-breaking-point.js 2000
 ```
 
 Observed configurations:

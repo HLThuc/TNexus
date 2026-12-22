@@ -45,60 +45,60 @@ export class AttributeService {
    * @param deviceId - The device ID
    * @param scope - The attribute scope (CLIENT, SERVER, etc.)
    * @param payload - The attribute data being saved
-   * @param retry - Retry counter (recursion only)
    * @returns boolean indicating if the operation is allowed
    */
   async checkFieldLimitNumber(
     deviceId: string,
     scope: AttributeScopeEnum,
     payload: SaveAttributeType,
-    retry: number = 0,
   ): Promise<boolean> {
-    if (retry > 3) throw new BadRequestException(ExceptionMessages.CHECK_FIELD_LIMIT_FAILED);
-    const { data } = payload;
-    const hashKey = RedisKey.attributeLimit(deviceId, scope);
-    const redisClient = this.redisService.redisClient;
-    const newMetricNames = Object.keys(data);
-    const cachedStatus = await this.redisService.redisClient.checkTelemetryLimit(hashKey, ...newMetricNames);
-    if (cachedStatus === 2) {
-      let isProducer = false;
-      const result = await singleFlightLock<boolean>(this.redisService, hashKey, async () => {
-        isProducer = true;
-        const metricNames = await this.attributeRepository
-          .createQueryBuilder('att')
-          .select('att.key', 'key')
-          .where('att.device_id = :deviceId', { deviceId })
-          .andWhere('att.scope = :scope', { scope })
-          .withDeleted()
-          .getRawMany<{ key: string }>();
-        if (!metricNames.length) {
-          return true;
-        }
-        const metricNameMap: Record<string, boolean> = {};
-        metricNames.forEach((item) => {
-          metricNameMap[item.key] = true;
+    for (let i = 0; i < 3; ++i) {
+      const { data } = payload;
+      const hashKey = RedisKey.attributeLimit(deviceId, scope);
+      const redisClient = this.redisService.redisClient;
+      const newMetricNames = Object.keys(data);
+      const cachedStatus = await this.redisService.redisClient.checkTelemetryLimit(hashKey, ...newMetricNames);
+      if (cachedStatus === 2) {
+        let isProducer = false;
+        const result = await singleFlightLock<boolean>(this.redisService, hashKey, async () => {
+          isProducer = true;
+          const metricNames = await this.attributeRepository
+            .createQueryBuilder('att')
+            .select('att.key', 'key')
+            .where('att.device_id = :deviceId', { deviceId })
+            .andWhere('att.scope = :scope', { scope })
+            .withDeleted()
+            .getRawMany<{ key: string }>();
+          if (!metricNames.length) {
+            return true;
+          }
+          const metricNameMap: Record<string, boolean> = {};
+          metricNames.forEach((item) => {
+            metricNameMap[item.key] = true;
+          });
+          const metricNameMapAfter = { ...metricNameMap };
+          for (const key of newMetricNames) {
+            metricNameMapAfter[key] = true;
+          }
+          const redisPipeline = redisClient.pipeline();
+          if (Object.keys(metricNameMapAfter).length <= this.maxFieldNumber) {
+            redisPipeline.hset(hashKey, metricNameMapAfter);
+            redisPipeline.expire(hashKey, this.cacheFieldTimeout);
+            await redisPipeline.exec();
+            return true;
+          } else {
+            redisPipeline.hset(hashKey, metricNameMap);
+            redisPipeline.expire(hashKey, this.cacheFieldTimeout);
+            await redisPipeline.exec();
+            return false;
+          }
         });
-        const metricNameMapAfter = { ...metricNameMap };
-        for (const key of newMetricNames) {
-          metricNameMapAfter[key] = true;
-        }
-        const redisPipeline = redisClient.pipeline();
-        if (Object.keys(metricNameMapAfter).length <= this.maxFieldNumber) {
-          redisPipeline.hset(hashKey, metricNameMapAfter);
-          redisPipeline.expire(hashKey, this.cacheFieldTimeout);
-          await redisPipeline.exec();
-          return true;
-        } else {
-          redisPipeline.hset(hashKey, metricNameMap);
-          redisPipeline.expire(hashKey, this.cacheFieldTimeout);
-          await redisPipeline.exec();
-          return false;
-        }
-      });
-      if (isProducer && result.status === 'ok' && result.data !== undefined) return result.data;
-      else return this.checkFieldLimitNumber(deviceId, scope, payload, retry + 1);
+        if (isProducer && result.status === 'ok' && result.data !== undefined) return result.data;
+        else continue;
+      }
+      return cachedStatus === 1;
     }
-    return cachedStatus === 1;
+    throw new BadRequestException(ExceptionMessages.CHECK_FIELD_LIMIT_FAILED);
   }
 
   /**

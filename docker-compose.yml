@@ -158,6 +158,10 @@ services:
     environment:
       - BACKEND_USERNAME=${MQTT_BACKEND_USERNAME:-backendAdmin}
       - BACKEND_PASSWORD=${MQTT_BACKEND_PASSWORD}
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
     ports:
       - "${MQTT_TCP_PORT:-1883}:1883"
       - "${MQTT_OVER_WS_PORT:-9001}:9001"

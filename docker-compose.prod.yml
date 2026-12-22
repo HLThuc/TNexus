@@ -208,6 +208,10 @@ services:
         limits:
           cpus: "0.2"
           memory: 128M
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
     logging:
       driver: json-file
       options:

@@ -2,6 +2,7 @@ import { JwtPayload } from '@/auth/constants/auth.data';
 import { CacheService } from '@/local-cache/local-cache.service';
 import { RedisService } from '@/redis/redis.service';
 import { ExceptionMessages } from '@/shared/data/common.constant';
+import { singleFlightLock, SingleFliKeys } from '@/shared/utils/distributed-lock.util';
 import { LocalCacheKey } from '@/shared/utils/local-cache-key.util';
 import { MqttPublish } from '@/shared/utils/mqtt.util';
 import { RedisChannel, RedisKey } from '@/shared/utils/redis-key.util';
@@ -17,8 +18,41 @@ import { DeviceData, DeviceStatusEnum } from './constants/device.data';
 import { DeviceService } from './device.service';
 import { Device } from './entities/device.entity';
 
+// Prevent any real ioredis client from being created during tests.
+jest.mock('ioredis', () =>
+  jest.fn().mockImplementation(() => ({
+    on: jest.fn(),
+    once: jest.fn(),
+    off: jest.fn(),
+    get: jest.fn(),
+    set: jest.fn(),
+    del: jest.fn(),
+    getex: jest.fn(),
+    hset: jest.fn(),
+    pipeline: jest.fn().mockReturnValue({
+      del: jest.fn().mockReturnThis(),
+      hset: jest.fn().mockReturnThis(),
+      expire: jest.fn().mockReturnThis(),
+      setex: jest.fn().mockReturnThis(),
+      exec: jest.fn().mockResolvedValue([]),
+    }),
+    defineCommand: jest.fn(),
+    quit: jest.fn().mockResolvedValue('OK'),
+    disconnect: jest.fn(),
+    status: 'ready',
+  })),
+);
+
 jest.mock('@/shared/utils/mqtt.util', () => ({
   MqttPublish: { deviceStatus: jest.fn() },
+}));
+
+jest.mock('@/shared/utils/distributed-lock.util', () => ({
+  singleFlightLock: jest.fn(),
+  SingleFliKeys: {
+    cacheDevcieById: jest.fn((id: string) => `sf:device:id:${id}`),
+    cacheDevcieByToken: jest.fn((token: string) => `sf:device:token:${token}`),
+  },
 }));
 
 type TxManager = {
@@ -182,6 +216,15 @@ describe('DeviceService', () => {
     dataSource = { transaction: jest.fn() };
 
     cache = { get: jest.fn(), set: jest.fn(), del: jest.fn() };
+
+    // Pass-through implementation for singleFlightLock:
+    // executes the callback and returns { status: 'ok', data }.
+    (singleFlightLock as jest.Mock).mockImplementation(
+      async (_redis: unknown, _key: string, cb: () => Promise<unknown>) => {
+        const data = await cb();
+        return { status: 'ok', data };
+      },
+    );
 
     module = await Test.createTestingModule({
       providers: [
@@ -358,7 +401,10 @@ describe('DeviceService', () => {
 
     it('validates manager when querying another user', async () => {
       mockQueryBuilder({ getCount: 0, getMany: [] });
-      userService.validateManagerAndGet.mockResolvedValue({ ...mockSafeUser, role: UserRoleEnum.USER });
+      userService.validateManagerAndGet.mockResolvedValue({
+        ...mockSafeUser,
+        role: UserRoleEnum.USER,
+      });
 
       await service.getDeviceFromUserId('3', mockJwtPayload, 1, 10);
 
@@ -432,7 +478,9 @@ describe('DeviceService', () => {
     });
 
     it('returns the device with live status', async () => {
-      mockQueryBuilder({ getOne: { ...mockDevice, user: { ...mockSafeUser, parentId: '1' } } });
+      mockQueryBuilder({
+        getOne: { ...mockDevice, user: { ...mockSafeUser, parentId: '1' } },
+      });
       (MqttPublish.deviceStatus as jest.Mock).mockImplementation((_e: unknown, reqId: string) => {
         setTimeout(() => service.handleStatusResponse(reqId, JSON.stringify({ 'token-1': true })), 0);
       });
@@ -443,7 +491,9 @@ describe('DeviceService', () => {
 
     it('allows an admin who manages the owner', async () => {
       const admin: JwtPayload = { ...mockJwtPayload, role: UserRoleEnum.ADMIN, id: '1' };
-      mockQueryBuilder({ getOne: { ...mockDevice, user: { ...mockSafeUser, parentId: '1' } } });
+      mockQueryBuilder({
+        getOne: { ...mockDevice, user: { ...mockSafeUser, parentId: '1' } },
+      });
       (MqttPublish.deviceStatus as jest.Mock).mockImplementation((_e: unknown, reqId: string) => {
         setTimeout(() => service.handleStatusResponse(reqId, JSON.stringify({})), 0);
       });
@@ -599,6 +649,7 @@ describe('DeviceService', () => {
 
       expect(result).toEqual(expect.objectContaining(mockDevice));
       expect(redisService.redisClient.getDeviceByToken).not.toHaveBeenCalled();
+      expect(singleFlightLock).not.toHaveBeenCalled();
     });
 
     it('reads from redis lua result, re-caches, and returns it', async () => {
@@ -620,16 +671,27 @@ describe('DeviceService', () => {
       const result = await service.getDeviceCacheByToken('token-1');
 
       expect(result).toEqual(
-        expect.objectContaining({ id: 'dev-1', userId: '2', token: 'token-1', name: 'n', status: 'OFFLINE' }),
+        expect.objectContaining({
+          id: 'dev-1',
+          userId: '2',
+          token: 'token-1',
+          name: 'n',
+          status: 'OFFLINE',
+        }),
       );
       expect(cache.set).toHaveBeenCalledWith(LocalCacheKey.cacheDeviceByToken('token-1'), expect.any(Object), 60_000);
+      expect(singleFlightLock).not.toHaveBeenCalled();
     });
 
     it('falls back to DB and caches the device when redis has nothing', async () => {
       cache.get.mockResolvedValue(undefined);
       redisService.get.mockResolvedValue(null);
       redisService.redisClient.getDeviceByToken.mockResolvedValue(null);
-      deviceRepository.findOne.mockResolvedValue({ ...mockDevice, updatedAt: null, deletedAt: null });
+      deviceRepository.findOne.mockResolvedValue({
+        ...mockDevice,
+        updatedAt: null,
+        deletedAt: null,
+      });
 
       const result = await service.getDeviceCacheByToken('token-1');
 
@@ -643,6 +705,25 @@ describe('DeviceService', () => {
       );
     });
 
+    it('uses single-flight lock keyed by token when falling back to DB', async () => {
+      cache.get.mockResolvedValue(undefined);
+      redisService.get.mockResolvedValue(null);
+      redisService.redisClient.getDeviceByToken.mockResolvedValue(null);
+      deviceRepository.findOne.mockResolvedValue({
+        ...mockDevice,
+        updatedAt: null,
+        deletedAt: null,
+      });
+
+      await service.getDeviceCacheByToken('token-1');
+
+      expect(singleFlightLock).toHaveBeenCalledWith(
+        redisService,
+        SingleFliKeys.cacheDevcieByToken('token-1'),
+        expect.any(Function),
+      );
+    });
+
     it('throws NotFound when the token is unknown and the DB has no match', async () => {
       cache.get.mockResolvedValue(undefined);
       redisService.get.mockResolvedValue(null);
@@ -650,6 +731,18 @@ describe('DeviceService', () => {
       deviceRepository.findOne.mockResolvedValue(null);
 
       await expect(service.getDeviceCacheByToken('token-x')).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('throws BadRequestException when single-flight lock fails for token lookup', async () => {
+      cache.get.mockResolvedValue(undefined);
+      redisService.get.mockResolvedValue(null);
+      redisService.redisClient.getDeviceByToken.mockResolvedValue(null);
+      (singleFlightLock as jest.Mock).mockResolvedValueOnce({
+        status: 'error',
+        error: 'lock timeout',
+      });
+
+      await expect(service.getDeviceCacheByToken('token-1')).rejects.toBeInstanceOf(BadRequestException);
     });
 
     it('rejects stale cached data with ConflictException', async () => {
@@ -668,6 +761,7 @@ describe('DeviceService', () => {
 
       expect(result).toEqual(expect.objectContaining(mockDevice));
       expect(redisService.hgetallEx).not.toHaveBeenCalled();
+      expect(singleFlightLock).not.toHaveBeenCalled();
     });
 
     it('returns data from redis hash when present', async () => {
@@ -679,13 +773,18 @@ describe('DeviceService', () => {
 
       expect(result).toEqual(expect.objectContaining({ id: 'dev-1', token: 'token-1' }));
       expect(cache.set).toHaveBeenCalledWith(LocalCacheKey.cacheDeviceById('dev-1'), expect.any(Object), 60_000);
+      expect(singleFlightLock).not.toHaveBeenCalled();
     });
 
     it('falls back to DB and caches the device when the redis hash is empty', async () => {
       cache.get.mockResolvedValue(undefined);
       redisService.get.mockResolvedValue(null);
       redisService.hgetallEx.mockResolvedValue({});
-      deviceRepository.findOne.mockResolvedValue({ ...mockDevice, updatedAt: null, deletedAt: null });
+      deviceRepository.findOne.mockResolvedValue({
+        ...mockDevice,
+        updatedAt: null,
+        deletedAt: null,
+      });
 
       const result = await service.getDeviceCacheById('dev-1');
 
@@ -700,6 +799,25 @@ describe('DeviceService', () => {
       );
     });
 
+    it('uses single-flight lock keyed by device id when falling back to DB', async () => {
+      cache.get.mockResolvedValue(undefined);
+      redisService.get.mockResolvedValue(null);
+      redisService.hgetallEx.mockResolvedValue({});
+      deviceRepository.findOne.mockResolvedValue({
+        ...mockDevice,
+        updatedAt: null,
+        deletedAt: null,
+      });
+
+      await service.getDeviceCacheById('dev-1');
+
+      expect(singleFlightLock).toHaveBeenCalledWith(
+        redisService,
+        SingleFliKeys.cacheDevcieById('dev-1'),
+        expect.any(Function),
+      );
+    });
+
     it('throws NotFound when the device is not in cache and not in the DB', async () => {
       cache.get.mockResolvedValue(undefined);
       redisService.get.mockResolvedValue(null);
@@ -709,12 +827,28 @@ describe('DeviceService', () => {
       await expect(service.getDeviceCacheById('dev-1')).rejects.toBeInstanceOf(NotFoundException);
     });
 
+    it('throws BadRequestException when single-flight lock fails for id lookup', async () => {
+      cache.get.mockResolvedValue(undefined);
+      redisService.get.mockResolvedValue(null);
+      redisService.hgetallEx.mockResolvedValue({});
+      (singleFlightLock as jest.Mock).mockResolvedValueOnce({
+        status: 'error',
+        error: 'lock timeout',
+      });
+
+      await expect(service.getDeviceCacheById('dev-1')).rejects.toBeInstanceOf(BadRequestException);
+    });
+
     it('derives lastChange from updatedAt when the device is not deleted', async () => {
       cache.get.mockResolvedValue(undefined);
       redisService.get.mockResolvedValue(null);
       redisService.hgetallEx.mockResolvedValue({});
       const updatedAt = new Date('2024-01-01T00:00:00Z');
-      deviceRepository.findOne.mockResolvedValue({ ...mockDevice, updatedAt, deletedAt: null });
+      deviceRepository.findOne.mockResolvedValue({
+        ...mockDevice,
+        updatedAt,
+        deletedAt: null,
+      });
 
       const result = await service.getDeviceCacheById('dev-1');
 
@@ -727,7 +861,11 @@ describe('DeviceService', () => {
       redisService.hgetallEx.mockResolvedValue({});
       const updatedAt = new Date('2024-01-01T00:00:00Z');
       const deletedAt = new Date('2024-06-01T00:00:00Z');
-      deviceRepository.findOne.mockResolvedValue({ ...mockDevice, updatedAt, deletedAt });
+      deviceRepository.findOne.mockResolvedValue({
+        ...mockDevice,
+        updatedAt,
+        deletedAt,
+      });
 
       const result = await service.getDeviceCacheById('dev-1');
 
@@ -782,7 +920,9 @@ describe('DeviceService', () => {
       (MqttPublish.deviceStatus as jest.Mock).mockImplementation((_e: unknown, reqId: string) => {
         setTimeout(() => service.handleStatusResponse(reqId, JSON.stringify({ 'token-1': true })), 0);
       });
-      await expect(service.getStatusMultiDevices(['token-1'])).resolves.toEqual({ 'token-1': true });
+      await expect(service.getStatusMultiDevices(['token-1'])).resolves.toEqual({
+        'token-1': true,
+      });
     });
 
     it('rejects with RequestTimeoutException after 3s', async () => {

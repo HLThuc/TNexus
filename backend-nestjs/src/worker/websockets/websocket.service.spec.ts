@@ -16,6 +16,31 @@ import {
 } from './constants/websocket.data';
 import { WebsocketService } from './websocket.service';
 
+// Prevent any real ioredis client from being created during tests.
+jest.mock('ioredis', () =>
+  jest.fn().mockImplementation(() => ({
+    on: jest.fn(),
+    once: jest.fn(),
+    off: jest.fn(),
+    get: jest.fn(),
+    set: jest.fn(),
+    del: jest.fn(),
+    getex: jest.fn(),
+    hset: jest.fn(),
+    pipeline: jest.fn().mockReturnValue({
+      del: jest.fn().mockReturnThis(),
+      hset: jest.fn().mockReturnThis(),
+      expire: jest.fn().mockReturnThis(),
+      setex: jest.fn().mockReturnThis(),
+      exec: jest.fn().mockResolvedValue([]),
+    }),
+    defineCommand: jest.fn(),
+    quit: jest.fn().mockResolvedValue('OK'),
+    disconnect: jest.fn(),
+    status: 'ready',
+  })),
+);
+
 // ---------------------------------------------------------------
 // Module-level mocks
 // ---------------------------------------------------------------
@@ -23,6 +48,7 @@ const mockSetTimeout = jest.fn();
 const mockClearTimeout = jest.fn();
 
 jest.mock('timers', () => ({
+  setInterval: jest.fn(),
   setTimeout: (...args: unknown[]): unknown => mockSetTimeout(...args),
   clearTimeout: (...args: unknown[]): unknown => mockClearTimeout(...args),
 }));
@@ -97,6 +123,8 @@ describe('WebsocketService', () => {
   }
 
   beforeEach(async () => {
+    jest.spyOn(global, 'setInterval').mockReturnValue(0 as unknown as NodeJS.Timeout);
+
     authService = {
       verifyJwt: jest.fn().mockResolvedValue(mockJwtPayload),
       refresh: jest.fn(),

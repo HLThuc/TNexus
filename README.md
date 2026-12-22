@@ -99,7 +99,7 @@ To run the backend unit suite from the host:
 
 ```bash
 cd backend-nestjs
-npx jest --forceExit --ci --silent --testPathIgnorePatterns='/test/'
+npx jest --ci --silent --testPathIgnorePatterns='/test/'
 ```
 
 ## Testing

@@ -1,6 +1,7 @@
 import { JwtPayload } from '@/auth/constants/auth.data';
 import { CacheService } from '@/local-cache/local-cache.service';
 import { RedisService } from '@/redis/redis.service';
+import { singleFlightLock, SingleFliKeys } from '@/shared/utils/distributed-lock.util';
 import { LocalCacheKey } from '@/shared/utils/local-cache-key.util';
 import { RedisChannel, RedisKey } from '@/shared/utils/redis-key.util';
 import { deleteWeboskcetTopic } from '@/shared/utils/websocket.ultil';
@@ -14,8 +15,43 @@ import { CreateUserData, UserRoleEnum, UserStatusEnum } from './constants/user.d
 import { User } from './entities/user.entity';
 import { UserService } from './user.service';
 
+// Prevent any real ioredis client from being created during tests.
+jest.mock('ioredis', () =>
+  jest.fn().mockImplementation(() => ({
+    on: jest.fn(),
+    once: jest.fn(),
+    off: jest.fn(),
+    get: jest.fn(),
+    set: jest.fn(),
+    del: jest.fn(),
+    getex: jest.fn(),
+    hset: jest.fn(),
+    pipeline: jest.fn().mockReturnValue({
+      del: jest.fn().mockReturnThis(),
+      hset: jest.fn().mockReturnThis(),
+      expire: jest.fn().mockReturnThis(),
+      setex: jest.fn().mockReturnThis(),
+      exec: jest.fn().mockResolvedValue([]),
+    }),
+    defineCommand: jest.fn(),
+    quit: jest.fn().mockResolvedValue('OK'),
+    disconnect: jest.fn(),
+    status: 'ready',
+  })),
+);
+
 jest.mock('@/shared/utils/websocket.ultil', () => ({
   deleteWeboskcetTopic: jest.fn().mockResolvedValue(undefined),
+}));
+
+jest.mock('@/shared/utils/distributed-lock.util', () => ({
+  singleFlightLock: jest.fn(),
+  SingleFliKeys: {
+    validateAndGetUser: jest.fn((id: string) => `sf:user:validate:${id}`),
+    isUserDeleted: jest.fn((id: string) => `sf:user:deleted:${id}`),
+    cacheDevcieById: jest.fn((id: string) => `sf:device:id:${id}`),
+    cacheDevcieByToken: jest.fn((token: string) => `sf:device:token:${token}`),
+  },
 }));
 
 describe('UserService', () => {
@@ -84,7 +120,7 @@ describe('UserService', () => {
     redisService = {
       set: jest.fn(),
       del: jest.fn(),
-      publish: jest.fn(),
+      publish: jest.fn().mockResolvedValue(undefined),
       subscribe: jest
         .fn<
           Promise<{ unsubscribe: () => Promise<void> }>,
@@ -93,7 +129,7 @@ describe('UserService', () => {
         .mockResolvedValue({ unsubscribe: jest.fn().mockResolvedValue(undefined) }),
       redisClient: {
         getex: jest.fn(),
-        setNewerDatetime: jest.fn(),
+        setNewerDatetime: jest.fn().mockResolvedValue(1),
       },
     };
 
@@ -109,6 +145,15 @@ describe('UserService', () => {
     };
 
     eventEmitter = { emit: jest.fn() };
+
+    // Pass-through implementation for singleFlightLock:
+    // executes the callback and returns { status: 'ok', data }.
+    (singleFlightLock as jest.Mock).mockImplementation(
+      async (_redis: unknown, _key: string, cb: () => Promise<unknown>) => {
+        const data = await cb();
+        return { status: 'ok', data };
+      },
+    );
 
     module = await Test.createTestingModule({
       providers: [
@@ -132,7 +177,12 @@ describe('UserService', () => {
   });
 
   /** Builds a chainable query-builder stub and wires it to userRepository.createQueryBuilder */
-  function mockQueryBuilder(overrides: { getRawOne?: any; getOne?: any; getMany?: any; getCount?: any }) {
+  function mockQueryBuilder(overrides: {
+    getRawOne?: unknown;
+    getOne?: unknown;
+    getMany?: unknown;
+    getCount?: unknown;
+  }) {
     const chain = {
       select: jest.fn().mockReturnThis(),
       where: jest.fn().mockReturnThis(),
@@ -176,10 +226,8 @@ describe('UserService', () => {
     });
 
     it('unsubscribes on application shutdown', async () => {
-      // service already bootstrapped in beforeEach; just call shutdown
       const unsubscribe = jest.fn().mockResolvedValue(undefined);
       redisService.subscribe.mockResolvedValueOnce({ unsubscribe });
-      // trigger a fresh bootstrap so the new subscription is captured
       await service.onApplicationBootstrap();
       await service.onApplicationShutdown();
       expect(unsubscribe).toHaveBeenCalled();
@@ -331,13 +379,14 @@ describe('UserService', () => {
       await expect(service.rename('2', 'new', mockJwtPayload)).rejects.toThrow(BadRequestException);
     });
 
-    it('renames successfully for SUPER_ADMIN', async () => {
+    it('renames successfully for SUPER_ADMIN and publishes update', async () => {
       cacheService.get.mockResolvedValue(mockSafeUser);
       userRepository.update.mockResolvedValue({ affected: 1 });
 
       const result = await service.rename('2', 'new name', mockJwtPayload);
 
       expect(userRepository.update).toHaveBeenCalledWith('2', { name: 'new name' });
+      expect(redisService.publish).toHaveBeenCalledWith(RedisChannel.USER_UPDATE_DEL, '2');
       expect(result.name).toBe('new name');
     });
 
@@ -357,8 +406,21 @@ describe('UserService', () => {
     it('throws NotFoundException when ADMIN is not the parent', async () => {
       cacheService.get.mockResolvedValue({ ...mockSafeUser, parentId: '999' });
       await expect(
-        service.rename('2', 'new name', { ...mockJwtPayload, id: '3', role: UserRoleEnum.ADMIN }),
+        service.rename('2', 'new name', {
+          ...mockJwtPayload,
+          id: '3',
+          role: UserRoleEnum.ADMIN,
+        }),
       ).rejects.toThrow(NotFoundException);
+    });
+
+    it('still returns the updated user when publish throws', async () => {
+      cacheService.get.mockResolvedValue(mockSafeUser);
+      userRepository.update.mockResolvedValue({ affected: 1 });
+      redisService.publish.mockRejectedValueOnce(new Error('redis down'));
+
+      const result = await service.rename('2', 'new name', mockJwtPayload);
+      expect(result.name).toBe('new name');
     });
   });
 
@@ -449,7 +511,14 @@ describe('UserService', () => {
       const result = await service.getUsers(mockJwtPayload, 1, undefined, 10);
       expect(result).toEqual({
         data: [],
-        pagination: { page: 1, limit: 10, totalPage: 0, totalItem: 0, canNext: false, canPrev: false },
+        pagination: {
+          page: 1,
+          limit: 10,
+          totalPage: 0,
+          totalItem: 0,
+          canNext: false,
+          canPrev: false,
+        },
       });
     });
 
@@ -458,7 +527,9 @@ describe('UserService', () => {
 
       await service.getUsers(mockJwtPayload, 1, undefined, 10, 'foo', UserRoleEnum.ADMIN);
 
-      expect(chain.andWhere).toHaveBeenCalledWith('u.role = :role', { role: UserRoleEnum.ADMIN });
+      expect(chain.andWhere).toHaveBeenCalledWith('u.role = :role', {
+        role: UserRoleEnum.ADMIN,
+      });
       expect(chain.andWhere).toHaveBeenCalledWith('(u.email ILIKE :keyword OR u.name ILIKE :keyword)', {
         keyword: '%foo%',
       });
@@ -472,6 +543,17 @@ describe('UserService', () => {
 
       expect(chain.where).toHaveBeenCalledWith('u.id = :currentUserId', { currentUserId: '9' });
       expect(chain.orWhere).toHaveBeenCalledWith('u.parent_id = :currentUserId', {
+        currentUserId: '9',
+      });
+    });
+
+    it('scopes non-super-admins in cursor path', async () => {
+      const chain = mockQueryBuilder({ getMany: [mockSafeUser] });
+      const admin = { ...mockJwtPayload, id: '9', role: UserRoleEnum.ADMIN };
+
+      await service.getUsers(admin, undefined, '0', 10);
+
+      expect(chain.andWhere).toHaveBeenCalledWith('u.parent_id = :currentUserId OR u.id = :currentUserId', {
         currentUserId: '9',
       });
     });
@@ -589,15 +671,28 @@ describe('UserService', () => {
       cacheService.get.mockResolvedValue(mockSafeUser);
       await expect(service.validateAndGetUser('2')).resolves.toEqual(mockSafeUser);
       expect(userRepository.createQueryBuilder).not.toHaveBeenCalled();
+      expect(singleFlightLock).not.toHaveBeenCalled();
     });
 
-    it('queries db on cache miss and populates local cache', async () => {
+    it('queries db on cache miss and populates local cache with 30_000 TTL', async () => {
       cacheService.get.mockResolvedValue(null);
       mockQueryBuilder({ getOne: mockSafeUser });
 
       await expect(service.validateAndGetUser('2')).resolves.toEqual(mockSafeUser);
-      // TTL changed from 60_000 to 30_000 in new service code
       expect(cacheService.set).toHaveBeenCalledWith(LocalCacheKey.validateAndGetUser('2', false), mockSafeUser, 30_000);
+    });
+
+    it('uses single-flight lock keyed by user id on cache miss', async () => {
+      cacheService.get.mockResolvedValue(null);
+      mockQueryBuilder({ getOne: mockSafeUser });
+
+      await service.validateAndGetUser('2');
+
+      expect(singleFlightLock).toHaveBeenCalledWith(
+        redisService,
+        SingleFliKeys.validateAndGetUser('2'),
+        expect.any(Function),
+      );
     });
 
     it('throws NotFoundException when not found and does not cache', async () => {
@@ -606,6 +701,16 @@ describe('UserService', () => {
 
       await expect(service.validateAndGetUser('999')).rejects.toThrow(NotFoundException);
       expect(cacheService.set).not.toHaveBeenCalled();
+    });
+
+    it('throws NotFoundException when single-flight lock fails', async () => {
+      cacheService.get.mockResolvedValue(null);
+      (singleFlightLock as jest.Mock).mockResolvedValueOnce({
+        status: 'err',
+        error: 'lock timeout',
+      });
+
+      await expect(service.validateAndGetUser('999')).rejects.toThrow(NotFoundException);
     });
 
     it('includes soft-deleted rows when includeDeleted is true', async () => {
@@ -769,6 +874,21 @@ describe('UserService', () => {
       expect(cacheService.set).toHaveBeenCalledWith(LocalCacheKey.userDeleted('2'), '0', 30_000);
     });
 
+    it('uses single-flight lock keyed by user id on db fallback', async () => {
+      cacheService.get.mockResolvedValue(undefined);
+      redisService.redisClient.getex.mockResolvedValue(null);
+      mockQueryBuilder({ getRawOne: { deletedAt: null } });
+      redisService.set.mockResolvedValue('OK');
+
+      await service.isDeleted('2');
+
+      expect(singleFlightLock).toHaveBeenCalledWith(
+        redisService,
+        SingleFliKeys.isUserDeleted('2'),
+        expect.any(Function),
+      );
+    });
+
     it('throws ConflictException when setNewerDatetime returns falsy (concurrent update)', async () => {
       const deletedAt = new Date().toISOString();
       cacheService.get.mockResolvedValue(undefined);
@@ -783,6 +903,17 @@ describe('UserService', () => {
       cacheService.get.mockResolvedValue(undefined);
       redisService.redisClient.getex.mockResolvedValue(null);
       mockQueryBuilder({ getRawOne: null });
+      await expect(service.isDeleted('999')).rejects.toThrow(NotFoundException);
+    });
+
+    it('throws NotFoundException when single-flight lock fails in db fallback', async () => {
+      cacheService.get.mockResolvedValue(undefined);
+      redisService.redisClient.getex.mockResolvedValue(null);
+      (singleFlightLock as jest.Mock).mockResolvedValueOnce({
+        status: 'err',
+        error: 'lock timeout',
+      });
+
       await expect(service.isDeleted('999')).rejects.toThrow(NotFoundException);
     });
   });

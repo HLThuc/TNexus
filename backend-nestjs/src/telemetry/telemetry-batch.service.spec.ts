@@ -7,6 +7,31 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { TelemetryBodyData } from './constants/telemetry.data';
 import { TelemetryBatchService } from './telemetry-batch.service';
 
+// Prevent any real ioredis client from being created during tests.
+jest.mock('ioredis', () =>
+  jest.fn().mockImplementation(() => ({
+    on: jest.fn(),
+    once: jest.fn(),
+    off: jest.fn(),
+    get: jest.fn(),
+    set: jest.fn(),
+    del: jest.fn(),
+    getex: jest.fn(),
+    hset: jest.fn(),
+    pipeline: jest.fn().mockReturnValue({
+      del: jest.fn().mockReturnThis(),
+      hset: jest.fn().mockReturnThis(),
+      expire: jest.fn().mockReturnThis(),
+      setex: jest.fn().mockReturnThis(),
+      exec: jest.fn().mockResolvedValue([]),
+    }),
+    defineCommand: jest.fn(),
+    quit: jest.fn().mockResolvedValue('OK'),
+    disconnect: jest.fn(),
+    status: 'ready',
+  })),
+);
+
 // ---------------------------------------------------------------
 // Mock RedisKey.genTelemetryKey so we can assert deterministic keys
 // ---------------------------------------------------------------

@@ -21,6 +21,31 @@ import { Telemetry } from './entities/telemetry.entity';
 import { TelemetryBatchService } from './telemetry-batch.service';
 import { TelemetryService } from './telemetry.service';
 
+// Prevent any real ioredis client from being created during tests.
+jest.mock('ioredis', () =>
+  jest.fn().mockImplementation(() => ({
+    on: jest.fn(),
+    once: jest.fn(),
+    off: jest.fn(),
+    get: jest.fn(),
+    set: jest.fn(),
+    del: jest.fn(),
+    getex: jest.fn(),
+    hset: jest.fn(),
+    pipeline: jest.fn().mockReturnValue({
+      del: jest.fn().mockReturnThis(),
+      hset: jest.fn().mockReturnThis(),
+      expire: jest.fn().mockReturnThis(),
+      setex: jest.fn().mockReturnThis(),
+      exec: jest.fn().mockResolvedValue([]),
+    }),
+    defineCommand: jest.fn(),
+    quit: jest.fn().mockResolvedValue('OK'),
+    disconnect: jest.fn(),
+    status: 'ready',
+  })),
+);
+
 // ---------------------------------------------------------------
 // Module-level mocks
 // ---------------------------------------------------------------
@@ -238,66 +263,125 @@ describe('TelemetryService', () => {
   // =========================================================
   describe('checkFieldLimitNumber', () => {
     const payload = { data: { temp: 25, humidity: 60 } };
+    const HASH_KEY = RedisKey.telemetryLimit(deviceId);
 
     it('should return true when redis checkTelemetryLimit returns 1 (within limit)', async () => {
       redisService.redisClient.checkTelemetryLimit.mockResolvedValue(1);
+
       const result = await service.checkFieldLimitNumber(deviceId, payload);
+
       expect(result).toBe(true);
+      expect(redisService.redisClient.checkTelemetryLimit).toHaveBeenCalledWith(HASH_KEY, 'temp', 'humidity');
+      expect(mockSingleFlightLock).not.toHaveBeenCalled();
     });
 
     it('should return false when redis checkTelemetryLimit returns 0 (exceed limit)', async () => {
       redisService.redisClient.checkTelemetryLimit.mockResolvedValue(0);
+
       const result = await service.checkFieldLimitNumber(deviceId, payload);
+
       expect(result).toBe(false);
+      expect(mockSingleFlightLock).not.toHaveBeenCalled();
     });
 
-    it('should throw BadRequestException when retry > 3', async () => {
-      await expect(service.checkFieldLimitNumber(deviceId, payload, 4)).rejects.toBeInstanceOf(BadRequestException);
-      await expect(service.checkFieldLimitNumber(deviceId, payload, 4)).rejects.toThrow(
+    it('should throw BadRequestException after 3 retries when lock never succeeds', async () => {
+      redisService.redisClient.checkTelemetryLimit.mockResolvedValue(2); // always cache miss
+      mockSingleFlightLock.mockResolvedValue({ status: 'error' });
+
+      await expect(service.checkFieldLimitNumber(deviceId, payload)).rejects.toThrow(
         ExceptionMessages.CHECK_FIELD_LIMIT_FAILED,
       );
+      expect(redisService.redisClient.checkTelemetryLimit).toHaveBeenCalledTimes(3);
+      expect(mockSingleFlightLock).toHaveBeenCalledTimes(3);
     });
 
-    it('should return true when cache is empty and DB has no metrics', async () => {
+    it('should return true when cache is empty and DB has no metrics (no pipeline write)', async () => {
       redisService.redisClient.checkTelemetryLimit.mockResolvedValue(2);
       mockSingleFlightSuccess();
-      mockQueryBuilder({ getRawMany: [] });
+      const chain = mockQueryBuilder({ getRawMany: [] });
 
       const result = await service.checkFieldLimitNumber(deviceId, payload);
 
       expect(result).toBe(true);
+      expect(chain.select).toHaveBeenCalledWith('tl.metric_name', 'key');
+      expect(chain.where).toHaveBeenCalledWith('tl.device_id = :deviceId', { deviceId });
+      expect(chain.withDeleted).toHaveBeenCalled();
+      // early return true when DB is empty -> no pipeline usage
+      expect(redisService.redisClient.pipeline).not.toHaveBeenCalled();
     });
 
     it('should return true when DB metrics + new metrics <= maxFieldNumber', async () => {
+      const pipelineMock = redisService.redisClient.pipeline();
       redisService.redisClient.checkTelemetryLimit.mockResolvedValue(2);
       mockSingleFlightSuccess();
-      mockQueryBuilder({ getRawMany: [{ key: 'a' }, { key: 'b' }] });
+      mockQueryBuilder({ getRawMany: [{ key: 'a' }, { key: 'b' }] }); // +2 new = 4 <= 50
 
       const result = await service.checkFieldLimitNumber(deviceId, payload);
 
       expect(result).toBe(true);
+      expect(redisService.redisClient.pipeline).toHaveBeenCalledTimes(2);
+      expect(pipelineMock.hset).toHaveBeenCalledWith(HASH_KEY, {
+        a: true,
+        b: true,
+        temp: true,
+        humidity: true,
+      });
+      expect(pipelineMock.expire).toHaveBeenCalledWith(HASH_KEY, 3600);
+      expect(pipelineMock.exec).toHaveBeenCalledTimes(1);
     });
 
     it('should return false when DB metrics + new metrics > maxFieldNumber', async () => {
+      const pipelineMock = redisService.redisClient.pipeline();
       redisService.redisClient.checkTelemetryLimit.mockResolvedValue(2);
       mockSingleFlightSuccess();
-      // 49 keys DB + 2 new = 51 > 50
+      // 49 existing + 2 new = 51 > 50
       const existing = Array.from({ length: 49 }, (_, i) => ({ key: `k${i}` }));
       mockQueryBuilder({ getRawMany: existing });
 
       const result = await service.checkFieldLimitNumber(deviceId, payload);
 
       expect(result).toBe(false);
+      expect(redisService.redisClient.pipeline).toHaveBeenCalledTimes(2);
+      // On exceed, only the existing (unmerged) map is persisted
+      const persistedMap = pipelineMock.hset.mock.calls[0][1] as Record<string, boolean>;
+      expect(persistedMap).toMatchObject({ k0: true, k48: true });
+      expect(persistedMap).not.toHaveProperty('temp');
+      expect(persistedMap).not.toHaveProperty('humidity');
+      expect(pipelineMock.expire).toHaveBeenCalledWith(HASH_KEY, 3600);
+      expect(pipelineMock.exec).toHaveBeenCalledTimes(1);
     });
 
     it('should recurse when singleFlightLock result is not ok', async () => {
-      redisService.redisClient.checkTelemetryLimit.mockResolvedValueOnce(2).mockResolvedValueOnce(1);
+      redisService.redisClient.checkTelemetryLimit
+        .mockResolvedValueOnce(2) // first: cache miss -> lock fails
+        .mockResolvedValueOnce(1); // second iteration: within limit
       mockSingleFlightLock.mockResolvedValue({ status: 'error' });
 
       const result = await service.checkFieldLimitNumber(deviceId, payload);
 
       expect(result).toBe(true);
       expect(redisService.redisClient.checkTelemetryLimit).toHaveBeenCalledTimes(2);
+      expect(mockSingleFlightLock).toHaveBeenCalledTimes(1);
+    });
+
+    it('should continue when lock returns ok but data is undefined', async () => {
+      redisService.redisClient.checkTelemetryLimit.mockResolvedValueOnce(2).mockResolvedValueOnce(1);
+      mockSingleFlightLock.mockResolvedValue({ status: 'ok', data: undefined });
+
+      const result = await service.checkFieldLimitNumber(deviceId, payload);
+
+      expect(result).toBe(true);
+      expect(redisService.redisClient.checkTelemetryLimit).toHaveBeenCalledTimes(2);
+    });
+
+    it('should use the telemetry limit hash key as the single-flight lock key', async () => {
+      redisService.redisClient.checkTelemetryLimit.mockResolvedValue(2);
+      mockSingleFlightSuccess();
+      mockQueryBuilder({ getRawMany: [{ key: 'a' }] });
+
+      await service.checkFieldLimitNumber(deviceId, payload);
+
+      expect(mockSingleFlightLock).toHaveBeenCalledWith(redisService, HASH_KEY, expect.any(Function));
     });
   });
 

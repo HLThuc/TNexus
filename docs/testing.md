@@ -6,11 +6,11 @@
 
 Jest discovers TypeScript specs matching `*.spec.ts` under `backend-nestjs/src`. Run the unit suite from `backend-nestjs/`:
 
-| Purpose                  | Command                                                                  | Last result                     |
-| ------------------------ | ------------------------------------------------------------------------ | ------------------------------- |
-| Run the unit suite       | `npx jest --forceExit --ci --silent --testPathIgnorePatterns='/test/'`   | Not run (execution was skipped) |
-| Run one spec (example)   | `npx jest telemetry/telemetry.service.spec.ts --forceExit --ci --silent` | Not run                         |
-| Generate coverage output | `yarn test:cov --runInBand`                                              | Not run                         |
+| Purpose                  | Command                                                      | Last result                     |
+| ------------------------ | ------------------------------------------------------------ | ------------------------------- |
+| Run the unit suite       | `npx jest --ci --silent --testPathIgnorePatterns='/test/'`   | Not run (execution was skipped) |
+| Run one spec (example)   | `npx jest telemetry/telemetry.service.spec.ts --ci --silent` | Not run                         |
+| Generate coverage output | `yarn test:cov --runInBand`                                  | Not run                         |
 
 Jest runs in the Node environment and transforms TypeScript with `ts-jest`. Tests commonly construct a Nest `TestingModule` and replace external dependencies with Jest mocks: TypeORM repository tokens, Redis, config, events, and collaborating services. Some shared utilities are module-mocked. For examples, see [user.service.spec.ts](../backend-nestjs/src/users/user.service.spec.ts) and [telemetry.service.spec.ts](../backend-nestjs/src/telemetry/telemetry.service.spec.ts).
 
@@ -19,42 +19,43 @@ Coverage collection is configured, but no coverage threshold is defined in [pack
 List:
 
 ```bash
-npx jest user.service.spec.ts --forceExit
-npx jest device.service.spec.ts --forceExit
-npx jest auth.service.spec.ts --forceExit
-npx jest attribute.service.spec.ts --forceExit
-npx jest attribute-transport.service.spec.ts --forceExit
-npx jest telemetry.service.spec.ts --forceExit
-npx jest telemetry-batch.service.spec.ts --forceExit
-npx jest telemetry-transport.service.spec.ts --forceExit
-npx jest device-latest-metric-cache.service.spec.ts --forceExit
-npx jest mqtt.service.spec.ts --forceExit
-npx jest rpc.service.spec.ts --forceExit
-npx jest redis.service.spec.ts --forceExit
-npx jest event.service.spec.ts --forceExit
-npx jest rule.service.spec.ts --forceExit
-npx jest dashboard.service.spec.ts --forceExit
+npx jest user.dto.spec.ts
+npx jest user.service.spec.ts
+npx jest app.controller.spec.ts
+npx jest redis.service.spec.ts
+npx jest websocket.service.spec.ts
 npx jest email.service.spec.ts
-npx jest common.util.spec.ts
-npx jest distributed-lock.util.spec.ts
-npx jest mqtt.worker.service.spec.ts --forceExit
-npx jest clean-database.cron.spec.ts --forceExit
-npx jest telemetry.worker.service.spec.ts --forceExit
-npx jest websocket.service.spec.ts --forceExit
-npx jest rule-queue.service.spec.ts --forceExit
-npx jest rule-queue.worker.spec.ts --forceExit
+npx jest rule-queue.worker.spec.ts
+npx jest telemetry.worker.service.spec.ts
+npx jest mqtt.worker.service.spec.ts
+npx jest clean-database.cron.spec.ts
+npx jest rule.dto.spec.ts
+npx jest rule.service.spec.ts
+npx jest rule-queue.service.spec.ts
+npx jest attribute.dto.spec.ts
+npx jest attribute.service.spec.ts
+npx jest attribute-transport.service.spec.ts
+npx jest telemetry-batch.service.spec.ts
+npx jest telemetry-transport.service.spec.ts
+npx jest device-latest-metric-cache.service.spec.ts
+npx jest telemetry.dto.spec.ts
+npx jest telemetry.service.spec.ts
+npx jest mqtt.service.spec.ts
+npx jest is-timezone.decorator.spec.ts
+npx jest is-future.decorator.spec.ts
 npx jest is-safe-object.decorator.spec.ts
 npx jest common.decorator.spec.ts
-npx jest is-future.decorator.spec.ts
-npx jest is-timezone.decorator.spec.ts
-npx jest attribute.dto.spec.ts
-npx jest dashboard.dto.spec.ts
-npx jest device.dto.spec.ts
+npx jest distributed-lock.util.spec.ts
+npx jest common.util.spec.ts
+npx jest event.service.spec.ts
 npx jest event.dto.spec.ts
 npx jest rpc.dto.spec.ts
-npx jest rule.dto.spec.ts
-npx jest telemetry.dto.spec.ts
-npx jest user.dto.spec.ts
+npx jest rpc.service.spec.ts
+npx jest dashboard.dto.spec.ts
+npx jest dashboard.service.spec.ts
+npx jest device.dto.spec.ts
+npx jest device.service.spec.ts
+npx jest auth.service.spec.ts
 ```
 
 ## Load and stress tests (k6)

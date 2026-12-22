@@ -133,7 +133,7 @@ function createManagerMock(overrides?: {
 // RedisService mock type
 // ---------------------------------------------------------------
 type RedisServiceForWorker = {
-  subscribe: jest.Mock<Promise<unknown>, [string, (channel: string, message: string) => Promise<void> | void]>;
+  subscribe: jest.Mock<Promise<unknown>, [string, (channel: string, message: string) => void | Promise<void>]>;
   subscribeOnReadyEvent: jest.Mock<Promise<void>, ['telemetry' | 'common', () => Promise<void>]>;
   unsubscribeOnReadyEvent: jest.Mock<void, ['telemetry' | 'common', () => Promise<void>]>;
   redisTlClient: {
@@ -167,7 +167,7 @@ describe('TelemetryWorkerService', () => {
     del: jest.Mock<RedisPipelineMock, [string]>;
   };
 
-  let subscribedHandler: (channel: string, message: string) => Promise<void> | void;
+  let subscribedHandler: (channel: string, message: string) => unknown;
 
   const mockValidatedData = {
     deviceId: 'dev-1',
@@ -446,7 +446,7 @@ describe('TelemetryWorkerService', () => {
       await service.onApplicationBootstrap();
       const readyCb = redisService.subscribeOnReadyEvent.mock.calls[0][1];
 
-      service.onApplicationShutdown();
+      await service.onApplicationShutdown();
 
       expect(redisService.unsubscribeOnReadyEvent).toHaveBeenCalledWith('telemetry', readyCb);
     });
@@ -456,7 +456,7 @@ describe('TelemetryWorkerService', () => {
       await service.onApplicationBootstrap();
       redisService.redisTlClient.getTelemetryFromQueue.mockResolvedValue([]);
 
-      service.onApplicationShutdown();
+      await service.onApplicationShutdown();
       jest.advanceTimersByTime(60_000);
       await Promise.resolve();
 
@@ -859,9 +859,7 @@ describe('TelemetryWorkerService', () => {
       await service.onApplicationBootstrap();
       redisService.redisTlClient.getTelemetryFromQueue.mockResolvedValue([]);
 
-      subscribedHandler(RedisChannel.FLUSH_TELEMETRY, 'flush');
-      await Promise.resolve();
-      await Promise.resolve();
+      await subscribedHandler(RedisChannel.FLUSH_TELEMETRY, 'flush');
 
       expect(redisService.redisTlClient.getTelemetryFromQueue).toHaveBeenCalled();
     });
@@ -871,8 +869,7 @@ describe('TelemetryWorkerService', () => {
       await service.onApplicationBootstrap();
       redisService.redisTlClient.getTelemetryFromQueue.mockResolvedValue([]);
 
-      subscribedHandler('other-channel', 'msg');
-      await Promise.resolve();
+      await subscribedHandler('other-channel', 'msg');
 
       expect(redisService.redisTlClient.getTelemetryFromQueue).not.toHaveBeenCalled();
     });
@@ -885,10 +882,7 @@ describe('TelemetryWorkerService', () => {
         .spyOn((service as unknown as { logger: { error: (m: string, e?: unknown) => void } }).logger, 'error')
         .mockImplementation(() => undefined);
 
-      subscribedHandler(RedisChannel.FLUSH_TELEMETRY, 'flush');
-      await Promise.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
+      await subscribedHandler(RedisChannel.FLUSH_TELEMETRY, 'flush');
 
       expect(loggerSpy).toHaveBeenCalled();
     });

@@ -1,20 +1,19 @@
-<!-- source: backend-nestjs/src/** | backend-nestjs/test/k6/** | last-verified: unverified -->
-
 # Changelog
 
-All notable changes to TNexus are documented here. This changelog follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+All notable changes to TNexus are documented here.
 
-The repository has no release tags yet, so the first beta is recorded under **Unreleased** rather than assigned an invented version or release date. When the beta is published, move these notes to a versioned heading such as `0.x.y-beta.1` and add its release date.
-
-## [Unreleased]
+## [0.9.0] - 2026-12-23
 
 ### Added
 
-- Initial beta backend feature set: account authentication and authorization, user/device management, dashboards, and notifications/events. See [Features](features.md).
-- IoT data features: telemetry ingestion and querying, device attributes, MQTT integration, and RPC.
-- Automation and operations: rules, background jobs/workers, Redis-backed caching and rate limiting, WebSocket updates, and liveness/readiness checks.
-- Unit tests and optional k6 load/stress test scenarios. See [Testing](testing.md).
+- Core application features for authentication, authorization, users, dashboards, notifications, and events.
+- IoT device management, telemetry ingestion and querying, and device attributes.
+- MQTT communication and RPC, with authentication handled by the Mosquitto plugin through the backend auth endpoint.
+- WebSocket real-time updates for events, telemetry, and attributes.
+- Redis-backed telemetry buffering, caching, and rate limiting.
+- Production deployment infrastructure for the backend, worker, frontend, PostgreSQL/TimescaleDB, Redis, MQTT broker, and Caddy reverse proxy.
 
-## Open Questions
+### Testing
 
-- TODO: Confirm the beta version number and release date before publishing; the backend/frontend package versions are not established as the TNexus release version.
+- End-to-end testing for backend modules, including MQTT and WebSocket flows.
+- k6 load testing for HTTP and MQTT workloads.

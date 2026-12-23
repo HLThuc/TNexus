@@ -13,7 +13,6 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { EventEmitter2 } from '@nestjs/event-emitter';
 import { ApiExcludeController } from '@nestjs/swagger';
 import { MqttDeviceAction, MqttScopeEnum } from '../../mqtt/constants/mqtt.data';
 import { DeviceWorkerService } from '../devices/device.worker.service';
@@ -25,16 +24,17 @@ export class MqttWorkerController implements OnModuleInit {
   private readonly logger = new Logger(MqttWorkerController.name);
   private adminUsername: string = 'username';
   private adminPassword: string = 'password';
+  private mosquittoInternalPort: number = 1883;
   constructor(
     private readonly configService: ConfigService,
     private readonly deviceService: DeviceService,
     private readonly deviceWorkerService: DeviceWorkerService,
-    private readonly eventEmitter: EventEmitter2,
   ) {}
 
   onModuleInit() {
     this.adminUsername = this.configService.getOrThrow<string>('MQTT_BACKEND_USERNAME');
     this.adminPassword = this.configService.getOrThrow<string>('MQTT_BACKEND_PASSWORD');
+    this.mosquittoInternalPort = +this.configService.get<number>('MOSQUITTO_INTERNAL_PORT', 1883);
   }
 
   /**
@@ -43,8 +43,8 @@ export class MqttWorkerController implements OnModuleInit {
   @Post('auth/user')
   @HttpCode(HttpStatus.OK)
   async authenticateUser(@Body() body: MqttAuthDto) {
-    const { username, password, clientid } = body;
-    if (username === this.adminUsername && password === this.adminPassword) {
+    const { username, password, clientid, port } = body;
+    if (username === this.adminUsername && password === this.adminPassword && this.mosquittoInternalPort === port) {
       return { result: 'ok' };
     }
     if (username !== clientid) {

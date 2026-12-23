@@ -17,6 +17,9 @@ export class MqttAuthDto {
 
   @IsUUID()
   username!: string;
+
+  @IsNumber()
+  port!: number;
 }
 
 export class MqttAclDto {

@@ -36,6 +36,7 @@ struct plugin_config {
     std::string device_status_topic_response;
     std::string http_host;
     std::string http_port;
+    int internal_port = 1883;
     bool auth_cache;
     bool acl_cache;
     uint32_t auth_cache_seconds = 0;
@@ -150,7 +151,7 @@ static int basic_auth_event_callback(int event_type, void *event_data, void *use
     auto *ed  = (struct mosquitto_evt_basic_auth *)event_data;
     auto *cfg = (struct plugin_config *)user_data;
     if (!cfg) return MOSQ_ERR_AUTH;
-
+    const int port = mosquitto_client_port(ed->client);
     const char *client_id_ptr = mosquitto_client_id(ed->client);
     const char *username  = ed->username;
     const char *password_ptr  = ed->password;
@@ -158,7 +159,7 @@ static int basic_auth_event_callback(int event_type, void *event_data, void *use
     uint16_t    pwd_len   = ed->password_len;
     std::string password = std::string(password_ptr ? password_ptr : "", pwd_len);
     std::string client_id = std::string(client_id_ptr);
-    if (username == cfg->backend_username && password == cfg->backend_password) return MOSQ_ERR_SUCCESS;
+    if (username == cfg->backend_username && password == cfg->backend_password && port == cfg->internal_port) return MOSQ_ERR_SUCCESS;
     if (cfg->auth) {
         std::optional<bool> cached = cfg->auth->get(client_id);
         if (cached.has_value()) {
@@ -172,6 +173,7 @@ static int basic_auth_event_callback(int event_type, void *event_data, void *use
     data_json["clientid"] = client_id;
     data_json["username"] = username;
     data_json["password"] = password;
+    data_json["port"] = port;
     std::string body = data_json.dump();
     std::string url  = build_url(cfg->http_host, cfg->http_port, cfg->http_authcheck_uri);
     std::string response;
@@ -394,6 +396,14 @@ int mosquitto_plugin_init(mosquitto_plugin_id_t *identifier, void **user_data, s
                 fprintf(stderr, "[Config] Invalid acl_cache_seconds '%s': %s\n",
                         auth_opts[i].value, e.what());
                 g_cfg->acl_cache_seconds = 0;   // fallback
+            }
+        } else if (strcmp(auth_opts[i].key, "internal_port") == 0) {
+            try {
+                g_cfg->internal_port = static_cast<int>(std::stoul(auth_opts[i].value));
+            } catch (const std::exception& e) {
+                fprintf(stderr, "[Config] Invalid internal_port '%s': %s\n",
+                        auth_opts[i].value, e.what());
+                g_cfg->internal_port = 1883;   // fallback
             }
         }
         else if (strcmp(auth_opts[i].key, "http_authcheck_uri") == 0) {

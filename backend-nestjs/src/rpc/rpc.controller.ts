@@ -4,11 +4,24 @@ import { DeviceRateLimit, UserRateLimit } from '@/rate-limit/constants/rate-limi
 import { DeviceRateLimitGuard } from '@/rate-limit/guards/device-rate-limit.guard';
 import { UserRateLimitGuard } from '@/rate-limit/guards/user-rate-limit.guard';
 import { ApiV1Prefix } from '@/shared/configs/api-prefix.config';
+import { ExceptionMessages } from '@/shared/data/common.constant';
 import { DeviceIdDto } from '@/shared/dto/common.dto';
 import { PaginationQueryDto, PaginationResponse } from '@/shared/dto/pagination.dto';
 import { NotEmptyPipe } from '@/shared/pipes/not-empty.pipe';
 import { CurrentUserDto } from '@/users/dto/user.dto';
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { RpcRequestDto } from './dto/rpc.dto';
@@ -38,6 +51,49 @@ export class RpcController {
       device. The request is queued for execution and returns the ID of the persistent RPC entry.',
   })
   @ApiResponse({
+    status: 401,
+    description: `Unauthorized; ${ExceptionMessages.USER_HAS_BEEN_DELETED}`,
+    content: {
+      'application/json': {
+        examples: {
+          unauthorized: {
+            value: { statusCode: 401, message: 'Unauthorized' },
+          },
+          userDeleted: {
+            value: { statusCode: 401, message: ExceptionMessages.USER_HAS_BEEN_DELETED },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 400,
+    description: ExceptionMessages.DEVICE_COMMAND_QUEUE_FULL,
+    content: {
+      'application/json': {
+        example: { statusCode: 400, message: ExceptionMessages.DEVICE_COMMAND_QUEUE_FULL },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 404,
+    description: ExceptionMessages.DEVICE_NOT_FOUND,
+    content: {
+      'application/json': {
+        example: { statusCode: 404, message: ExceptionMessages.DEVICE_NOT_FOUND },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 429,
+    description: ExceptionMessages.TOO_MANY_REQUESTS,
+    content: {
+      'application/json': {
+        example: { statusCode: 429, message: ExceptionMessages.TOO_MANY_REQUESTS },
+      },
+    },
+  })
+  @ApiResponse({
     status: 200,
     description: 'The RPC one-way request has been queued successfully',
     content: {
@@ -61,6 +117,7 @@ export class RpcController {
       },
     },
   })
+  @HttpCode(HttpStatus.OK)
   async sendRpcRequest(
     @Body() body: RpcRequestDto,
     @Param() param: DeviceIdDto,
@@ -89,6 +146,58 @@ export class RpcController {
       device. The request is queued for execution and returns the ID of the persistent RPC entry.',
   })
   @ApiResponse({
+    status: 401,
+    description: `Unauthorized; ${ExceptionMessages.USER_HAS_BEEN_DELETED}`,
+    content: {
+      'application/json': {
+        examples: {
+          unauthorized: {
+            value: { statusCode: 401, message: 'Unauthorized' },
+          },
+          userDeleted: {
+            value: { statusCode: 401, message: ExceptionMessages.USER_HAS_BEEN_DELETED },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 400,
+    description: ExceptionMessages.DEVICE_COMMAND_QUEUE_FULL,
+    content: {
+      'application/json': {
+        example: { statusCode: 400, message: ExceptionMessages.DEVICE_COMMAND_QUEUE_FULL },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 404,
+    description: ExceptionMessages.DEVICE_NOT_FOUND,
+    content: {
+      'application/json': {
+        example: { statusCode: 404, message: ExceptionMessages.DEVICE_NOT_FOUND },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 408,
+    description: 'Request Timeout',
+    content: {
+      'application/json': {
+        example: { statusCode: 408, message: 'Request Timeout' },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 429,
+    description: ExceptionMessages.TOO_MANY_REQUESTS,
+    content: {
+      'application/json': {
+        example: { statusCode: 429, message: ExceptionMessages.TOO_MANY_REQUESTS },
+      },
+    },
+  })
+  @ApiResponse({
     status: 200,
     description: 'The RPC two-way request has been queued successfully',
     content: {
@@ -113,6 +222,7 @@ export class RpcController {
       },
     },
   })
+  @HttpCode(HttpStatus.OK)
   async sendTwowayRpcRequest(
     @Body() body: RpcRequestDto,
     @Param() param: DeviceIdDto,
@@ -153,6 +263,40 @@ export class RpcController {
     description:
       'Fetches all persistent RPC requests associated with a specific device, paginated by page and limit parameters. \
       Returns the list of requests along with pagination metadata.',
+  })
+  @ApiResponse({
+    status: 401,
+    description: `Unauthorized; ${ExceptionMessages.USER_HAS_BEEN_DELETED}`,
+    content: {
+      'application/json': {
+        examples: {
+          unauthorized: {
+            value: { statusCode: 401, message: 'Unauthorized' },
+          },
+          userDeleted: {
+            value: { statusCode: 401, message: ExceptionMessages.USER_HAS_BEEN_DELETED },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 404,
+    description: ExceptionMessages.DEVICE_NOT_FOUND,
+    content: {
+      'application/json': {
+        example: { statusCode: 404, message: ExceptionMessages.DEVICE_NOT_FOUND },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 429,
+    description: ExceptionMessages.TOO_MANY_REQUESTS,
+    content: {
+      'application/json': {
+        example: { statusCode: 429, message: ExceptionMessages.TOO_MANY_REQUESTS },
+      },
+    },
   })
   @ApiResponse({
     status: 200,
@@ -220,6 +364,40 @@ export class RpcController {
     description: 'Retrieves detailed information about a single persistent RPC request identified by its unique ID.',
   })
   @ApiResponse({
+    status: 401,
+    description: `Unauthorized; ${ExceptionMessages.USER_HAS_BEEN_DELETED}`,
+    content: {
+      'application/json': {
+        examples: {
+          unauthorized: {
+            value: { statusCode: 401, message: 'Unauthorized' },
+          },
+          userDeleted: {
+            value: { statusCode: 401, message: ExceptionMessages.USER_HAS_BEEN_DELETED },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 404,
+    description: ExceptionMessages.RPC_PERSISTENT_ID_NOT_AVAILABLE,
+    content: {
+      'application/json': {
+        example: { statusCode: 404, message: ExceptionMessages.RPC_PERSISTENT_ID_NOT_AVAILABLE },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 429,
+    description: ExceptionMessages.TOO_MANY_REQUESTS,
+    content: {
+      'application/json': {
+        example: { statusCode: 429, message: ExceptionMessages.TOO_MANY_REQUESTS },
+      },
+    },
+  })
+  @ApiResponse({
     status: 200,
     description: 'The persistent RPC request retrieved successfully',
     content: {
@@ -262,6 +440,31 @@ export class RpcController {
     description:
       'Deletes a specific persistent RPC request identified by its unique ID. Returns a success status indicating \
       whether the deletion was successful.',
+  })
+  @ApiResponse({
+    status: 401,
+    description: `Unauthorized; ${ExceptionMessages.USER_HAS_BEEN_DELETED}`,
+    content: {
+      'application/json': {
+        examples: {
+          unauthorized: {
+            value: { statusCode: 401, message: 'Unauthorized' },
+          },
+          userDeleted: {
+            value: { statusCode: 401, message: ExceptionMessages.USER_HAS_BEEN_DELETED },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 429,
+    description: ExceptionMessages.TOO_MANY_REQUESTS,
+    content: {
+      'application/json': {
+        example: { statusCode: 429, message: ExceptionMessages.TOO_MANY_REQUESTS },
+      },
+    },
   })
   @ApiResponse({
     status: 200,

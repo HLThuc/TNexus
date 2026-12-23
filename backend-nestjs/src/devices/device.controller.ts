@@ -3,6 +3,7 @@ import { RateLimitKey } from '@/rate-limit/constants/rate-limit-key';
 import { UserRateLimit } from '@/rate-limit/constants/rate-limit.data';
 import { UserRateLimitGuard } from '@/rate-limit/guards/user-rate-limit.guard';
 import { ApiV1Prefix } from '@/shared/configs/api-prefix.config';
+import { ExceptionMessages } from '@/shared/data/common.constant';
 import { bigIntIdDto } from '@/shared/dto/common.dto';
 import { PaginationResponse } from '@/shared/dto/pagination.dto';
 import { CurrentUserDto } from '@/users/dto/user.dto';
@@ -27,6 +28,56 @@ export class DeviceController {
   @ApiOperation({
     summary: 'Create a new device',
     description: 'Creates a new device for the specified user or current user if no user ID is provided.',
+  })
+  @ApiResponse({
+    status: 401,
+    description: `Unauthorized; ${ExceptionMessages.USER_HAS_BEEN_DELETED}`,
+    content: {
+      'application/json': {
+        examples: {
+          unauthorized: {
+            value: { statusCode: 401, message: 'Unauthorized' },
+          },
+          userDeleted: {
+            value: { statusCode: 401, message: ExceptionMessages.USER_HAS_BEEN_DELETED },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 400,
+    description: `${ExceptionMessages.MAX_DEVICES_REACHED}; ${ExceptionMessages.CREATE_DEVICE_FAILED}`,
+    content: {
+      'application/json': {
+        examples: {
+          maxDevicesReached: {
+            value: { statusCode: 400, message: ExceptionMessages.MAX_DEVICES_REACHED },
+          },
+          createDeviceFailed: {
+            value: { statusCode: 400, message: ExceptionMessages.CREATE_DEVICE_FAILED },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 404,
+    description: ExceptionMessages.USER_NOT_FOUND,
+    content: {
+      'application/json': {
+        example: { statusCode: 404, message: ExceptionMessages.USER_NOT_FOUND },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 429,
+    description: ExceptionMessages.TOO_MANY_REQUESTS,
+    content: {
+      'application/json': {
+        example: { statusCode: 429, message: ExceptionMessages.TOO_MANY_REQUESTS },
+      },
+    },
   })
   @ApiResponse({
     status: 201,
@@ -85,6 +136,52 @@ export class DeviceController {
     required: false,
     type: Number,
     description: 'Number of items per page (e.g. 10, 20...). Default: 10',
+  })
+  @ApiResponse({
+    status: 401,
+    description: `Unauthorized; ${ExceptionMessages.USER_HAS_BEEN_DELETED}`,
+    content: {
+      'application/json': {
+        examples: {
+          unauthorized: {
+            value: { statusCode: 401, message: 'Unauthorized' },
+          },
+          userDeleted: {
+            value: { statusCode: 401, message: ExceptionMessages.USER_HAS_BEEN_DELETED },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 400,
+    description: ExceptionMessages.PAGE_OUT_OF_RANGE,
+    content: {
+      'application/json': {
+        example: {
+          statusCode: 400,
+          message: ExceptionMessages.PAGE_OUT_OF_RANGE,
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 404,
+    description: ExceptionMessages.USER_NOT_FOUND,
+    content: {
+      'application/json': {
+        example: { statusCode: 404, message: ExceptionMessages.USER_NOT_FOUND },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 429,
+    description: ExceptionMessages.TOO_MANY_REQUESTS,
+    content: {
+      'application/json': {
+        example: { statusCode: 429, message: ExceptionMessages.TOO_MANY_REQUESTS },
+      },
+    },
   })
   @ApiResponse({
     status: 200,
@@ -154,6 +251,40 @@ export class DeviceController {
   })
   @UserRateLimit(RateLimitKey.DeviceGetById)
   @ApiResponse({
+    status: 401,
+    description: `Unauthorized; ${ExceptionMessages.USER_HAS_BEEN_DELETED}`,
+    content: {
+      'application/json': {
+        examples: {
+          unauthorized: {
+            value: { statusCode: 401, message: 'Unauthorized' },
+          },
+          userDeleted: {
+            value: { statusCode: 401, message: ExceptionMessages.USER_HAS_BEEN_DELETED },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 404,
+    description: ExceptionMessages.DEVICE_NOT_FOUND,
+    content: {
+      'application/json': {
+        example: { statusCode: 404, message: ExceptionMessages.DEVICE_NOT_FOUND },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 429,
+    description: ExceptionMessages.TOO_MANY_REQUESTS,
+    content: {
+      'application/json': {
+        example: { statusCode: 429, message: ExceptionMessages.TOO_MANY_REQUESTS },
+      },
+    },
+  })
+  @ApiResponse({
     status: 200,
     description: 'Device retrieved successfully',
     content: {
@@ -209,6 +340,56 @@ export class DeviceController {
       'Updates an existing device. If the current user is not admin, they can only update their own devices.',
   })
   @ApiResponse({
+    status: 401,
+    description: `Unauthorized; ${ExceptionMessages.USER_HAS_BEEN_DELETED}`,
+    content: {
+      'application/json': {
+        examples: {
+          unauthorized: {
+            value: { statusCode: 401, message: 'Unauthorized' },
+          },
+          userDeleted: {
+            value: { statusCode: 401, message: ExceptionMessages.USER_HAS_BEEN_DELETED },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 400,
+    description: ExceptionMessages.UPDATE_FIELDS_REQUIRED,
+    content: {
+      'application/json': {
+        example: { statusCode: 400, message: ExceptionMessages.UPDATE_FIELDS_REQUIRED },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 404,
+    description: `${ExceptionMessages.DEVICE_NOT_FOUND}; ${ExceptionMessages.USER_NOT_FOUND}`,
+    content: {
+      'application/json': {
+        examples: {
+          deviceNotFound: {
+            value: { statusCode: 404, message: ExceptionMessages.DEVICE_NOT_FOUND },
+          },
+          userNotFound: {
+            value: { statusCode: 404, message: ExceptionMessages.USER_NOT_FOUND },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 429,
+    description: ExceptionMessages.TOO_MANY_REQUESTS,
+    content: {
+      'application/json': {
+        example: { statusCode: 429, message: ExceptionMessages.TOO_MANY_REQUESTS },
+      },
+    },
+  })
+  @ApiResponse({
     status: 200,
     description: 'Device updated successfully',
     content: {
@@ -254,6 +435,49 @@ export class DeviceController {
   @ApiOperation({
     summary: 'Delete a device',
     description: 'Deletes the specified device by ID.',
+  })
+  @ApiResponse({
+    status: 401,
+    description: `Unauthorized; ${ExceptionMessages.USER_HAS_BEEN_DELETED}`,
+    content: {
+      'application/json': {
+        examples: {
+          unauthorized: {
+            value: { statusCode: 401, message: 'Unauthorized' },
+          },
+          userDeleted: {
+            value: { statusCode: 401, message: ExceptionMessages.USER_HAS_BEEN_DELETED },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 400,
+    description: ExceptionMessages.DELETE_DEVICE_FAILED,
+    content: {
+      'application/json': {
+        example: { statusCode: 400, message: ExceptionMessages.DELETE_DEVICE_FAILED },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 404,
+    description: ExceptionMessages.DEVICE_NOT_FOUND,
+    content: {
+      'application/json': {
+        example: { statusCode: 404, message: ExceptionMessages.DEVICE_NOT_FOUND },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 429,
+    description: ExceptionMessages.TOO_MANY_REQUESTS,
+    content: {
+      'application/json': {
+        example: { statusCode: 429, message: ExceptionMessages.TOO_MANY_REQUESTS },
+      },
+    },
   })
   @ApiResponse({
     status: 200,

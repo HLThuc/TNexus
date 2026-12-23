@@ -94,7 +94,7 @@ describe('RPC (e2e)', () => {
       .post(`/api/v1/rpc/oneway/devices/${device.id}`)
       .set('Authorization', `Bearer ${userLogin.accessToken}`)
       .send({ timeout: 5, persistent: false, data: oneWayPayload });
-    expect(oneWayResponse.statusCode).toBe(201);
+    expect(oneWayResponse.statusCode).toBe(200);
     expect(oneWayResponse.body as { success: boolean }).toEqual({ success: true });
 
     const oneWayRequest = await oneWayRequestPromise;
@@ -118,7 +118,7 @@ describe('RPC (e2e)', () => {
       .set('Authorization', `Bearer ${userLogin.accessToken}`)
       .send({ timeout: 5, persistent: false, data: rpcPayload })
       .then((response) => {
-        expect(response.statusCode).toBe(201);
+        expect(response.statusCode).toBe(200);
         return response.body as RpcResponse;
       });
 

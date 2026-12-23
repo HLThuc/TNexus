@@ -3,6 +3,7 @@ import { RateLimitKey } from '@/rate-limit/constants/rate-limit-key';
 import { UserRateLimit } from '@/rate-limit/constants/rate-limit.data';
 import { UserRateLimitGuard } from '@/rate-limit/guards/user-rate-limit.guard';
 import { ApiV1Prefix } from '@/shared/configs/api-prefix.config';
+import { ExceptionMessages } from '@/shared/data/common.constant';
 import { bigIntIdDto } from '@/shared/dto/common.dto';
 import { CursorBasedPagiResponse } from '@/shared/dto/pagination.dto';
 import { CurrentUserDto } from '@/users/dto/user.dto';
@@ -53,6 +54,26 @@ export class DashboardController {
     },
   })
   @ApiResponse({
+    status: 401,
+    description: ExceptionMessages.USER_HAS_BEEN_DELETED,
+  })
+  @ApiResponse({
+    status: 401,
+    description: 'Unauthorized',
+  })
+  @ApiResponse({
+    status: 400,
+    description: ExceptionMessages.MAX_DASHBOARDS_REACHED,
+  })
+  @ApiResponse({
+    status: 404,
+    description: ExceptionMessages.USER_NOT_FOUND,
+  })
+  @ApiResponse({
+    status: 429,
+    description: ExceptionMessages.TOO_MANY_REQUESTS,
+  })
+  @ApiResponse({
     status: 201,
     description: '',
     content: {
@@ -97,6 +118,18 @@ export class DashboardController {
     type: String,
     description: 'search keywords, search by name, case-insensitive',
   })
+  @ApiResponse({
+    status: 401,
+    description: ExceptionMessages.USER_HAS_BEEN_DELETED,
+  })
+  @ApiResponse({
+    status: 401,
+    description: 'Unauthorized',
+  })
+  @ApiResponse({
+    status: 429,
+    description: ExceptionMessages.TOO_MANY_REQUESTS,
+  })
   async listDashboard(
     @Query() query: ListDashboardDto,
     @CurrentUser() currentUser: CurrentUserDto,
@@ -116,6 +149,22 @@ export class DashboardController {
   @ApiOperation({
     summary: 'Get dashboard detail',
     description: 'Retrieve the dashboard detail configuration',
+  })
+  @ApiResponse({
+    status: 401,
+    description: ExceptionMessages.USER_HAS_BEEN_DELETED,
+  })
+  @ApiResponse({
+    status: 401,
+    description: 'Unauthorized',
+  })
+  @ApiResponse({
+    status: 404,
+    description: ExceptionMessages.DASHBOARD_NOT_FOUND,
+  })
+  @ApiResponse({
+    status: 429,
+    description: ExceptionMessages.TOO_MANY_REQUESTS,
   })
   @ApiResponse({
     status: 201,
@@ -257,6 +306,22 @@ export class DashboardController {
     },
   })
   @ApiResponse({
+    status: 401,
+    description: ExceptionMessages.USER_HAS_BEEN_DELETED,
+  })
+  @ApiResponse({
+    status: 401,
+    description: 'Unauthorized',
+  })
+  @ApiResponse({
+    status: 404,
+    description: ExceptionMessages.DASHBOARD_NOT_FOUND,
+  })
+  @ApiResponse({
+    status: 429,
+    description: ExceptionMessages.TOO_MANY_REQUESTS,
+  })
+  @ApiResponse({
     status: 201,
     description: '',
     content: {
@@ -285,6 +350,22 @@ export class DashboardController {
     required: true,
     type: String,
     description: 'dashboard id (e.g. 1, 2...)',
+  })
+  @ApiResponse({
+    status: 401,
+    description: ExceptionMessages.USER_HAS_BEEN_DELETED,
+  })
+  @ApiResponse({
+    status: 401,
+    description: 'Unauthorized',
+  })
+  @ApiResponse({
+    status: 404,
+    description: ExceptionMessages.DASHBOARD_NOT_FOUND,
+  })
+  @ApiResponse({
+    status: 429,
+    description: ExceptionMessages.TOO_MANY_REQUESTS,
   })
   async deleteDashboard(@CurrentUser() currentUser: CurrentUserDto, @Param() param: bigIntIdDto) {
     const sucess = await this.dashboardService.deleteDashboard(param.id, currentUser);

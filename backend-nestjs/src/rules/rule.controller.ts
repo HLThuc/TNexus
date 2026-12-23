@@ -8,6 +8,7 @@ import { CurrentUserDto } from '@/users/dto/user.dto';
 import { Body, Controller, Delete, Get, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ExceptionMessages } from '@/shared/data/common.constant';
 import { CreateRuleExamples, UpdateRuleExamples } from './constants/rule.example';
 import { CreateRuleDto, GetRulesByUserIdQuery, UpdateRuleDto } from './dto/rule.dto';
 import { Rule } from './entities/rule.entity';
@@ -31,6 +32,63 @@ export class RuleController {
     description:
       'Creates a new rule based on the provided data, including conditions and actions. \
       The user making the request will be associated as the owner of this rule.',
+  })
+  @ApiResponse({
+    status: 401,
+    description: `Unauthorized; ${ExceptionMessages.USER_HAS_BEEN_DELETED}`,
+    content: {
+      'application/json': {
+        examples: {
+          unauthorized: {
+            value: { statusCode: 401, message: 'Unauthorized' },
+          },
+          userDeleted: {
+            value: { statusCode: 401, message: ExceptionMessages.USER_HAS_BEEN_DELETED },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 400,
+    description: `${ExceptionMessages.EXECUTION_ORDER_INVALID}; ${ExceptionMessages.MAX_RULE_PER_USER}`,
+    content: {
+      'application/json': {
+        examples: {
+          executionOrderInvalid: {
+            value: { statusCode: 400, message: ExceptionMessages.EXECUTION_ORDER_INVALID },
+          },
+          maxRulesReached: {
+            value: { statusCode: 400, message: ExceptionMessages.MAX_RULE_PER_USER },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 404,
+    description: `${ExceptionMessages.DEVICE_NOT_FOUND}; ${ExceptionMessages.USER_NOT_FOUND}`,
+    content: {
+      'application/json': {
+        examples: {
+          deviceNotFound: {
+            value: { statusCode: 404, message: ExceptionMessages.DEVICE_NOT_FOUND },
+          },
+          userNotFound: {
+            value: { statusCode: 404, message: ExceptionMessages.USER_NOT_FOUND },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 429,
+    description: ExceptionMessages.TOO_MANY_REQUESTS,
+    content: {
+      'application/json': {
+        example: { statusCode: 429, message: ExceptionMessages.TOO_MANY_REQUESTS },
+      },
+    },
   })
   @ApiResponse({
     status: 201,
@@ -109,6 +167,40 @@ export class RuleController {
       'Supports pagination via page and limit query parameters.',
   })
   @ApiResponse({
+    status: 401,
+    description: `Unauthorized; ${ExceptionMessages.USER_HAS_BEEN_DELETED}`,
+    content: {
+      'application/json': {
+        examples: {
+          unauthorized: {
+            value: { statusCode: 401, message: 'Unauthorized' },
+          },
+          userDeleted: {
+            value: { statusCode: 401, message: ExceptionMessages.USER_HAS_BEEN_DELETED },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 404,
+    description: ExceptionMessages.USER_NOT_FOUND,
+    content: {
+      'application/json': {
+        example: { statusCode: 404, message: ExceptionMessages.USER_NOT_FOUND },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 429,
+    description: ExceptionMessages.TOO_MANY_REQUESTS,
+    content: {
+      'application/json': {
+        example: { statusCode: 429, message: ExceptionMessages.TOO_MANY_REQUESTS },
+      },
+    },
+  })
+  @ApiResponse({
     status: 200,
     description: 'List of rules retrieved successfully.',
     content: {
@@ -165,6 +257,40 @@ export class RuleController {
     description:
       'Retrieves the details of a specific rule identified by its unique ID. \
       Access is restricted to authorized users only.',
+  })
+  @ApiResponse({
+    status: 401,
+    description: `Unauthorized; ${ExceptionMessages.USER_HAS_BEEN_DELETED}`,
+    content: {
+      'application/json': {
+        examples: {
+          unauthorized: {
+            value: { statusCode: 401, message: 'Unauthorized' },
+          },
+          userDeleted: {
+            value: { statusCode: 401, message: ExceptionMessages.USER_HAS_BEEN_DELETED },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 404,
+    description: ExceptionMessages.RULE_NOT_FOUND,
+    content: {
+      'application/json': {
+        example: { statusCode: 404, message: ExceptionMessages.RULE_NOT_FOUND },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 429,
+    description: ExceptionMessages.TOO_MANY_REQUESTS,
+    content: {
+      'application/json': {
+        example: { statusCode: 429, message: ExceptionMessages.TOO_MANY_REQUESTS },
+      },
+    },
   })
   @ApiResponse({
     status: 200,
@@ -251,6 +377,39 @@ export class RuleController {
       'The request body should contain updated information for the rule.',
   })
   @ApiResponse({
+    status: 401,
+    description: `Unauthorized; ${ExceptionMessages.USER_HAS_BEEN_DELETED}`,
+    content: {
+      'application/json': {
+        examples: {
+          unauthorized: {
+            value: { statusCode: 401, message: 'Unauthorized' },
+          },
+          userDeleted: {
+            value: { statusCode: 401, message: ExceptionMessages.USER_HAS_BEEN_DELETED },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 400,
+    description: ExceptionMessages.EXECUTION_ORDER_INVALID,
+  })
+  @ApiResponse({
+    status: 404,
+    description: `${ExceptionMessages.RULE_NOT_FOUND}; ${ExceptionMessages.DEVICE_NOT_FOUND}; ${ExceptionMessages.USER_NOT_FOUND}`,
+  })
+  @ApiResponse({
+    status: 429,
+    description: ExceptionMessages.TOO_MANY_REQUESTS,
+    content: {
+      'application/json': {
+        example: { statusCode: 429, message: ExceptionMessages.TOO_MANY_REQUESTS },
+      },
+    },
+  })
+  @ApiResponse({
     status: 200,
     description: 'Rule updated successfully.',
     content: {
@@ -323,6 +482,44 @@ export class RuleController {
   @ApiOperation({
     summary: 'Delete a rule',
     description: 'Deletes the rule identified by its unique ID. Only authorized users can perform this action.',
+  })
+  @ApiResponse({
+    status: 401,
+    description: `Unauthorized; ${ExceptionMessages.USER_HAS_BEEN_DELETED}`,
+    content: {
+      'application/json': {
+        examples: {
+          unauthorized: {
+            value: { statusCode: 401, message: 'Unauthorized' },
+          },
+          userDeleted: {
+            value: { statusCode: 401, message: ExceptionMessages.USER_HAS_BEEN_DELETED },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 403,
+    description: ExceptionMessages.DELETE_RULE_FAILED,
+  })
+  @ApiResponse({
+    status: 404,
+    description: ExceptionMessages.RULE_NOT_FOUND,
+    content: {
+      'application/json': {
+        example: { statusCode: 404, message: ExceptionMessages.RULE_NOT_FOUND },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 429,
+    description: ExceptionMessages.TOO_MANY_REQUESTS,
+    content: {
+      'application/json': {
+        example: { statusCode: 429, message: ExceptionMessages.TOO_MANY_REQUESTS },
+      },
+    },
   })
   @ApiResponse({
     status: 200,

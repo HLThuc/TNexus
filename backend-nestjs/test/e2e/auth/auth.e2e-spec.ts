@@ -47,7 +47,7 @@ describe('Auth (e2e)', () => {
     const response = await api().post('/api/v1/auth/forgot-password').send({
       email: adminEmail,
     });
-    expect(response.status).toBe(201);
+    expect(response.status).toBe(202);
     const token = await redisClient.get(RedisKey.forgotPasswordToken(adminEmail));
     expect(token).toBeTruthy();
     const response1 = await api().post('/api/v1/auth/reset-password').send({
@@ -55,7 +55,7 @@ describe('Auth (e2e)', () => {
       newPassword: newPassword,
       token: token,
     });
-    expect(response1.status).toBe(201);
+    expect(response1.status).toBe(200);
   });
 
   it('should login successfully', async () => {
@@ -64,7 +64,7 @@ describe('Auth (e2e)', () => {
       password: newPassword,
     });
 
-    expect(response.status).toBe(201);
+    expect(response.status).toBe(200);
     const resData = response.body as LoginResponse;
     expect(resData).toEqual({
       accessToken: expect.any(String) as string,
@@ -93,7 +93,7 @@ describe('Auth (e2e)', () => {
     const parsedRefreshToken = parseToken<RefreshPayload>(refreshToken);
     expect(parsedRefreshToken?.jti).toBeTruthy();
     const response = await api().post('/api/v1/auth/logout').send({ refreshToken });
-    expect(response.statusCode).toBe(201);
+    expect(response.statusCode).toBe(200);
     const redisCache = await redisClient.get(RedisKey.refreshToken(parsedRefreshToken?.jti || 'unk'));
     expect(redisCache).toBeFalsy();
   });
@@ -113,7 +113,7 @@ describe('Auth (e2e)', () => {
     expect((response.body as { message: string }).message).toBe(ExceptionMessages.OTP_EXPIRED);
 
     const otpResponse = await api().post('/api/v1/auth/send-otp').send({ email: userEmail });
-    expect(otpResponse.statusCode).toBe(201);
+    expect(otpResponse.statusCode).toBe(202);
 
     // verify email send
     const otp = await redisClient.hget(RedisKey.registerEmailOtp(userEmail), 'otp');

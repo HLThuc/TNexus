@@ -3,8 +3,9 @@ import { RateLimitKey } from '@/rate-limit/constants/rate-limit-key';
 import { DeviceRateLimit, RateLimitExtraKey } from '@/rate-limit/constants/rate-limit.data';
 import { DeviceRateLimitGuard } from '@/rate-limit/guards/device-rate-limit.guard';
 import { ApiV1Prefix } from '@/shared/configs/api-prefix.config';
+import { ExceptionMessages } from '@/shared/data/common.constant';
 import { CurrentUserDto } from '@/users/dto/user.dto';
-import { Body, Controller, Delete, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { AttributeService } from './attribute.service';
@@ -39,6 +40,62 @@ export class AttributeController {
     enum: AttributeScopeEnum,
     description: 'Device attribute scope',
   })
+  @ApiResponse({
+    status: 401,
+    description: `Unauthorized; ${ExceptionMessages.USER_HAS_BEEN_DELETED}`,
+    content: {
+      'application/json': {
+        examples: {
+          unauthorized: {
+            value: { statusCode: 401, message: 'Unauthorized' },
+          },
+          userDeleted: {
+            value: { statusCode: 401, message: ExceptionMessages.USER_HAS_BEEN_DELETED },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 400,
+    description: ExceptionMessages.MAX_FIELD_NUMBER,
+    content: {
+      'application/json': {
+        example: {
+          statusCode: 400,
+          message: ExceptionMessages.MAX_FIELD_NUMBER,
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 404,
+    description: ExceptionMessages.DEVICE_NOT_FOUND,
+    content: {
+      'application/json': {
+        example: { statusCode: 404, message: ExceptionMessages.DEVICE_NOT_FOUND },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 429,
+    description: ExceptionMessages.TOO_MANY_REQUESTS,
+    content: {
+      'application/json': {
+        example: { statusCode: 429, message: ExceptionMessages.TOO_MANY_REQUESTS },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 502,
+    description: ExceptionMessages.SAVE_ATTRIBUTE_FAILED,
+    content: {
+      'application/json': {
+        example: { statusCode: 502, message: ExceptionMessages.SAVE_ATTRIBUTE_FAILED },
+      },
+    },
+  })
+  @HttpCode(HttpStatus.OK)
   @ApiResponse({
     status: 200,
     description: 'Attribute saved successfully',
@@ -93,6 +150,40 @@ export class AttributeController {
       "Attribute metricName(s) (e.g., 'status', or multiple values like 'status,name'). \
         Supports comma-separated metricNames in a single query parameter.",
     example: ['status', 'name'],
+  })
+  @ApiResponse({
+    status: 401,
+    description: `Unauthorized; ${ExceptionMessages.USER_HAS_BEEN_DELETED}`,
+    content: {
+      'application/json': {
+        examples: {
+          unauthorized: {
+            value: { statusCode: 401, message: 'Unauthorized' },
+          },
+          userDeleted: {
+            value: { statusCode: 401, message: ExceptionMessages.USER_HAS_BEEN_DELETED },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 404,
+    description: ExceptionMessages.DEVICE_NOT_FOUND,
+    content: {
+      'application/json': {
+        example: { statusCode: 404, message: ExceptionMessages.DEVICE_NOT_FOUND },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 429,
+    description: ExceptionMessages.TOO_MANY_REQUESTS,
+    content: {
+      'application/json': {
+        example: { statusCode: 429, message: ExceptionMessages.TOO_MANY_REQUESTS },
+      },
+    },
   })
   @ApiResponse({
     status: 200,
@@ -157,6 +248,40 @@ export class AttributeController {
       "Attribute metricName(s) (e.g., 'status', or multiple values like 'status,name'). \
         Supports comma-separated metricNames in a single query parameter.",
     example: ['status', 'name'],
+  })
+  @ApiResponse({
+    status: 401,
+    description: `Unauthorized; ${ExceptionMessages.USER_HAS_BEEN_DELETED}`,
+    content: {
+      'application/json': {
+        examples: {
+          unauthorized: {
+            value: { statusCode: 401, message: 'Unauthorized' },
+          },
+          userDeleted: {
+            value: { statusCode: 401, message: ExceptionMessages.USER_HAS_BEEN_DELETED },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 404,
+    description: ExceptionMessages.DEVICE_NOT_FOUND,
+    content: {
+      'application/json': {
+        example: { statusCode: 404, message: ExceptionMessages.DEVICE_NOT_FOUND },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 429,
+    description: ExceptionMessages.TOO_MANY_REQUESTS,
+    content: {
+      'application/json': {
+        example: { statusCode: 429, message: ExceptionMessages.TOO_MANY_REQUESTS },
+      },
+    },
   })
   @ApiResponse({
     status: 200,

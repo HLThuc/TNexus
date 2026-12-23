@@ -93,7 +93,7 @@ describe('Telemetry (e2e)', () => {
         },
       });
 
-    expect(saveResponse.statusCode).toBe(201);
+    expect(saveResponse.statusCode).toBe(202);
     expect(saveResponse.body as SuccessResponse).toEqual({ success: true });
 
     const latestResponse = await api()
@@ -162,7 +162,7 @@ describe('Telemetry (e2e)', () => {
           temperature: 30,
         },
       });
-    expect(response1.statusCode).toBe(201);
+    expect(response1.statusCode).toBe(202);
     const latestResponse1 = await api()
       .get(`/api/v1/telemetry/devices/${device.id}/latest?metricName=temperature`)
       .set('Authorization', `Bearer ${userLogin.accessToken}`);
@@ -192,7 +192,7 @@ describe('Telemetry (e2e)', () => {
       .set('Authorization', `Bearer ${userLogin.accessToken}`)
       .send({ data: { humidity: 65, battery: 90 } });
 
-    expect(saveResponse.statusCode).toBe(201);
+    expect(saveResponse.statusCode).toBe(202);
 
     await waitForDatabaseRows<TelemetryDbRow>(
       `SELECT device_id::text AS "deviceId", metric_name AS "metricName"

@@ -27,6 +27,7 @@ export enum ExceptionMessages {
   USER_ID_NOT_EXIST = 'user id does not exist',
   USER_NOT_FOUND = 'user not found',
   USER_DATA_HAS_CHANGED = 'User data has changed',
+  REQUEST_OTP_TOO_RECENTLY = 'You have requested an OTP too recently. Please try again later.',
 
   // Seed
   CANNOT_CREATE_SUPERADMIN = 'cannot create superadmin',

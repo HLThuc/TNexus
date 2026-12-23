@@ -3,6 +3,7 @@ import { RateLimitKey } from '@/rate-limit/constants/rate-limit-key';
 import { UserRateLimit } from '@/rate-limit/constants/rate-limit.data';
 import { UserRateLimitGuard } from '@/rate-limit/guards/user-rate-limit.guard';
 import { ApiV1Prefix } from '@/shared/configs/api-prefix.config';
+import { ExceptionMessages } from '@/shared/data/common.constant';
 import { bigIntIdDto } from '@/shared/dto/common.dto';
 import { CurrentUserDto } from '@/users/dto/user.dto';
 import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
@@ -26,6 +27,31 @@ export class EventController {
     type: String,
     enum: EventFilterEnum,
     description: 'filter type of event for this request, default ALL',
+  })
+  @ApiResponse({
+    status: 401,
+    description: `Unauthorized; ${ExceptionMessages.USER_HAS_BEEN_DELETED}`,
+    content: {
+      'application/json': {
+        examples: {
+          unauthorized: {
+            value: { statusCode: 401, message: 'Unauthorized' },
+          },
+          userDeleted: {
+            value: { statusCode: 401, message: ExceptionMessages.USER_HAS_BEEN_DELETED },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 429,
+    description: ExceptionMessages.TOO_MANY_REQUESTS,
+    content: {
+      'application/json': {
+        example: { statusCode: 429, message: ExceptionMessages.TOO_MANY_REQUESTS },
+      },
+    },
   })
   @ApiResponse({
     status: 200,
@@ -91,6 +117,40 @@ export class EventController {
       'Retrieve a list of device events, optionally filtered by user ID, with pagination support using limit and lastId parameters.',
   })
   @ApiResponse({
+    status: 401,
+    description: `Unauthorized; ${ExceptionMessages.USER_HAS_BEEN_DELETED}`,
+    content: {
+      'application/json': {
+        examples: {
+          unauthorized: {
+            value: { statusCode: 401, message: 'Unauthorized' },
+          },
+          userDeleted: {
+            value: { statusCode: 401, message: ExceptionMessages.USER_HAS_BEEN_DELETED },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 404,
+    description: ExceptionMessages.USER_NOT_FOUND,
+    content: {
+      'application/json': {
+        example: { statusCode: 404, message: ExceptionMessages.USER_NOT_FOUND },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 429,
+    description: ExceptionMessages.TOO_MANY_REQUESTS,
+    content: {
+      'application/json': {
+        example: { statusCode: 429, message: ExceptionMessages.TOO_MANY_REQUESTS },
+      },
+    },
+  })
+  @ApiResponse({
     status: 200,
     description: 'Success response for getting events',
     content: {
@@ -152,6 +212,31 @@ export class EventController {
     description: 'Update a specific device event to mark it as read by the current user.',
   })
   @ApiResponse({
+    status: 401,
+    description: `Unauthorized; ${ExceptionMessages.USER_HAS_BEEN_DELETED}`,
+    content: {
+      'application/json': {
+        examples: {
+          unauthorized: {
+            value: { statusCode: 401, message: 'Unauthorized' },
+          },
+          userDeleted: {
+            value: { statusCode: 401, message: ExceptionMessages.USER_HAS_BEEN_DELETED },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 429,
+    description: ExceptionMessages.TOO_MANY_REQUESTS,
+    content: {
+      'application/json': {
+        example: { statusCode: 429, message: ExceptionMessages.TOO_MANY_REQUESTS },
+      },
+    },
+  })
+  @ApiResponse({
     status: 200,
     description: 'Success response for marking event as read',
     content: {
@@ -176,6 +261,31 @@ export class EventController {
 
   @Post('read-pointer')
   @UserRateLimit(RateLimitKey.EventMarkAllAsRead)
+  @ApiResponse({
+    status: 401,
+    description: `Unauthorized; ${ExceptionMessages.USER_HAS_BEEN_DELETED}`,
+    content: {
+      'application/json': {
+        examples: {
+          unauthorized: {
+            value: { statusCode: 401, message: 'Unauthorized' },
+          },
+          userDeleted: {
+            value: { statusCode: 401, message: ExceptionMessages.USER_HAS_BEEN_DELETED },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 429,
+    description: ExceptionMessages.TOO_MANY_REQUESTS,
+    content: {
+      'application/json': {
+        example: { statusCode: 429, message: ExceptionMessages.TOO_MANY_REQUESTS },
+      },
+    },
+  })
   @ApiResponse({
     status: 200,
     description: 'Success response for marking all events as read',

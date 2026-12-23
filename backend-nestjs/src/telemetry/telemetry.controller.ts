@@ -3,10 +3,11 @@ import { RateLimitKey } from '@/rate-limit/constants/rate-limit-key';
 import { DeviceRateLimit, RateLimitExtraKey } from '@/rate-limit/constants/rate-limit.data';
 import { DeviceRateLimitGuard } from '@/rate-limit/guards/device-rate-limit.guard';
 import { ApiV1Prefix } from '@/shared/configs/api-prefix.config';
+import { ExceptionMessages } from '@/shared/data/common.constant';
 import { OrderByEnum } from '@/shared/data/common.enum';
 import { DeviceIdDto } from '@/shared/dto/common.dto';
 import { CurrentUserDto } from '@/users/dto/user.dto';
-import { Body, Controller, Delete, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import type { TelemetryHistorySingleData, TelemetryLatestData } from './constants/telemetry.data';
@@ -33,7 +34,59 @@ export class TelemetryController {
     description: 'Device Id (e.g. 1, 2...).',
   })
   @ApiResponse({
-    status: 200,
+    status: 401,
+    description: `Unauthorized; ${ExceptionMessages.USER_HAS_BEEN_DELETED}`,
+    content: {
+      'application/json': {
+        examples: {
+          unauthorized: {
+            value: { statusCode: 401, message: 'Unauthorized' },
+          },
+          userDeleted: {
+            value: { statusCode: 401, message: ExceptionMessages.USER_HAS_BEEN_DELETED },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 400,
+    description: ExceptionMessages.MAX_FIELD_NUMBER_EXCEEDED,
+    content: {
+      'application/json': {
+        example: { statusCode: 400, message: ExceptionMessages.MAX_FIELD_NUMBER_EXCEEDED },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 403,
+    description: ExceptionMessages.DATA_INPUT_MUST_BE_OBJECT,
+    content: {
+      'application/json': {
+        example: { statusCode: 403, message: ExceptionMessages.DATA_INPUT_MUST_BE_OBJECT },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 404,
+    description: ExceptionMessages.DEVICE_NOT_FOUND,
+    content: {
+      'application/json': {
+        example: { statusCode: 404, message: ExceptionMessages.DEVICE_NOT_FOUND },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 429,
+    description: ExceptionMessages.TOO_MANY_REQUESTS,
+    content: {
+      'application/json': {
+        example: { statusCode: 429, message: ExceptionMessages.TOO_MANY_REQUESTS },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 202,
     description: 'Success response',
     content: {
       'application/json': {
@@ -47,6 +100,7 @@ export class TelemetryController {
       },
     },
   })
+  @HttpCode(HttpStatus.ACCEPTED)
   async saveData(
     @CurrentUser() currentUser: CurrentUserDto,
     @Body() body: SaveTelemetryDto,
@@ -59,8 +113,9 @@ export class TelemetryController {
   @Get('devices/:deviceId/history')
   @DeviceRateLimit(RateLimitKey.TelemetryHistory)
   @ApiOperation({
-    summary: 'Get latest telemetry data',
-    description: 'Retrieves the most recent telemetry data for the authenticated user.',
+    summary: 'Get telemetry history for a device',
+    description:
+      'Retrieves telemetry values for the specified device and time range. Optionally filter by metric name, result limit, and sort order.',
   })
   @ApiParam({
     name: 'deviceId',
@@ -100,6 +155,49 @@ export class TelemetryController {
     type: String,
     enum: OrderByEnum,
     description: 'order (e.g. ASC, DEC).',
+  })
+  @ApiResponse({
+    status: 401,
+    description: `Unauthorized; ${ExceptionMessages.USER_HAS_BEEN_DELETED}`,
+    content: {
+      'application/json': {
+        examples: {
+          unauthorized: {
+            value: { statusCode: 401, message: 'Unauthorized' },
+          },
+          userDeleted: {
+            value: { statusCode: 401, message: ExceptionMessages.USER_HAS_BEEN_DELETED },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 403,
+    description: ExceptionMessages.END_TS_MUST_GREATER,
+    content: {
+      'application/json': {
+        example: { statusCode: 403, message: ExceptionMessages.END_TS_MUST_GREATER },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 404,
+    description: ExceptionMessages.DEVICE_NOT_FOUND,
+    content: {
+      'application/json': {
+        example: { statusCode: 404, message: ExceptionMessages.DEVICE_NOT_FOUND },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 429,
+    description: ExceptionMessages.TOO_MANY_REQUESTS,
+    content: {
+      'application/json': {
+        example: { statusCode: 429, message: ExceptionMessages.TOO_MANY_REQUESTS },
+      },
+    },
   })
   @ApiResponse({
     status: 200,
@@ -170,6 +268,40 @@ export class TelemetryController {
     example: ['temperature', 'humidity'],
   })
   @ApiResponse({
+    status: 401,
+    description: `Unauthorized; ${ExceptionMessages.USER_HAS_BEEN_DELETED}`,
+    content: {
+      'application/json': {
+        examples: {
+          unauthorized: {
+            value: { statusCode: 401, message: 'Unauthorized' },
+          },
+          userDeleted: {
+            value: { statusCode: 401, message: ExceptionMessages.USER_HAS_BEEN_DELETED },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 404,
+    description: ExceptionMessages.DEVICE_NOT_FOUND,
+    content: {
+      'application/json': {
+        example: { statusCode: 404, message: ExceptionMessages.DEVICE_NOT_FOUND },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 429,
+    description: ExceptionMessages.TOO_MANY_REQUESTS,
+    content: {
+      'application/json': {
+        example: { statusCode: 429, message: ExceptionMessages.TOO_MANY_REQUESTS },
+      },
+    },
+  })
+  @ApiResponse({
     status: 200,
     description: 'Success response with latest telemetry data',
     content: {
@@ -225,6 +357,40 @@ export class TelemetryController {
     description:
       "Telemetry metricName(s) to delete (e.g., 'temperature', or multiple values like 'temp,humidity'). Supports comma-separated metricNames in a single query parameter.",
     example: ['temperature'],
+  })
+  @ApiResponse({
+    status: 401,
+    description: `Unauthorized; ${ExceptionMessages.USER_HAS_BEEN_DELETED}`,
+    content: {
+      'application/json': {
+        examples: {
+          unauthorized: {
+            value: { statusCode: 401, message: 'Unauthorized' },
+          },
+          userDeleted: {
+            value: { statusCode: 401, message: ExceptionMessages.USER_HAS_BEEN_DELETED },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 404,
+    description: ExceptionMessages.DEVICE_NOT_FOUND,
+    content: {
+      'application/json': {
+        example: { statusCode: 404, message: ExceptionMessages.DEVICE_NOT_FOUND },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 429,
+    description: ExceptionMessages.TOO_MANY_REQUESTS,
+    content: {
+      'application/json': {
+        example: { statusCode: 429, message: ExceptionMessages.TOO_MANY_REQUESTS },
+      },
+    },
   })
   @ApiResponse({
     status: 200,

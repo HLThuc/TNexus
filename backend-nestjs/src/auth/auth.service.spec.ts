@@ -319,7 +319,7 @@ describe('AuthService', () => {
       rateLimitService.isAllowed.mockResolvedValue(true);
       userService.findById.mockResolvedValue(null);
       await expect(service.refresh('valid-token')).rejects.toThrow(
-        new UnauthorizedException(ExceptionMessages.USER_NOT_FOUND),
+        new UnauthorizedException(ExceptionMessages.INVALID_REFRESH_TOKEN),
       );
     });
 

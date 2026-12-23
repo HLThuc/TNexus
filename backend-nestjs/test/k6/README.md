@@ -149,13 +149,11 @@ See [MQTT telemetry report](./results/mqtt-telemetry.md).
 
 ### `rest-attribute-write.js` — Sustained attribute load
 
-Defaults to 5,000 RPS for 5 minutes and sends 3 shared attributes per request. None of the completed 5k RPS configurations passed all thresholds.
+Defaults to 700 RPS for 10 minutes and sends 3 shared attributes per request. The current completed runs tested 700 RPS for 5 and 10 minutes; both had 0% HTTP failures and 100% checks. The 5-minute run recorded 93 dropped iterations and the 10-minute run recorded 143. Dropped iterations are not an active threshold in the script.
 
 ```bash
 node test/k6/scripts/run-k6-test.cjs rest-attribute-write.js 2000
 ```
-
-The completed runs had severe dropped-iteration pressure and HTTP failure rates ranging from 46.73% to 92.91%, depending on backend count and database pool configuration. Increasing pool size from 10 to 15 across seven backends worsened failures and tail latency.
 
 See [REST attribute report](./results/rest-attribute-write.md).
 

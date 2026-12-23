@@ -5,6 +5,7 @@ import { RateLimitKey } from '@/rate-limit/constants/rate-limit-key';
 import { UserRateLimit } from '@/rate-limit/constants/rate-limit.data';
 import { UserRateLimitGuard } from '@/rate-limit/guards/user-rate-limit.guard';
 import { ApiV1Prefix } from '@/shared/configs/api-prefix.config';
+import { ExceptionMessages } from '@/shared/data/common.constant';
 import { bigIntIdDto } from '@/shared/dto/common.dto';
 import { CursorBasedPagiResponse, PaginationResponse } from '@/shared/dto/pagination.dto';
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
@@ -47,6 +48,56 @@ export class UserController {
       },
     },
   })
+  @ApiResponse({
+    status: 400,
+    description: 'Invalid user input',
+    content: {
+      'application/json': {
+        example: { statusCode: 400, message: 'Bad Request' },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 401,
+    description: `Unauthorized; ${ExceptionMessages.USER_HAS_BEEN_DELETED}`,
+    content: {
+      'application/json': {
+        examples: {
+          unauthorized: {
+            value: { statusCode: 401, message: 'Unauthorized' },
+          },
+          userDeleted: {
+            value: { statusCode: 401, message: ExceptionMessages.USER_HAS_BEEN_DELETED },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 403,
+    description: `${ExceptionMessages.NO_PERMISSION}; ${ExceptionMessages.EMAIL_ALREADY_USED}`,
+    content: {
+      'application/json': {
+        examples: {
+          noPermission: {
+            value: { statusCode: 403, message: ExceptionMessages.NO_PERMISSION },
+          },
+          emailAlreadyUsed: {
+            value: { statusCode: 403, message: ExceptionMessages.EMAIL_ALREADY_USED },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 429,
+    description: ExceptionMessages.TOO_MANY_REQUESTS,
+    content: {
+      'application/json': {
+        example: { statusCode: 429, message: ExceptionMessages.TOO_MANY_REQUESTS },
+      },
+    },
+  })
   async createUser(
     @Body() body: CreateUserDto,
     @CurrentUser() currentUser: CurrentUserDto,
@@ -82,6 +133,40 @@ export class UserController {
             },
           },
         },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 401,
+    description: `Unauthorized; ${ExceptionMessages.USER_HAS_BEEN_DELETED}`,
+    content: {
+      'application/json': {
+        examples: {
+          unauthorized: {
+            value: { statusCode: 401, message: 'Unauthorized' },
+          },
+          userDeleted: {
+            value: { statusCode: 401, message: ExceptionMessages.USER_HAS_BEEN_DELETED },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 404,
+    description: ExceptionMessages.USER_NOT_FOUND,
+    content: {
+      'application/json': {
+        example: { statusCode: 404, message: ExceptionMessages.USER_NOT_FOUND },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 429,
+    description: ExceptionMessages.TOO_MANY_REQUESTS,
+    content: {
+      'application/json': {
+        example: { statusCode: 429, message: ExceptionMessages.TOO_MANY_REQUESTS },
       },
     },
   })
@@ -164,6 +249,40 @@ export class UserController {
       },
     },
   })
+  @ApiResponse({
+    status: 400,
+    description: ExceptionMessages.PAGE_OUT_OF_RANGE,
+    content: {
+      'application/json': {
+        example: { statusCode: 400, message: ExceptionMessages.PAGE_OUT_OF_RANGE },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 401,
+    description: `Unauthorized; ${ExceptionMessages.USER_HAS_BEEN_DELETED}`,
+    content: {
+      'application/json': {
+        examples: {
+          unauthorized: {
+            value: { statusCode: 401, message: 'Unauthorized' },
+          },
+          userDeleted: {
+            value: { statusCode: 401, message: ExceptionMessages.USER_HAS_BEEN_DELETED },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 429,
+    description: ExceptionMessages.TOO_MANY_REQUESTS,
+    content: {
+      'application/json': {
+        example: { statusCode: 429, message: ExceptionMessages.TOO_MANY_REQUESTS },
+      },
+    },
+  })
   async getUsers(
     @CurrentUser() currentUser: CurrentUserDto,
     @Query() query: GetUserDto,
@@ -213,6 +332,49 @@ export class UserController {
       },
     },
   })
+  @ApiResponse({
+    status: 400,
+    description: 'Invalid request',
+    content: {
+      'application/json': {
+        example: { statusCode: 400, message: 'Bad Request' },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 401,
+    description: `Unauthorized; ${ExceptionMessages.USER_HAS_BEEN_DELETED}`,
+    content: {
+      'application/json': {
+        examples: {
+          unauthorized: {
+            value: { statusCode: 401, message: 'Unauthorized' },
+          },
+          userDeleted: {
+            value: { statusCode: 401, message: ExceptionMessages.USER_HAS_BEEN_DELETED },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 404,
+    description: ExceptionMessages.USER_NOT_FOUND,
+    content: {
+      'application/json': {
+        example: { statusCode: 404, message: ExceptionMessages.USER_NOT_FOUND },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 429,
+    description: ExceptionMessages.TOO_MANY_REQUESTS,
+    content: {
+      'application/json': {
+        example: { statusCode: 429, message: ExceptionMessages.TOO_MANY_REQUESTS },
+      },
+    },
+  })
   async getUserInfo(
     @Param() param: bigIntIdDto,
     @CurrentUser() currentUser: CurrentUserDto,
@@ -251,6 +413,58 @@ export class UserController {
             },
           },
         },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 400,
+    description: 'Invalid request',
+    content: {
+      'application/json': {
+        example: { statusCode: 400, message: 'Bad Request' },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 401,
+    description: `Unauthorized; ${ExceptionMessages.USER_HAS_BEEN_DELETED}`,
+    content: {
+      'application/json': {
+        examples: {
+          unauthorized: {
+            value: { statusCode: 401, message: 'Unauthorized' },
+          },
+          userDeleted: {
+            value: { statusCode: 401, message: ExceptionMessages.USER_HAS_BEEN_DELETED },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 403,
+    description: ExceptionMessages.NO_AUTHORITY,
+    content: {
+      'application/json': {
+        example: { statusCode: 403, message: ExceptionMessages.NO_AUTHORITY },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 404,
+    description: ExceptionMessages.USER_NOT_FOUND,
+    content: {
+      'application/json': {
+        example: { statusCode: 404, message: ExceptionMessages.USER_NOT_FOUND },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 429,
+    description: ExceptionMessages.TOO_MANY_REQUESTS,
+    content: {
+      'application/json': {
+        example: { statusCode: 429, message: ExceptionMessages.TOO_MANY_REQUESTS },
       },
     },
   })
@@ -294,6 +508,49 @@ export class UserController {
       },
     },
   })
+  @ApiResponse({
+    status: 400,
+    description: ExceptionMessages.UPDATE_USER_NAME_FAILED,
+    content: {
+      'application/json': {
+        example: { statusCode: 400, message: ExceptionMessages.UPDATE_USER_NAME_FAILED },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 401,
+    description: `Unauthorized; ${ExceptionMessages.USER_HAS_BEEN_DELETED}`,
+    content: {
+      'application/json': {
+        examples: {
+          unauthorized: {
+            value: { statusCode: 401, message: 'Unauthorized' },
+          },
+          userDeleted: {
+            value: { statusCode: 401, message: ExceptionMessages.USER_HAS_BEEN_DELETED },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 404,
+    description: ExceptionMessages.USER_NOT_FOUND,
+    content: {
+      'application/json': {
+        example: { statusCode: 404, message: ExceptionMessages.USER_NOT_FOUND },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 429,
+    description: ExceptionMessages.TOO_MANY_REQUESTS,
+    content: {
+      'application/json': {
+        example: { statusCode: 429, message: ExceptionMessages.TOO_MANY_REQUESTS },
+      },
+    },
+  })
   async renameUser(
     @Param() param: bigIntIdDto,
     @Body() newName: RenameDto,
@@ -333,6 +590,49 @@ export class UserController {
       },
     },
   })
+  @ApiResponse({
+    status: 400,
+    description: ExceptionMessages.DELETE_USER_FAILED,
+    content: {
+      'application/json': {
+        example: { statusCode: 400, message: ExceptionMessages.DELETE_USER_FAILED },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 401,
+    description: `Unauthorized; ${ExceptionMessages.USER_HAS_BEEN_DELETED}`,
+    content: {
+      'application/json': {
+        examples: {
+          unauthorized: {
+            value: { statusCode: 401, message: 'Unauthorized' },
+          },
+          userDeleted: {
+            value: { statusCode: 401, message: ExceptionMessages.USER_HAS_BEEN_DELETED },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 404,
+    description: ExceptionMessages.USER_NOT_FOUND,
+    content: {
+      'application/json': {
+        example: { statusCode: 404, message: ExceptionMessages.USER_NOT_FOUND },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 429,
+    description: ExceptionMessages.TOO_MANY_REQUESTS,
+    content: {
+      'application/json': {
+        example: { statusCode: 429, message: ExceptionMessages.TOO_MANY_REQUESTS },
+      },
+    },
+  })
   async deleteUser(
     @Param() param: bigIntIdDto,
     @CurrentUser() currentUser: CurrentUserDto,
@@ -361,6 +661,65 @@ export class UserController {
             },
           },
         },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 400,
+    description: 'Invalid request',
+    content: {
+      'application/json': {
+        example: { statusCode: 400, message: 'Bad Request' },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 401,
+    description: `Unauthorized; ${ExceptionMessages.USER_HAS_BEEN_DELETED}`,
+    content: {
+      'application/json': {
+        examples: {
+          unauthorized: {
+            value: { statusCode: 401, message: 'Unauthorized' },
+          },
+          userDeleted: {
+            value: { statusCode: 401, message: ExceptionMessages.USER_HAS_BEEN_DELETED },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 403,
+    description: `${ExceptionMessages.PASSWORD_MUST_DIFFER}; ${ExceptionMessages.WRONG_OLD_PASSWORD}`,
+    content: {
+      'application/json': {
+        examples: {
+          passwordMustDiffer: {
+            value: { statusCode: 403, message: ExceptionMessages.PASSWORD_MUST_DIFFER },
+          },
+          wrongOldPassword: {
+            value: { statusCode: 403, message: ExceptionMessages.WRONG_OLD_PASSWORD },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 404,
+    description: ExceptionMessages.USER_NOT_FOUND,
+    content: {
+      'application/json': {
+        example: { statusCode: 404, message: ExceptionMessages.USER_NOT_FOUND },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 429,
+    description: ExceptionMessages.TOO_MANY_REQUESTS,
+    content: {
+      'application/json': {
+        example: { statusCode: 429, message: ExceptionMessages.TOO_MANY_REQUESTS },
       },
     },
   })

@@ -147,7 +147,7 @@ describe('WebSocket (e2e)', () => {
         .post(`/api/v1/attributes/${AttributeScopeEnum.CLIENT}/devices/${device.id}`)
         .set('Authorization', `Bearer ${userAccessToken}`)
         .send({ data });
-      expect(response.statusCode).toBe(201);
+      expect(response.statusCode).toBe(200);
       expect(response.body).toEqual({ success: true });
 
       await expect(pushedMessage).resolves.toEqual({
@@ -184,7 +184,7 @@ describe('WebSocket (e2e)', () => {
         .post(`/api/v1/telemetry/devices/${device.id}`)
         .set('Authorization', `Bearer ${userAccessToken}`)
         .send({ data });
-      expect(response.statusCode).toBe(201);
+      expect(response.statusCode).toBe(202);
       expect(response.body).toEqual({ success: true });
 
       await expect(pushedMessage).resolves.toEqual({

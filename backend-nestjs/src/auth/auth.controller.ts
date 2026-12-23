@@ -2,7 +2,8 @@ import { RateLimitKey } from '@/rate-limit/constants/rate-limit-key';
 import { IpRateLimit } from '@/rate-limit/constants/rate-limit.data';
 import { IpRateLimitGuard } from '@/rate-limit/guards/ip-rate-limit.guard';
 import { ApiV1Prefix } from '@/shared/configs/api-prefix.config';
-import { Body, Controller, Post, UseGuards } from '@nestjs/common';
+import { ExceptionMessages } from '@/shared/data/common.constant';
+import { Body, Controller, HttpCode, HttpStatus, Post, UseGuards } from '@nestjs/common';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { AuthService } from './auth.service';
 import { LoginResponse } from './constants/auth.data';
@@ -22,7 +23,31 @@ export class AuthController {
   })
   @IpRateLimit(RateLimitKey.AuthLogin)
   @ApiResponse({
-    status: 201,
+    status: 401,
+    description: ExceptionMessages.WRONG_EMAIL_PASSWORD,
+    content: {
+      'application/json': {
+        example: {
+          statusCode: 401,
+          message: ExceptionMessages.WRONG_EMAIL_PASSWORD,
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 429,
+    description: ExceptionMessages.TOO_MANY_REQUESTS,
+    content: {
+      'application/json': {
+        example: {
+          statusCode: 429,
+          message: ExceptionMessages.TOO_MANY_REQUESTS,
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 200,
     description: 'Login successful',
     content: {
       'application/json': {
@@ -46,6 +71,7 @@ export class AuthController {
       },
     },
   })
+  @HttpCode(HttpStatus.OK)
   async login(@Body() loginDto: LoginDto): Promise<LoginResponse> {
     return await this.authService.login(loginDto.email, loginDto.password);
   }
@@ -58,7 +84,41 @@ export class AuthController {
       'Generates a new access token using a valid refresh token. This endpoint is used to extend the user session without requiring re-authentication.',
   })
   @ApiResponse({
-    status: 201,
+    status: 401,
+    description: `${ExceptionMessages.INVALID_REFRESH_TOKEN}; ${ExceptionMessages.REFRESH_TOKEN_REVOKED}; ${ExceptionMessages.USER_NOT_FOUND}`,
+    content: {
+      'application/json': {
+        examples: {
+          invalidRefreshToken: {
+            value: {
+              statusCode: 401,
+              message: ExceptionMessages.INVALID_REFRESH_TOKEN,
+            },
+          },
+          refreshTokenRevoked: {
+            value: {
+              statusCode: 401,
+              message: ExceptionMessages.REFRESH_TOKEN_REVOKED,
+            },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 429,
+    description: ExceptionMessages.TOO_MANY_REQUESTS,
+    content: {
+      'application/json': {
+        example: {
+          statusCode: 429,
+          message: ExceptionMessages.TOO_MANY_REQUESTS,
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 200,
     description: 'Token refreshed successfully',
     content: {
       'application/json': {
@@ -73,6 +133,7 @@ export class AuthController {
       },
     },
   })
+  @HttpCode(HttpStatus.OK)
   async refresh(@Body() refreshDto: RefreshDto): Promise<{ accessToken: string; refreshToken: string }> {
     return await this.authService.refresh(refreshDto.refreshToken);
   }
@@ -85,7 +146,19 @@ export class AuthController {
   })
   @IpRateLimit(RateLimitKey.AuthLogout)
   @ApiResponse({
-    status: 201,
+    status: 429,
+    description: ExceptionMessages.TOO_MANY_REQUESTS,
+    content: {
+      'application/json': {
+        example: {
+          statusCode: 429,
+          message: ExceptionMessages.TOO_MANY_REQUESTS,
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 200,
     description: 'Logout successful',
     content: {
       'application/json': {
@@ -99,6 +172,7 @@ export class AuthController {
       },
     },
   })
+  @HttpCode(HttpStatus.OK)
   async logout(@Body() logoutDto: LogoutDto): Promise<{ success: boolean }> {
     await this.authService.logout(logoutDto.refreshToken);
     return { success: true };
@@ -106,12 +180,47 @@ export class AuthController {
 
   @Post('send-otp')
   @IpRateLimit(RateLimitKey.AuthSendOtp)
+  @ApiResponse({
+    status: 409,
+    description: ExceptionMessages.EMAIL_ALREADY_IN_USE,
+    content: {
+      'application/json': {
+        example: {
+          statusCode: 409,
+          message: ExceptionMessages.EMAIL_ALREADY_IN_USE,
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 429,
+    description: `${ExceptionMessages.REQUEST_OTP_TOO_RECENTLY}; ${ExceptionMessages.TOO_MANY_REQUESTS}`,
+    content: {
+      'application/json': {
+        examples: {
+          otpRequestedTooRecently: {
+            value: {
+              statusCode: 429,
+              message: ExceptionMessages.REQUEST_OTP_TOO_RECENTLY,
+              data: { remainTime: 56.74 },
+            },
+          },
+          tooManyRequests: {
+            value: {
+              statusCode: 429,
+              message: ExceptionMessages.TOO_MANY_REQUESTS,
+            },
+          },
+        },
+      },
+    },
+  })
   @ApiOperation({
     summary: 'Send OTP for Email Verification',
     description: 'Sends an OTP to the provided email address for user registration or email verification purposes.',
   })
   @ApiResponse({
-    status: 201,
+    status: 202,
     description: 'OTP sent successfully',
     content: {
       'application/json': {
@@ -126,25 +235,7 @@ export class AuthController {
       },
     },
   })
-  @ApiResponse({
-    status: 429,
-    description: 'Too many requests',
-    content: {
-      'application/json': {
-        examples: {
-          sendOtpFailExample: {
-            value: {
-              statusCode: 429,
-              message: 'You have requested an OTP too recently. Please try again later.',
-              data: {
-                remainTime: 56.740999937057495,
-              },
-            },
-          },
-        },
-      },
-    },
-  })
+  @HttpCode(HttpStatus.ACCEPTED)
   async sendOtp(@Body() body: sendOtpDto): Promise<{ success: boolean; message: string }> {
     await this.authService.sendOtp(body.email);
     return {
@@ -159,6 +250,46 @@ export class AuthController {
     description: 'Registers a new user with the provided details and returns the created user data.',
   })
   @IpRateLimit(RateLimitKey.AuthRegisterUser)
+  @ApiResponse({
+    status: 400,
+    description: `${ExceptionMessages.OTP_EXPIRED}; ${ExceptionMessages.OTP_INCORRECT}`,
+    content: {
+      'application/json': {
+        examples: {
+          otpExpired: {
+            value: { statusCode: 400, message: ExceptionMessages.OTP_EXPIRED },
+          },
+          otpIncorrect: {
+            value: { statusCode: 400, message: ExceptionMessages.OTP_INCORRECT },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 409,
+    description: ExceptionMessages.EMAIL_ALREADY_IN_USE,
+    content: {
+      'application/json': {
+        example: {
+          statusCode: 409,
+          message: ExceptionMessages.EMAIL_ALREADY_IN_USE,
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 429,
+    description: ExceptionMessages.TOO_MANY_REQUESTS,
+    content: {
+      'application/json': {
+        example: {
+          statusCode: 429,
+          message: ExceptionMessages.TOO_MANY_REQUESTS,
+        },
+      },
+    },
+  })
   @ApiResponse({
     status: 201,
     description: 'User registered successfully',
@@ -198,7 +329,42 @@ export class AuthController {
   })
   @IpRateLimit(RateLimitKey.AuthForgotPassword)
   @ApiResponse({
-    status: 201,
+    status: 404,
+    description: ExceptionMessages.EMAIL_NOT_FOUND,
+    content: {
+      'application/json': {
+        example: {
+          statusCode: 404,
+          message: ExceptionMessages.EMAIL_NOT_FOUND,
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 429,
+    description: `${ExceptionMessages.TOO_MANY_REQUESTS}; ${ExceptionMessages.REQUEST_OTP_TOO_RECENTLY}`,
+    content: {
+      'application/json': {
+        examples: {
+          tooManyRequests: {
+            value: {
+              statusCode: 429,
+              message: ExceptionMessages.TOO_MANY_REQUESTS,
+            },
+          },
+          requestOtpTooRecently: {
+            value: {
+              statusCode: 429,
+              message: ExceptionMessages.REQUEST_OTP_TOO_RECENTLY,
+              data: { remainTime: 27.28 },
+            },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 202,
     description: 'Password reset OTP sent successfully',
     content: {
       'application/json': {
@@ -213,25 +379,7 @@ export class AuthController {
       },
     },
   })
-  @ApiResponse({
-    status: 429,
-    description: 'Too many requests',
-    content: {
-      'application/json': {
-        examples: {
-          forgotPasswordFailExample: {
-            value: {
-              statusCode: 429,
-              message: 'Too many requests. Please try again in a minute.',
-              data: {
-                remainTime: 27.282999992370605,
-              },
-            },
-          },
-        },
-      },
-    },
-  })
+  @HttpCode(HttpStatus.ACCEPTED)
   async forgotPassword(@Body() body: sendOtpDto): Promise<{ success: boolean; message: string }> {
     await this.authService.forgotPassword(body.email);
     return {
@@ -247,7 +395,47 @@ export class AuthController {
   })
   @IpRateLimit(RateLimitKey.AuthResetPassword)
   @ApiResponse({
-    status: 201,
+    status: 400,
+    description: `${ExceptionMessages.TOKEN_EXPIRED}; ${ExceptionMessages.TOKEN_INCORRECT}`,
+    content: {
+      'application/json': {
+        examples: {
+          tokenExpired: {
+            value: { statusCode: 400, message: ExceptionMessages.TOKEN_EXPIRED },
+          },
+          tokenIncorrect: {
+            value: { statusCode: 400, message: ExceptionMessages.TOKEN_INCORRECT },
+          },
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 404,
+    description: ExceptionMessages.EMAIL_NOT_FOUND,
+    content: {
+      'application/json': {
+        example: {
+          statusCode: 404,
+          message: ExceptionMessages.EMAIL_NOT_FOUND,
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 429,
+    description: ExceptionMessages.TOO_MANY_REQUESTS,
+    content: {
+      'application/json': {
+        example: {
+          statusCode: 429,
+          message: ExceptionMessages.TOO_MANY_REQUESTS,
+        },
+      },
+    },
+  })
+  @ApiResponse({
+    status: 200,
     description: 'Password reset successfully',
     content: {
       'application/json': {
@@ -262,6 +450,7 @@ export class AuthController {
       },
     },
   })
+  @HttpCode(HttpStatus.OK)
   async resetPassword(@Body() body: resetPasswordDto): Promise<{ success: boolean; message: string }> {
     const success = await this.authService.resetPassword(body.email, body.newPassword, body.token);
     return {

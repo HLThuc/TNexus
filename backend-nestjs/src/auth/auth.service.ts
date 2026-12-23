@@ -157,7 +157,7 @@ export class AuthService implements OnModuleInit {
 
     await this.redisService.del(redisRefreshKey);
     const user = await this.usersService.findById(userId);
-    if (!user) throw new UnauthorizedException(ExceptionMessages.USER_NOT_FOUND);
+    if (!user) throw new UnauthorizedException(ExceptionMessages.INVALID_REFRESH_TOKEN);
 
     const accessPayload: JwtPayload = { email: user.email, id: user.id, role: user.role, status: user.status };
     const accessToken = this.jwtService.sign(accessPayload);
@@ -203,7 +203,7 @@ export class AuthService implements OnModuleInit {
       throw new HttpException(
         {
           statusCode: HttpStatus.TOO_MANY_REQUESTS,
-          message: 'You have requested an OTP too recently. Please try again later.',
+          message: ExceptionMessages.REQUEST_OTP_TOO_RECENTLY,
           data: { remainTime },
         },
         HttpStatus.TOO_MANY_REQUESTS,
@@ -293,7 +293,7 @@ export class AuthService implements OnModuleInit {
       throw new HttpException(
         {
           statusCode: HttpStatus.TOO_MANY_REQUESTS,
-          message: 'Too many requests. Please try again in a minute.',
+          message: ExceptionMessages.TOO_MANY_REQUESTS,
           data: { remainTime },
         },
         HttpStatus.TOO_MANY_REQUESTS,

@@ -20,7 +20,7 @@ export function parseToken<T>(token: string): T | null {
 /** Authenticate through the real HTTP API and return the login response. */
 export async function login(api: ReturnType<typeof request>, email: string, password: string): Promise<LoginResponse> {
   const response = await api.post('/api/v1/auth/login').send({ email, password });
-  expect(response.statusCode).toBe(201);
+  expect(response.statusCode).toBe(200);
   return response.body as LoginResponse;
 }
 
@@ -34,7 +34,7 @@ export async function ensureAdminPassword(
   await redisClient.del(RedisKey.forgotPasswordToken(email));
 
   const forgotResponse = await api.post('/api/v1/auth/forgot-password').send({ email });
-  expect(forgotResponse.statusCode).toBe(201);
+  expect(forgotResponse.statusCode).toBe(202);
 
   const token = await redisClient.get(RedisKey.forgotPasswordToken(email));
   expect(typeof token).toBe('string');
@@ -44,7 +44,7 @@ export async function ensureAdminPassword(
     newPassword,
     token,
   });
-  expect(resetResponse.statusCode).toBe(201);
+  expect(resetResponse.statusCode).toBe(200);
 }
 
 /** Create a user through the real users API with an administrator bearer token. */

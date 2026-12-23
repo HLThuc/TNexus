@@ -101,7 +101,7 @@ describe('MQTT (e2e)', () => {
       .post(`/api/v1/attributes/${AttributeScopeEnum.CLIENT}/devices/${device.id}`)
       .set('Authorization', `Bearer ${userLogin.accessToken}`)
       .send({ data: clientAttributes });
-    expect(clientSaveResponse.statusCode).toBe(201);
+    expect(clientSaveResponse.statusCode).toBe(200);
     expect(clientSaveResponse.body as SuccessResponse).toEqual({ success: true });
 
     // use REST API to save shared att
@@ -109,7 +109,7 @@ describe('MQTT (e2e)', () => {
       .post(`/api/v1/attributes/${AttributeScopeEnum.SHARED}/devices/${device.id}`)
       .set('Authorization', `Bearer ${userLogin.accessToken}`)
       .send({ data: sharedAttributes });
-    expect(sharedSaveResponse.statusCode).toBe(201);
+    expect(sharedSaveResponse.statusCode).toBe(200);
     expect(sharedSaveResponse.body as SuccessResponse).toEqual({ success: true });
 
     // should receive shared att msg

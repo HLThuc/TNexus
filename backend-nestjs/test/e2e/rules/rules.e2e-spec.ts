@@ -925,7 +925,7 @@ describe('Rules (e2e)', () => {
         .post(`/api/v1/telemetry/devices/${device.id}`)
         .set('Authorization', `Bearer ${userLogin.accessToken}`)
         .send({ data: { [metricName]: 31 } });
-      expect(telemetryResponse.statusCode).toBe(201);
+      expect(telemetryResponse.statusCode).toBe(202);
       expect(telemetryResponse.body as SuccessResponse).toEqual({ success: true });
 
       const [event] = await waitForDatabaseRows<RuleEventDbRow>(

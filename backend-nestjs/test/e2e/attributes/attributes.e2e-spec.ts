@@ -81,7 +81,7 @@ describe('Attributes (e2e)', () => {
       .set('Authorization', `Bearer ${userLogin.accessToken}`)
       .send({ data: { status: 'ready', temperature: 24.5, config: { unit: 'celsius' } } });
 
-    expect(saveResponse.statusCode).toBe(201);
+    expect(saveResponse.statusCode).toBe(200);
     expect(saveResponse.body as SuccessResponse).toEqual({ success: true });
 
     // get attributes
@@ -115,7 +115,7 @@ describe('Attributes (e2e)', () => {
       .set('Authorization', `Bearer ${userLogin.accessToken}`)
       .send({ data: { status: 'active' } });
 
-    expect(updateResponse.statusCode).toBe(201);
+    expect(updateResponse.statusCode).toBe(200);
     expect(updateResponse.body as SuccessResponse).toEqual({ success: true });
 
     // get last update attribute

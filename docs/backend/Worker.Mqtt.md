@@ -1,4 +1,4 @@
-<!-- source: src/worker/mqtt/**/*.ts | last-verified: e06950b -->
+<!-- source: src/worker/mqtt/**/*.ts | last-verified: 188578d -->
 
 # Worker MQTT
 
@@ -28,13 +28,17 @@ The Worker MQTT submodule authenticates and authorizes Mosquitto clients, report
 
 ## Environment Variables
 
-| Name                    | Required | Default | Purpose                                                              |
-| ----------------------- | -------- | ------- | -------------------------------------------------------------------- |
-| `MQTT_BACKEND_USERNAME` | yes      | none    | Backend account username allowed to bypass normal device ACL checks. |
-| `MQTT_BACKEND_PASSWORD` | yes      | none    | Backend account password used for broker authentication.             |
+| Name                    | Required | Default        | Purpose                                                       |
+| ----------------------- | -------- | -------------- | ------------------------------------------------------------- |
+| `MQTT_BACKEND_USERNAME` | yes      | `backendAdmin` | Backend username for the internal-port authentication bypass. |
+| `MQTT_BACKEND_PASSWORD` | yes      | none           | Backend password for the internal-port authentication bypass. |
+| `MOSQUITTO_INTERNAL_PORT` | no     | `1883`         | Port required by the HTTP auth endpoint for backend-account authentication. |
 
 ## Gotchas
 
+- The Mosquitto plugin bypasses HTTP authentication only when both backend credentials match and the client connection port matches `plugin_opt_internal_port` (default `1883`). Otherwise it forwards the credentials and client port to the HTTP auth endpoint, which accepts the backend account only when the port also matches `MOSQUITTO_INTERNAL_PORT` (default `1883`). Keep these two port settings aligned.
+- Production must keep the two Mosquitto listeners separate: backend services use internal port `1883`, while external clients use TLS port `8883`. Map the external port as `8883:8883`; do not map host port `8883` to container port `1883`, because that would send external connections through the internal listener and its backend-account bypass.
+- `MQTT_BACKEND_USERNAME` and `MQTT_BACKEND_PASSWORD` must be set because the plugin refuses to initialize without both environment variables.
 - The MQTT broker URL is hard-coded to `mqtt://mosquitto:1883`.
 - The broker connection subscribes to device status responses, RPC two-way responses, and attribute request wildcards.
 - Incoming topic parsing validates scope and UUID device-token structure before dispatch.

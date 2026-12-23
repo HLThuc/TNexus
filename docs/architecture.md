@@ -61,6 +61,11 @@ flowchart LR
 | Worker   | `backend-nestjs/src/worker.ts` | MQTT callbacks, WebSockets, queues, schedules, email, RPC |
 | Frontend | `frontend-vuejs/src/main.ts`   | Vue app, Pinia, router                                    |
 
+## Scaling Notes
+
+- The API service can be scaled horizontally with the `BACKEND_REPLICAS` Compose setting; API replicas share PostgreSQL and Redis.
+- Keep the worker at one instance. Its MQTT subscriptions and scheduled jobs are not configured for horizontal replicas.
+
 | Module group | Backend areas                                                           |
 | ------------ | ----------------------------------------------------------------------- |
 | Core         | users, auth, devices, attributes, telemetry, dashboards                 |

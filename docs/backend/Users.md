@@ -1,4 +1,4 @@
-<!-- source: src/users/**/*.ts | last-verified: 40d1940 -->
+<!-- source: src/users/**/*.ts | last-verified: 188578d -->
 
 # Users
 
@@ -71,6 +71,7 @@ Both `SUPERADMIN_EMAIL` and `SUPERADMIN_PASSWORD` must be present to enable star
 - The `USER_UPDATE_DEL` Redis subscription removes both user lookup cache variants and the deletion-state key from the local cache. Cache invalidation is ignored when the published message is empty.
 - `isDeleted` checks the local cache first, then Redis with a 3-hour TTL, and finally PostgreSQL with `withDeleted()` when Redis misses. It writes the resolved deletion state to Redis and the local cache.
 - `validateAndGetUser` checks the local cache before querying PostgreSQL. Cached values are stored separately for `includeDeleted=false` and `includeDeleted=true` and expire after 30 seconds.
+- Cache misses for user lookup and deletion-state checks use single-flight locking to prevent duplicate database lookups.
 - `saveUpdatedUser` publishes `USER_UPDATE_DEL` before saving the supplied user entity, allowing Redis subscribers to invalidate local user caches before the database save completes.
 - The rename operation updates PostgreSQL and publishes `USER_UPDATE_DEL` after a successful rename. Publish failures are logged and do not undo the rename; existing local cache entries may remain until their 30-second TTL expires.
 - Reset-password URLs are available only to super admins, contain a cryptographically random token, and store the token in Redis under a key derived from the user's email.

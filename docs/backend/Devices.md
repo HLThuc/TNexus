@@ -1,4 +1,4 @@
-<!-- source: src/devices/**/*.ts | last-verified: b52babb -->
+<!-- source: backend-nestjs/src/devices/**/*.ts, backend-nestjs/src/shared/utils/distributed-lock.util.ts, backend-nestjs/src/redis/**/*.ts | last-verified: 188578d -->
 
 # Devices
 
@@ -16,7 +16,7 @@ Exports `DeviceService`.
 - `PATCH /api/v1/devices/:id` — `DeviceController.updateDevice` updates a device name or owner.
 - `DELETE /api/v1/devices/:id` — `DeviceController.deleteDevice` soft-deletes a device.
 
-The controller routes require JWT authentication and user rate-limit protection. Device ownership is enforced through `DeviceService` and `DeviceOwnerShipGuard`; super admins and admins receive role-specific management behavior.
+The controller routes require JWT authentication and user rate-limit protection. Device ownership and role-based access checks are implemented in `DeviceService`.
 
 ### DTOs
 
@@ -52,6 +52,7 @@ The controller routes require JWT authentication and user rate-limit protection.
 - MQTT status requests use a bounded timeout and a rotating request ID; timeout, missing response, or invalid response handling can leave devices reported as offline.
 - Device caches by ID and token are invalidated after updates and soft deletion; cache misses fall back to PostgreSQL.
 - Token-cache lookup follows a Redis token-to-ID mapping and refreshes both cache keys on a successful hit.
+- Cache misses use single-flight locking to prevent duplicate device lookups.
 - `getDeviceOwners` determines notification or authorization recipients from the owner's role and parent hierarchy.
 
 ## File Map
@@ -62,7 +63,6 @@ The controller routes require JWT authentication and user rate-limit protection.
 - `src/devices/constants/device.data.ts` — defines device statuses and public service data types.
 - `src/devices/dto/device.dto.ts` — validates create, update, pagination, and device data DTOs.
 - `src/devices/entities/device.entity.ts` — defines the `devices` TypeORM entity and relationships.
-- `src/devices/guards/device-ownership.guard.ts` — verifies direct device ownership for normal users and bypasses ownership for privileged roles.
 - `src/devices/device.service.spec.ts` — unit tests device behavior.
 - `src/devices/dto/device.dto.spec.ts` — unit tests device DTO validation.
 

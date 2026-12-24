@@ -69,16 +69,13 @@ export class AttributeService {
             .andWhere('att.scope = :scope', { scope })
             .withDeleted()
             .getRawMany<{ key: string }>();
-          if (!metricNames.length) {
-            return true;
-          }
-          const metricNameMap: Record<string, boolean> = {};
+          const metricNameMap: Record<string, string> = {};
           metricNames.forEach((item) => {
-            metricNameMap[item.key] = true;
+            metricNameMap[item.key] = '1';
           });
           const metricNameMapAfter = { ...metricNameMap };
           for (const key of newMetricNames) {
-            metricNameMapAfter[key] = true;
+            metricNameMapAfter[key] = '1';
           }
           const redisPipeline = redisClient.pipeline();
           if (Object.keys(metricNameMapAfter).length <= this.maxFieldNumber) {

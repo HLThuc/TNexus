@@ -5,6 +5,7 @@ import { TelemetryScopeEnum } from '../data/common.enum';
 export class RedisKey {
   static readonly telemetryQueue = 'telemetry:queue';
   static readonly telemetryProcessingQueue = 'tl:pc:queue';
+  static readonly telemetryKeyPrefix = 'tlq:';
   static userDeleted(userId: string): string {
     return `user:del:${userId}`;
   }
@@ -42,7 +43,7 @@ export class RedisKey {
     return `rule:meta:${ruleId}`;
   }
   static genTelemetryKey(deviceId: string): string {
-    return `tlq:${deviceId}${randomUUID()}`;
+    return `${RedisKey.telemetryKeyPrefix}${deviceId}${randomUUID()}`;
   }
   static deviceLatestMetric(deviceId: string): string {
     return `dvltm:${deviceId}`;

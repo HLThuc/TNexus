@@ -49,36 +49,42 @@ export class TelemetryService implements OnApplicationBootstrap {
   private readonly luaCheckLimit = `
     local hkey = KEYS[1]
     local limit = ${this.maxFieldNumber}
-    local currentFields = redis.call('HKEYS', hkey)
-    local currentCount = #currentFields
+
+    local currentCount = redis.call('HLEN', hkey)
+
     if currentCount == 0 then return 2 end
     if currentCount > limit then return 0 end
-    
-    local existingMap = {}
-    for i = 1, currentCount do
-        existingMap[currentFields[i]] = true
-    end
 
     local newKeysCount = 0
     local keysToAdd = {hkey}
+
+    local seen = {}
+
     for i = 1, #ARGV do
         local field = ARGV[i]
-        if not existingMap[field] then
-            existingMap[field] = true
-            newKeysCount = newKeysCount + 1
-            table.insert(keysToAdd, field)
-            table.insert(keysToAdd, '1')
+
+        if not seen[field] then
+            seen[field] = true
+
+            if redis.call('HEXISTS', hkey, field) == 0 then
+                newKeysCount = newKeysCount + 1
+
+                if currentCount + newKeysCount > limit then
+                    return 0
+                end
+
+                table.insert(keysToAdd, field)
+                table.insert(keysToAdd, '1')
+            end
         end
     end
-
-    if currentCount + newKeysCount > limit then return 0 end
 
     if #keysToAdd > 1 then
         redis.call('HSET', unpack(keysToAdd))
     end
+
     return 1
   `;
-
   constructor(
     private readonly deviceService: DeviceService,
     private readonly ruleService: RuleService,
@@ -92,9 +98,10 @@ export class TelemetryService implements OnApplicationBootstrap {
     @InjectDataSource()
     private readonly dataSource: DataSource,
   ) {}
+  private test = true;
 
   onApplicationBootstrap() {
-    this.redisService.redisClient.defineCommand('checkTelemetryLimit', { lua: this.luaCheckLimit, numberOfKeys: 1 });
+    this.redisService.redisTlClient.defineCommand('checkTelemetryLimit', { lua: this.luaCheckLimit, numberOfKeys: 1 });
   }
 
   /**
@@ -175,39 +182,27 @@ export class TelemetryService implements OnApplicationBootstrap {
     for (let i = 0; i < 3; ++i) {
       const { data } = payload;
       const hashKey = RedisKey.telemetryLimit(deviceId);
-      const redisClient = this.redisService.redisClient;
+      const redisClient = this.redisService.redisTlClient;
       const newMetricNames = Object.keys(data);
-      const cachedStatus = await this.redisService.redisClient.checkTelemetryLimit(hashKey, ...newMetricNames);
+      const cachedStatus = await redisClient.checkTelemetryLimit(hashKey, ...newMetricNames);
       if (cachedStatus === 2) {
         // cache miss
         let isProducer = false;
         const result = await singleFlightLock<boolean>(this.redisService, hashKey, async () => {
           isProducer = true;
-          const metricNames = await this.deviceLatestMetricRepository
-            .createQueryBuilder('tl')
-            .select('tl.metric_name', 'key')
-            .where('tl.device_id = :deviceId', { deviceId })
-            .withDeleted()
-            .getRawMany<{ key: string }>();
-          if (!metricNames.length) {
-            return true;
-          }
-          const metricNameMap: Record<string, boolean> = {};
-          metricNames.forEach((item) => {
-            metricNameMap[item.key] = true;
-          });
-          const metricNameMapAfter = { ...metricNameMap };
-          for (const key of newMetricNames) {
-            metricNameMapAfter[key] = true;
-          }
+          const metricNameObj = await this.getLatestTelemetryData(deviceId, []);
+          const metricNames: Record<string, string> = {};
+          Object.keys(metricNameObj).forEach((mn) => (metricNames[mn] = '1'));
+          const metricNameAfter = { ...metricNames };
+          newMetricNames.forEach((mn) => (metricNameAfter[mn] = '1'));
           const redisPipeline = redisClient.pipeline();
-          if (Object.keys(metricNameMapAfter).length <= this.maxFieldNumber) {
-            redisPipeline.hset(hashKey, metricNameMapAfter);
+          if (Object.keys(metricNameAfter).length <= this.maxFieldNumber) {
+            redisPipeline.hset(hashKey, metricNameAfter);
             redisPipeline.expire(hashKey, this.cacheFieldTimeout);
             await redisPipeline.exec();
             return true;
           } else {
-            redisPipeline.hset(hashKey, metricNameMap);
+            redisPipeline.hset(hashKey, metricNames);
             redisPipeline.expire(hashKey, this.cacheFieldTimeout);
             await redisPipeline.exec();
             return false;
@@ -228,7 +223,7 @@ export class TelemetryService implements OnApplicationBootstrap {
    */
   async deleteCacheMetrics(deviceId: string): Promise<void> {
     const hashKey = RedisKey.telemetryLimit(deviceId);
-    await this.redisService.del(hashKey);
+    await this.redisService.redisTlClient.del(hashKey);
   }
 
   /**

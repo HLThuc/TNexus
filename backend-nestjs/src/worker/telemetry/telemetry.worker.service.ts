@@ -119,11 +119,10 @@ export class TelemetryWorkerService implements OnApplicationBootstrap, OnApplica
         'FT.CREATE',
         'idx:telemetry',
         'ON', 'HASH',
-        'PREFIX', '1', 'tlqueue:',
+        'PREFIX', '1', RedisKey.telemetryKeyPrefix,
         'SCHEMA',
         'deviceId', 'TAG',
         'metricName', 'TAG',
-        'status', 'TAG',
         'timestamp', 'NUMERIC'
       );
       this.logger.log('RediSearch Index created successfully.');

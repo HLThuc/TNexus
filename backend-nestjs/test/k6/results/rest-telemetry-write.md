@@ -354,3 +354,108 @@ At its snapshot, Caddy CPU was 157.43%, general Redis CPU was 60.48%, telemetry 
 | 7 backends + local cache | Passed                                    | Passed  | Passed                                    | Passed, 0.00%          | Passed, 100.00% |
 
 Note: k6 reported 26,288 HTTP failures in the second 6-backend run, while the result text shows 25,318 failures for the `not 500` check. These numbers differ because they measure overlapping but distinct failed-response/check categories.
+
+## Nginx Diagnostic and Final v0.9.0 Runs — 5k RPS
+
+These runs used the same 10-minute sustained-load specification at a 5,000 iteration/s target, with one telemetry record per request and 2,000 devices. The Nginx run was an experiment to check whether the web service/load balancer was the limiting factor. The two final runs used Caddy and the release v0.9.0 optimization from commit `4e8ad9adf52722d8a947146f228222819a1abcd7`.
+
+### Nginx Diagnostic Run
+
+#### Infrastructure Snapshot
+
+| Container       |           CPU |           Memory usage / limit |                       Network I/O |
+| --------------- | ------------: | -----------------------------: | --------------------------------: |
+| Nginx           |        58.57% |          76.25 MiB / 31.26 GiB |                 6.48 GB / 6.75 GB |
+| Worker          |        86.14% |            94.72 MiB / 256 MiB |                   114 MB / 123 MB |
+| Backends (7)    | 93.54–101.57% | 114.2–118.2 MiB each / 256 MiB | ~2.97–3.00 GB / 5.00–5.06 GB each |
+| General Redis   |        60.22% |            9.219 MiB / 256 MiB |                   16 GB / 10.4 GB |
+| Telemetry Redis |        48.57% |            29.53 MiB / 256 MiB |                 15.2 GB / 6.63 GB |
+| PostgreSQL      |        30.05% |              167 MiB / 384 MiB |                  5.81 GB / 262 MB |
+
+#### k6 Results
+
+| Metric                 |        Run 1 |        Run 2 |
+| ---------------------- | -----------: | -----------: |
+| HTTP requests          |    3,000,001 |    3,000,002 |
+| Actual HTTP throughput | 4,998.93 RPS | 4,999.36 RPS |
+| Completed iterations   |    3,000,000 |    3,000,001 |
+| Dropped iterations     |            0 |            0 |
+| HTTP failures          |    1 (0.00%) |    4 (0.00%) |
+| Check success rate     |       99.99% |       99.99% |
+| Average latency        |     14.67 ms |     15.05 ms |
+| p95 latency            |     43.13 ms |     42.81 ms |
+| p99 latency            |     60.24 ms |     62.60 ms |
+| p99.9 latency          |     96.17 ms |    179.90 ms |
+| Maximum latency        |    231.95 ms |       1.58 s |
+| Maximum VUs            |          701 |        1,903 |
+
+Both Nginx diagnostic runs passed the configured thresholds, including zero dropped iterations. Nginx was at 58.57% CPU in the infrastructure snapshot while the seven backends were near 94–102% CPU. This suggests the proxy was not saturated in that snapshot and that backend processing remained a significant source of load. It is not a controlled proxy-only comparison: the Nginx runs had different results from earlier runs and should be interpreted as diagnostic evidence, not proof that the proxy was the sole bottleneck.
+
+### Final Caddy Runs — Release v0.9.0
+
+#### Infrastructure Snapshot
+
+| Container       |           CPU |           Memory usage / limit |
+| --------------- | ------------: | -----------------------------: |
+| Caddy           |       182.02% |          178.2 MiB / 31.26 GiB |
+| Worker          |        78.47% |             97.2 MiB / 256 MiB |
+| Backends (7)    | 64.55–112.52% | 108.3–110.5 MiB each / 256 MiB |
+| General Redis   |        55.32% |            8.613 MiB / 256 MiB |
+| Telemetry Redis |        45.00% |            30.63 MiB / 256 MiB |
+| PostgreSQL      |        33.72% |            171.1 MiB / 384 MiB |
+
+#### k6 Results
+
+| Metric                  |        Run 1 |        Run 2 |
+| ----------------------- | -----------: | -----------: |
+| HTTP requests           |    3,000,001 |    3,000,007 |
+| Actual HTTP throughput  | 4,998.51 RPS | 4,999.10 RPS |
+| Completed iterations    |    3,000,000 |    3,000,006 |
+| Dropped iterations      |            0 |            0 |
+| HTTP failures           |    0 (0.00%) |    0 (0.00%) |
+| Check success rate      |      100.00% |      100.00% |
+| Average latency         |     47.65 ms |     48.79 ms |
+| Median latency          |     29.88 ms |     30.18 ms |
+| p95 latency             |    128.07 ms |    124.72 ms |
+| p99 latency             |    435.09 ms |    466.92 ms |
+| p99.9 latency           |    854.66 ms |    979.40 ms |
+| Maximum latency         |       2.76 s |       2.51 s |
+| Maximum VUs             |        1,482 |        1,308 |
+| Warm-up requests (`rq`) |       82,447 |       82,443 |
+
+#### Database Record Reconciliation
+
+The following reconciles the combined request counts, worker deduplication count, and final database count for the two v0.9.0 Caddy runs:
+
+| Reconciliation item | Records |
+| --- | ---: |
+| Run 1 warm-up requests | 82,447 |
+| Run 1 main-run HTTP requests | 3,000,001 |
+| Run 2 warm-up requests | 82,443 |
+| Run 2 main-run HTTP requests | 3,000,007 |
+| **Total counted requests** | **6,164,898** |
+| Worker-deduplicated records | −585 |
+| **Expected unique records after deduplication** | **6,164,313** |
+| Actual database record count | 6,164,290 |
+| **Database count minus expected unique records** | **−23** |
+
+The reconciliation leaves **23 records** unexplained (−0.00037%): the DB count is 6,164,290 versus 6,164,313 expected after subtracting 585 deduplications from 6,164,898 requests. Aggregate totals do not identify the cause.
+
+Both final Caddy runs sustained ~5,000 RPS for 10 minutes with no failures or dropped iterations. Nginx had lower latency in its separate diagnostic runs, but this was not a controlled A/B test. Caddy remains in use for operational convenience; the benchmark is above the project’s expected production load and is not a capacity guarantee.
+
+### Updated Comparison
+
+| Run                     | Proxy | Backend instances | Target RPS | Actual RPS | HTTP failures | Dropped iterations | Average latency | p95 latency | p99 latency |
+| ----------------------- | ----- | ----------------: | ---------: | ---------: | ------------: | -----------------: | --------------: | ----------: | ----------: |
+| Nginx diagnostic, run 1 | Nginx |                 7 |      5,000 |   4,998.93 |     1 (0.00%) |                  0 |        14.67 ms |    43.13 ms |    60.24 ms |
+| Nginx diagnostic, run 2 | Nginx |                 7 |      5,000 |   4,999.36 |     4 (0.00%) |                  0 |        15.05 ms |    42.81 ms |    62.60 ms |
+| Final v0.9.0, run 1     | Caddy |                 7 |      5,000 |   4,998.51 |     0 (0.00%) |                  0 |        47.65 ms |   128.07 ms |   435.09 ms |
+| Final v0.9.0, run 2     | Caddy |                 7 |      5,000 |   4,999.10 |     0 (0.00%) |                  0 |        48.79 ms |   124.72 ms |   466.92 ms |
+
+## Final Benchmark Conclusion
+
+- The latest release v0.9.0 optimization sustained approximately 5,000 HTTP requests/s in both Caddy runs for 10 minutes, with zero dropped iterations, zero HTTP failures, and 100% successful checks.
+- The Nginx diagnostic runs also sustained approximately 5,000 requests/s with zero dropped iterations; they had 1 and 4 HTTP failures respectively, while both remained below the configured 1% failure threshold.
+- In the observed snapshots, Nginx used 58.57% CPU and the backends were near 94–102% CPU, suggesting the backends were under substantial load and Nginx was not saturated at that moment. The snapshots alone do not establish a definitive bottleneck.
+- Nginx showed lower latency than the final Caddy runs, but the runs were not a controlled A/B test; proxy choice cannot be isolated from other run-to-run conditions based on these data alone.
+- Caddy remains in use for convenience and lower maintenance overhead. The benchmark target is intentionally higher than the expected workload of this project and should not be treated as a production capacity guarantee.

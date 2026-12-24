@@ -61,7 +61,8 @@ node test/k6/scripts/run-k6-test.cjs smoke.js 1
 node test/k6/scripts/run-k6-test.cjs stress-breaking-point.js 2000
 
 # REST telemetry sustained-load test
-node test/k6/scripts/run-k6-test.cjs rest-telemetry-write.js 2000
+RUN_MODE='warmup' node test/k6/scripts/run-k6-test.cjs rest-telemetry-write.js 2000 && \
+  RUN_MODE='main' PREPARE='false' node test/k6/scripts/run-k6-test.cjs rest-telemetry-write.js 2000
 
 # REST attribute sustained-load test
 node test/k6/scripts/run-k6-test.cjs rest-attribute-write.js 2000

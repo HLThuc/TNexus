@@ -18,6 +18,7 @@ async function main() {
   }
 
   const deviceCount = deviceCountArg ? Number(deviceCountArg) : 2000;
+  const disablePrepare = process.env.PREPARE === 'false';
 
   if (!Number.isInteger(deviceCount) || deviceCount <= 0) {
     console.error(`Invalid device count: ${deviceCountArg}`);
@@ -31,30 +32,36 @@ async function main() {
 
   console.log(`Preparing k6 test environment for ${scriptName} (${deviceCount} devices)...`);
 
-  const result = await prepareK6Data({
-    confirmation: RESET_CONFIRMATION,
-    newPassword: password,
-    userEmail: process.env.K6_USER_EMAIL || 'k6-user@example.com',
-    userName: 'k6 load user',
-    deviceCount,
-    devicePrefix: 'k6-device',
-    baseUrl: process.env.BASE_URL || 'http://api.localhost/api/v1',
-  });
+  if (!disablePrepare) {
+    const result = await prepareK6Data({
+      confirmation: RESET_CONFIRMATION,
+      newPassword: password,
+      userEmail: process.env.K6_USER_EMAIL || 'k6-user@example.com',
+      userName: 'k6 load user',
+      deviceCount,
+      devicePrefix: 'k6-device',
+      baseUrl: process.env.BASE_URL || 'http://api.localhost/api/v1',
+    });
+    console.log(`Created user: ${result.user.email}`);
+    console.log(`Created devices: ${result.deviceIds.length}`);
 
-  console.log(`Created user: ${result.user.email}`);
-  console.log(`Created devices: ${result.deviceIds.length}`);
-
-  console.log(`Starting k6 test: ${scriptName}...`);
-  execFileSync('k6', ['run', scriptPath], {
-    stdio: 'inherit',
-    env: {
-      ...process.env,
-      DEVICE_IDS: result.deviceIds.join(','),
-      DEVICE_TOKENS: result.deviceTokens.join(','),
-      K6_USER_EMAIL: result.user.email,
-      K6_USER_PASSWORD: password,
-    },
-  });
+    console.log(`Starting k6 test: ${scriptName}...`);
+    execFileSync('k6', ['run', scriptPath], {
+      stdio: 'inherit',
+      env: {
+        ...process.env,
+        DEVICE_IDS: result.deviceIds.join(','),
+        DEVICE_TOKENS: result.deviceTokens.join(','),
+        K6_USER_EMAIL: result.user.email,
+        K6_USER_PASSWORD: password,
+      },
+    });
+  } else {
+    execFileSync('k6', ['run', scriptPath], {
+      stdio: 'inherit',
+      env: process.env,
+    });
+  }
 }
 
 main().catch((error) => {

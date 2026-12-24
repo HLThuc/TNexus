@@ -105,13 +105,13 @@ async function jsonRequest(url, body) {
 
 async function changeSeededAdminPassword(baseUrl, email, newPassword, redis) {
   const forgotResponse = await jsonRequest(`${baseUrl}/auth/forgot-password`, { email });
-  if (forgotResponse.status !== 201) {
+  if (forgotResponse.status !== 202) {
     throw new Error(`Forgot-password request failed with HTTP ${forgotResponse.status}.`);
   }
   const token = await redis.get(`token:${email}`);
   if (!token) throw new Error('Could not get token.');
   const resetResponse = await jsonRequest(`${baseUrl}/auth/reset-password`, { email, newPassword, token });
-  if (resetResponse.status === 201) return;
+  if (resetResponse.status === 200) return;
   throw new Error('Could not reset the seeded superadmin password using the token stored in test Redis.');
 }
 
@@ -145,6 +145,9 @@ async function prepareK6Data(options = {}) {
     devicePrefix = 'k6-device',
     baseUrl = 'http://api.localhost/api/v1',
   } = options;
+  const redis = createRedisClient(config);
+  await redis.flushdb();
+  await redis.publish('cache-clear', 'clear');
 
   if (confirmation !== RESET_CONFIRMATION) {
     throw new Error(`Refusing database reset. Pass { confirmation: '${RESET_CONFIRMATION}' } explicitly.`);
@@ -157,7 +160,6 @@ async function prepareK6Data(options = {}) {
   }
 
   const dataSource = createDataSource(config);
-  const redis = createRedisClient(config);
   try {
     ensureDatabase();
     await waitForApi(baseUrl.replace(/\/api\/v1\/?$/, ''));

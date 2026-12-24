@@ -18,31 +18,49 @@ const DEVICE_IDS = (__ENV.DEVICE_IDS || '').split(',').filter(Boolean);
 const TARGET_RATE = Number(__ENV.TARGET_RATE || 5000);
 const DURATION = __ENV.DURATION || '10m';
 const METRIC_COUNT = Number(__ENV.METRIC_COUNT || 1);
+const RUN_MODE = __ENV.RUN_MODE || 'main';
+const WARMUP_RATE = Math.ceil(TARGET_RATE * 0.5);
 
 // ============================================================
 // K6 OPTIONS
 // ============================================================
 
+const warmupMode = RUN_MODE === 'warmup';
+
 export const options = {
   scenarios: {
-    telemetry_write: {
-      executor: 'constant-arrival-rate',
-      rate: TARGET_RATE,
-      timeUnit: '1s',
-      duration: DURATION,
-
-      preAllocatedVUs: Math.max(1000, Math.ceil(TARGET_RATE * 0.4)),
-      maxVUs: Math.max(4000, Math.ceil(TARGET_RATE * 1.2)),
-    },
+    telemetry_write: warmupMode
+      ? {
+          executor: 'ramping-arrival-rate',
+          startRate: 0,
+          timeUnit: '1s',
+          stages: [
+            { target: Math.ceil(TARGET_RATE * 0.1), duration: '10s' },
+            { target: Math.ceil(TARGET_RATE * 0.3), duration: '20s' },
+            { target: WARMUP_RATE, duration: '30s' },
+          ],
+          preAllocatedVUs: Math.max(1000, Math.ceil(WARMUP_RATE * 0.3)),
+          maxVUs: Math.max(4000, Math.ceil(WARMUP_RATE * 0.6)),
+        }
+      : {
+          executor: 'constant-arrival-rate',
+          rate: TARGET_RATE,
+          timeUnit: '1s',
+          duration: DURATION,
+          preAllocatedVUs: Math.max(1000, Math.ceil(TARGET_RATE * 0.3)),
+          maxVUs: Math.max(4000, Math.ceil(TARGET_RATE * 0.6)),
+        },
   },
 
-  thresholds: {
-    // Purpose of this file: confirm the system holds steady at a known-safe load.
-    // Exceeding 1% failure means this load level is no longer safe and needs investigation.
-    http_req_failed: ['rate<0.01'],
-    checks: ['rate>0.99'],
-    dropped_iterations: ['count<100'],
-  },
+  thresholds: warmupMode
+    ? {}
+    : {
+        // Purpose of this file: confirm the system holds steady at a known-safe load.
+        // Exceeding 1% failure means this load level is no longer safe and needs investigation.
+        http_req_failed: ['rate<0.01'],
+        checks: ['rate>0.99'],
+        dropped_iterations: ['count<100'],
+      },
 
   summaryTrendStats: ['avg', 'min', 'med', 'max', 'p(90)', 'p(95)', 'p(99)', 'p(99.9)'],
 };
@@ -66,7 +84,8 @@ export function setup() {
   const token = login(BASE_URL, email, password);
 
   console.log(
-    `Telemetry sustained load: ${TARGET_RATE} RPS for ${DURATION}, ` + `${DEVICE_IDS.length} devices, user: ${email}`,
+    `${warmupMode ? 'Telemetry warm-up' : 'Telemetry sustained load'}: ${TARGET_RATE} RPS, ` +
+      `${warmupMode ? '60s ramp' : DURATION}, ${DEVICE_IDS.length} devices, user: ${email}`,
   );
 
   return { token, deviceIds: DEVICE_IDS };
@@ -85,8 +104,9 @@ function buildPayload() {
 
   return { data };
 }
+
 // ============================================================
-// MAIN TEST
+// TEST
 // ============================================================
 
 export default function (data) {

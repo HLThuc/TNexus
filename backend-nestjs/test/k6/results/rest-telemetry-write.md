@@ -1,4 +1,6 @@
-# k6 Rest Telemetry Sustained-Load Test Report
+# k6 REST Telemetry Sustained-Load Test Report
+
+> **Optimization in progress:** This report records benchmark runs taken while telemetry-write optimizations were being developed. Each run represents the code and configuration used at that point in the optimization process. The runs were not all executed against one shared code version, so results should be read as a progression of experiments—not as a controlled comparison of identical application code. Compare runs directly only when their workload, environment, and code version are known to match.
 
 ## Test Summary
 

@@ -13,7 +13,7 @@ import { MqttPublish } from '@/shared/utils/mqtt.util';
 import { RedisKey } from '@/shared/utils/redis-key.util';
 import { publishWebsocketMessage } from '@/shared/utils/websocket.ultil';
 import { WebsocketPayload } from '@/worker/websockets/constants/websocket.data';
-import { BadGatewayException, BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { BadGatewayException, BadRequestException, Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
@@ -23,10 +23,65 @@ import { DeleteAttributeDto } from './dto/attribute.dto';
 import { Attribute } from './entities/attribute.entity';
 
 @Injectable()
-export class AttributeService {
+export class AttributeService implements OnApplicationBootstrap {
   private logger = new Logger(AttributeService.name);
   private readonly maxFieldNumber = 30;
   private readonly cacheFieldTimeout = 3600;
+
+  /**
+   * Redis Lua script for checking field limits in telemetry storage.
+   * This script ensures that the number of fields in a device's telemetry scope
+   * doesn't exceed the maximum allowed (maxFieldNumber).
+   *
+   * The script:
+   * 1. Checks if there are already more than maxFieldNumber fields cached
+   * 2. If not, checks whether adding new fields would exceed the limit
+   * 3. Updates Redis hash with new fields if within limits
+   * 4. Returns status codes:
+   *    - 0: Would exceed field limit
+   *    - 1: Successfully added fields (or already existed)
+   *    - 2: No existing data, need to initialize from DB
+   */
+  private readonly luaCheckLimit = `
+    local hkey = KEYS[1]
+    local limit = ${this.maxFieldNumber}
+
+    local currentCount = redis.call('HLEN', hkey)
+
+    if currentCount == 0 then return 2 end
+    if currentCount > limit then return 0 end
+
+    local newKeysCount = 0
+    local keysToAdd = {hkey}
+
+    local seen = {}
+
+    for i = 1, #ARGV do
+        local field = ARGV[i]
+
+        if not seen[field] then
+            seen[field] = true
+
+            if redis.call('HEXISTS', hkey, field) == 0 then
+                newKeysCount = newKeysCount + 1
+
+                if currentCount + newKeysCount > limit then
+                    return 0
+                end
+
+                table.insert(keysToAdd, field)
+                table.insert(keysToAdd, '1')
+            end
+        end
+    end
+
+    if #keysToAdd > 1 then
+        redis.call('HSET', unpack(keysToAdd))
+    end
+
+    return 1
+  `;
+
   constructor(
     private readonly deviceService: DeviceService,
     @InjectDataSource()
@@ -37,6 +92,10 @@ export class AttributeService {
     private readonly eventEmitter: EventEmitter2,
     private readonly redisService: RedisService,
   ) {}
+
+  onApplicationBootstrap() {
+    this.redisService.redisClient.defineCommand('checkTelemetryLimit', { lua: this.luaCheckLimit, numberOfKeys: 1 });
+  }
 
   /**
    * Checks if adding new attributes would exceed the maximum allowed fields.

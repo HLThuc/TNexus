@@ -40,7 +40,7 @@ describe('Telemetry (e2e)', () => {
   const adminPassword = process.env.SUPERADMIN_PASSWORD;
   const adminNewPassword = 'Admin@123456';
   const normalPassword = 'TelemetryUser@123';
-  const redisClient = createRedisClient();
+  const redisClient = createRedisClient(6380);
 
   let adminAccessToken: string;
 
@@ -80,6 +80,7 @@ describe('Telemetry (e2e)', () => {
   it('posts telemetry, retrieves latest/history, and persists rows through the worker', async () => {
     const { userLogin, device } = await createOwnedDevice('telemetry-save@example.com', 'Telemetry Save Sensor');
 
+    // save
     const startTs = Date.now() - 1000;
     const saveResponse = await api()
       .post(`/api/v1/telemetry/devices/${device.id}`)
@@ -96,6 +97,7 @@ describe('Telemetry (e2e)', () => {
     expect(saveResponse.statusCode).toBe(202);
     expect(saveResponse.body as SuccessResponse).toEqual({ success: true });
 
+    // get latest
     const latestResponse = await api()
       .get(`/api/v1/telemetry/devices/${device.id}/latest`)
       .set('Authorization', `Bearer ${userLogin.accessToken}`);
@@ -110,6 +112,7 @@ describe('Telemetry (e2e)', () => {
       reading: { timestamp: expect.any(Number) as number, value: { unit: 'celsius' } },
     });
 
+    // verify in DB
     const endTs = Date.now() + 1000;
     const rows = await waitForDatabaseRows<TelemetryDbRow>(
       `SELECT
@@ -138,6 +141,7 @@ describe('Telemetry (e2e)', () => {
       ]),
     );
 
+    // get history
     const historyResponse = await api()
       .get(`/api/v1/telemetry/devices/${device.id}/history`)
       .query({ startTs, endTs, limit: 200, orderBy: 'ASC', metricName: 'temperature,active,status,reading' })
@@ -153,7 +157,8 @@ describe('Telemetry (e2e)', () => {
     expect(historyData.status).toEqual([{ timestamp: expect.any(Number) as number, value: 'ok' }]);
     expect(historyData.reading).toEqual([{ timestamp: expect.any(Number) as number, value: { unit: 'celsius' } }]);
 
-    expect(await redisClient.exists(RedisKey.telemetryLimit(device.id))).toBe(0);
+    // cached
+    expect(await redisClient.exists(RedisKey.telemetryLimit(device.id))).toBe(1);
     const response1 = await api()
       .post(`/api/v1/telemetry/devices/${device.id}`)
       .set('Authorization', `Bearer ${userLogin.accessToken}`)
@@ -173,6 +178,7 @@ describe('Telemetry (e2e)', () => {
       success: true,
     });
 
+    // cache still alive
     expect(await redisClient.exists(RedisKey.telemetryLimit(device.id))).toBe(1);
 
     const deleteResponse = await api()
@@ -181,6 +187,7 @@ describe('Telemetry (e2e)', () => {
       .set('Authorization', `Bearer ${userLogin.accessToken}`);
 
     expect(deleteResponse.statusCode).toBe(200);
+    // cache deleted
     expect(await redisClient.exists(RedisKey.telemetryLimit(device.id))).toBe(0);
   });
 

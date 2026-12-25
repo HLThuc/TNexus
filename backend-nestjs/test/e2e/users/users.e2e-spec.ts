@@ -1,4 +1,5 @@
 import { ExceptionMessages } from '@/shared/data/common.constant';
+import { sleep } from '@/shared/utils/common.util';
 import { RedisKey } from '@/shared/utils/redis-key.util';
 import { SafeUser, UserRoleEnum, UserStatusEnum } from '@/users/constants/user.data';
 import request from 'supertest';
@@ -57,6 +58,7 @@ describe('Users (e2e)', () => {
   });
 
   it('creates, lists, retrieves, renames, resets, and soft-deletes a user', async () => {
+    // create
     const email = 'users-crud@example.com';
     const user = await createUser(api(), adminAccessToken, {
       email,
@@ -76,6 +78,7 @@ describe('Users (e2e)', () => {
     });
     const createdUser = { ...user, createdAt: expect.any(String) as string };
 
+    // list
     const meResponse = await api().get('/api/v1/users/me').set('Authorization', `Bearer ${adminAccessToken}`);
     expect(meResponse.statusCode).toBe(200);
     expect((meResponse.body as UserResponse).data).toEqual({
@@ -88,10 +91,12 @@ describe('Users (e2e)', () => {
       createdAt: expect.any(String) as string,
     });
 
+    // get detail
     const getResponse = await api().get(`/api/v1/users/${user.id}`).set('Authorization', `Bearer ${adminAccessToken}`);
     expect(getResponse.statusCode).toBe(200);
     expect((getResponse.body as UserResponse).data).toEqual(createdUser);
 
+    // list detail with search key
     const listResponse = await api()
       .get('/api/v1/users')
       .query({ page: 1, limit: 10, keyword: 'users-crud', role: UserRoleEnum.USER })
@@ -109,6 +114,7 @@ describe('Users (e2e)', () => {
       canPrev: false,
     });
 
+    // update
     const renameResponse = await api()
       .patch(`/api/v1/users/${user.id}/rename`)
       .set('Authorization', `Bearer ${adminAccessToken}`)
@@ -119,6 +125,7 @@ describe('Users (e2e)', () => {
       name: 'Users CRUD Renamed',
     });
 
+    // get "set password url"
     await redisClient.del(RedisKey.forgotPasswordToken(email));
     const resetUrlResponse = await api()
       .get(`/api/v1/users/${user.id}/set-password-url`)
@@ -131,12 +138,15 @@ describe('Users (e2e)', () => {
     expect(parsedResetUrl.searchParams.get('email')).toBe(email);
     expect(await redisClient.get(RedisKey.forgotPasswordToken(email))).toBe(token);
 
+    // delete
     const deleteResponse = await api()
       .delete(`/api/v1/users/${user.id}`)
       .set('Authorization', `Bearer ${adminAccessToken}`);
     expect(deleteResponse.statusCode).toBe(200);
     expect(deleteResponse.body).toEqual({ success: true });
 
+    // wait for delete local cache
+    await sleep(100);
     const deletedGetResponse = await api()
       .get(`/api/v1/users/${user.id}`)
       .set('Authorization', `Bearer ${adminAccessToken}`);

@@ -2,7 +2,7 @@
 
 All notable changes to TNexus are documented here.
 
-## [0.9.0] - 2026-12-24
+## [0.9.0] - 2026-12-25
 
 ### Added
 

@@ -1,8 +1,7 @@
 import { RedisChannel } from '@/shared/utils/redis-key.util';
 import Redis from 'ioredis';
 
-export function createRedisClient(): Redis {
-  const port = Number(process.env.REDIS_PORT ?? 6379);
+export function createRedisClient(port: number = 6379): Redis {
   const password = process.env.REDIS_PASSWORD;
   const host = 'localhost';
 

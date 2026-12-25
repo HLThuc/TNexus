@@ -325,13 +325,13 @@ At its snapshot, Caddy CPU was 157.43%, general Redis CPU was 60.48%, telemetry 
 
 ### Benchmark Detail
 
-| Run                      |    Checks succeeded | Checks failed | HTTP requests | HTTP RPS | Dropped iterations | Iteration RPS | Max VUs | p99.9 latency | Network received | Network sent |
-| ------------------------ | ------------------: | ------------: | ------------: | -------: | -----------------: | ------------: | ------: | ------------: | ---------------: | -----------: |
-| 6 backends, run 1        | 8,078,046 / 100.00% |             0 |     2,692,683 | 4,484.54 |              7,321 |      4,484.54 |   3,669 |        4.02 s |           692 MB |       1.1 GB |
-| 6 backends, run 2        |  7,858,173 / 99.34% |        51,606 |     2,636,594 | 4,391.73 |             63,410 |      4,391.72 |   5,400 |       52.56 s |           673 MB |       1.1 GB |
-| 7 backends, run 1        | 8,085,360 / 100.00% |             0 |     2,695,121 | 4,489.59 |              4,884 |      4,489.59 |   3,029 |        3.42 s |           693 MB |       1.1 GB |
-| 7 backends, run 2        | 8,052,918 / 100.00% |             0 |     2,684,307 | 4,472.11 |             15,697 |      4,472.11 |   5,400 |        3.36 s |           690 MB |       1.1 GB |
-| 7 backends + local cache | 8,071,371 / 100.00% |             0 |     2,690,458 | 4,483.20 |              9,546 |      4,483.19 |   3,921 |        2.52 s |           691 MB |       1.1 GB |
+| Run                      |    Checks succeeded | Checks failed | HTTP requests | HTTP RPS | Dropped iterations | Iteration RPS | Max VUs | p99.9 latency |
+| ------------------------ | ------------------: | ------------: | ------------: | -------: | -----------------: | ------------: | ------: | ------------: |
+| 6 backends, run 1        | 8,078,046 / 100.00% |             0 |     2,692,683 | 4,484.54 |              7,321 |      4,484.54 |   3,669 |        4.02 s |
+| 6 backends, run 2        |  7,858,173 / 99.34% |        51,606 |     2,636,594 | 4,391.73 |             63,410 |      4,391.72 |   5,400 |       52.56 s |
+| 7 backends, run 1        | 8,085,360 / 100.00% |             0 |     2,695,121 | 4,489.59 |              4,884 |      4,489.59 |   3,029 |        3.42 s |
+| 7 backends, run 2        | 8,052,918 / 100.00% |             0 |     2,684,307 | 4,472.11 |             15,697 |      4,472.11 |   5,400 |        3.36 s |
+| 7 backends + local cache | 8,071,371 / 100.00% |             0 |     2,690,458 | 4,483.20 |              9,546 |      4,483.19 |   3,921 |        2.52 s |
 
 #### HTTP Latency Percentiles
 
@@ -357,37 +357,40 @@ Note: k6 reported 26,288 HTTP failures in the second 6-backend run, while the re
 
 ## Nginx Diagnostic and Final v0.9.0 Runs — 5k RPS
 
-These runs used the same 10-minute sustained-load specification at a 5,000 iteration/s target, with one telemetry record per request and 2,000 devices. The Nginx run was an experiment to check whether the web service/load balancer was the limiting factor. The two final runs used Caddy and the release v0.9.0 optimization from commit `4e8ad9adf52722d8a947146f228222819a1abcd7`.
+All four runs (two Nginx diagnostic runs and two final Caddy runs) used the same specification: 10 minutes at a 5,000 iteration/s target, one telemetry record per request, and 2,000 devices. The host was a Ryzen 7 5700X with 32 GB RAM; k6 ran on a Ryzen 5 5600H with 16 GB RAM. The Nginx runs were experiments to check whether the web service/load balancer was the limiting factor. The two final runs used Caddy and the release v0.9.0 optimization from commit `4e8ad9adf52722d8a947146f228222819a1abcd7`.
 
 ### Nginx Diagnostic Run
 
 #### Infrastructure Snapshot
 
-| Container       |           CPU |           Memory usage / limit |                       Network I/O |
-| --------------- | ------------: | -----------------------------: | --------------------------------: |
-| Nginx           |        58.57% |          76.25 MiB / 31.26 GiB |                 6.48 GB / 6.75 GB |
-| Worker          |        86.14% |            94.72 MiB / 256 MiB |                   114 MB / 123 MB |
-| Backends (7)    | 93.54–101.57% | 114.2–118.2 MiB each / 256 MiB | ~2.97–3.00 GB / 5.00–5.06 GB each |
-| General Redis   |        60.22% |            9.219 MiB / 256 MiB |                   16 GB / 10.4 GB |
-| Telemetry Redis |        48.57% |            29.53 MiB / 256 MiB |                 15.2 GB / 6.63 GB |
-| PostgreSQL      |        30.05% |              167 MiB / 384 MiB |                  5.81 GB / 262 MB |
+| Container       |           CPU |           Memory usage / limit |
+| --------------- | ------------: | -----------------------------: |
+| Nginx           |        58.57% |          76.25 MiB / 31.26 GiB |
+| Worker          |        86.14% |            94.72 MiB / 256 MiB |
+| Backends (7)    | 93.54–101.57% | 114.2–118.2 MiB each / 256 MiB |
+| General Redis   |        60.22% |            9.219 MiB / 256 MiB |
+| Telemetry Redis |        48.57% |            29.53 MiB / 256 MiB |
+| PostgreSQL      |        30.05% |              167 MiB / 384 MiB |
 
 #### k6 Results
 
-| Metric                 |        Run 1 |        Run 2 |
-| ---------------------- | -----------: | -----------: |
-| HTTP requests          |    3,000,001 |    3,000,002 |
-| Actual HTTP throughput | 4,998.93 RPS | 4,999.36 RPS |
-| Completed iterations   |    3,000,000 |    3,000,001 |
-| Dropped iterations     |            0 |            0 |
-| HTTP failures          |    1 (0.00%) |    4 (0.00%) |
-| Check success rate     |       99.99% |       99.99% |
-| Average latency        |     14.67 ms |     15.05 ms |
-| p95 latency            |     43.13 ms |     42.81 ms |
-| p99 latency            |     60.24 ms |     62.60 ms |
-| p99.9 latency          |     96.17 ms |    179.90 ms |
-| Maximum latency        |    231.95 ms |       1.58 s |
-| Maximum VUs            |          701 |        1,903 |
+| Metric                 |                    Run 1 |                    Run 2 |
+| ---------------------- | -----------------------: | -----------------------: |
+| HTTP requests          |                3,000,001 |                3,000,002 |
+| Actual HTTP throughput |             4,998.93 RPS |             4,999.36 RPS |
+| Completed iterations   |                3,000,000 |                3,000,001 |
+| Dropped iterations     |                        0 |                        0 |
+| HTTP failures          |                1 (0.00%) |                4 (0.00%) |
+| Check success rate     |                   99.99% |                   99.99% |
+| Average latency        |                 14.67 ms |                 15.05 ms |
+| p95 latency            |                 43.13 ms |                 42.81 ms |
+| p99 latency            |                 60.24 ms |                 62.60 ms |
+| p99.9 latency          |                 96.17 ms |                179.90 ms |
+| Maximum latency        |                231.95 ms |                   1.58 s |
+| Maximum VUs            |                      701 |                    1,903 |
+| Payload                |                  1 rc/rq |                  1 rc/rq |
+| Host                   | Ryzen 7 5700X, 32 GB RAM | Ryzen 7 5700X, 32 GB RAM |
+| k6 load generator      | Ryzen 5 5600H, 16 GB RAM | Ryzen 5 5600H, 16 GB RAM |
 
 Both Nginx diagnostic runs passed the configured thresholds, including zero dropped iterations. Nginx was at 58.57% CPU in the infrastructure snapshot while the seven backends were near 94–102% CPU. This suggests the proxy was not saturated in that snapshot and that backend processing remained a significant source of load. It is not a controlled proxy-only comparison: the Nginx runs had different results from earlier runs and should be interpreted as diagnostic evidence, not proof that the proxy was the sole bottleneck.
 
@@ -406,38 +409,41 @@ Both Nginx diagnostic runs passed the configured thresholds, including zero drop
 
 #### k6 Results
 
-| Metric                  |        Run 1 |        Run 2 |
-| ----------------------- | -----------: | -----------: |
-| HTTP requests           |    3,000,001 |    3,000,007 |
-| Actual HTTP throughput  | 4,998.51 RPS | 4,999.10 RPS |
-| Completed iterations    |    3,000,000 |    3,000,006 |
-| Dropped iterations      |            0 |            0 |
-| HTTP failures           |    0 (0.00%) |    0 (0.00%) |
-| Check success rate      |      100.00% |      100.00% |
-| Average latency         |     47.65 ms |     48.79 ms |
-| Median latency          |     29.88 ms |     30.18 ms |
-| p95 latency             |    128.07 ms |    124.72 ms |
-| p99 latency             |    435.09 ms |    466.92 ms |
-| p99.9 latency           |    854.66 ms |    979.40 ms |
-| Maximum latency         |       2.76 s |       2.51 s |
-| Maximum VUs             |        1,482 |        1,308 |
-| Warm-up requests (`rq`) |       82,447 |       82,443 |
+| Metric                  |                    Run 1 |                    Run 2 |
+| ----------------------- | -----------------------: | -----------------------: |
+| HTTP requests           |                3,000,001 |                3,000,007 |
+| Actual HTTP throughput  |             4,998.51 RPS |             4,999.10 RPS |
+| Completed iterations    |                3,000,000 |                3,000,006 |
+| Dropped iterations      |                        0 |                        0 |
+| HTTP failures           |                0 (0.00%) |                0 (0.00%) |
+| Check success rate      |                  100.00% |                  100.00% |
+| Average latency         |                 47.65 ms |                 48.79 ms |
+| Median latency          |                 29.88 ms |                 30.18 ms |
+| p95 latency             |                128.07 ms |                124.72 ms |
+| p99 latency             |                435.09 ms |                466.92 ms |
+| p99.9 latency           |                854.66 ms |                979.40 ms |
+| Maximum latency         |                   2.76 s |                   2.51 s |
+| Maximum VUs             |                    1,482 |                    1,308 |
+| Warm-up requests (`rq`) |                   82,447 |                   82,443 |
+| Payload                 |                  1 rc/rq |                  1 rc/rq |
+| Host                    | Ryzen 7 5700X, 32 GB RAM | Ryzen 7 5700X, 32 GB RAM |
+| k6 load generator       | Ryzen 5 5600H, 16 GB RAM | Ryzen 5 5600H, 16 GB RAM |
 
 #### Database Record Reconciliation
 
 The following reconciles the combined request counts, worker deduplication count, and final database count for the two v0.9.0 Caddy runs:
 
-| Reconciliation item | Records |
-| --- | ---: |
-| Run 1 warm-up requests | 82,447 |
-| Run 1 main-run HTTP requests | 3,000,001 |
-| Run 2 warm-up requests | 82,443 |
-| Run 2 main-run HTTP requests | 3,000,007 |
-| **Total counted requests** | **6,164,898** |
-| Worker-deduplicated records | −585 |
-| **Expected unique records after deduplication** | **6,164,313** |
-| Actual database record count | 6,164,290 |
-| **Database count minus expected unique records** | **−23** |
+| Reconciliation item                              |       Records |
+| ------------------------------------------------ | ------------: |
+| Run 1 warm-up requests                           |        82,447 |
+| Run 1 main-run HTTP requests                     |     3,000,001 |
+| Run 2 warm-up requests                           |        82,443 |
+| Run 2 main-run HTTP requests                     |     3,000,007 |
+| **Total counted requests**                       | **6,164,898** |
+| Worker-deduplicated records                      |          −585 |
+| **Expected unique records after deduplication**  | **6,164,313** |
+| Actual database record count                     |     6,164,290 |
+| **Database count minus expected unique records** |       **−23** |
 
 The reconciliation leaves **23 records** unexplained (−0.00037%): the DB count is 6,164,290 versus 6,164,313 expected after subtracting 585 deduplications from 6,164,898 requests. Aggregate totals do not identify the cause.
 

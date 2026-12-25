@@ -1,4 +1,3 @@
-// src/attributes/attribute.service.spec.ts
 import { JwtPayload } from '@/auth/constants/auth.data';
 import { DeviceService } from '@/devices/device.service';
 import { RedisPipelineMock, RedisServiceMock } from '@/redis/constants/redis.data.mock';
@@ -10,6 +9,7 @@ import { MockTransactionManager } from '@/shared/data/common.data.mock';
 import { CompareOperatorEnum } from '@/shared/data/common.enum';
 import { RedisKey } from '@/shared/utils/redis-key.util';
 import { UserRoleEnum, UserStatusEnum } from '@/users/constants/user.data';
+import { WebsocketPayload } from '@/worker/websockets/constants/websocket.data';
 import { BadGatewayException, BadRequestException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Test, TestingModule } from '@nestjs/testing';
@@ -47,11 +47,14 @@ jest.mock('ioredis', () =>
 // ---------------------------------------------------------------
 // Module-level mocks
 // ---------------------------------------------------------------
-const mockSingleFlightLock = jest.fn();
-const mockPublishWebsocketMessage = jest.fn();
-const mockUpdateSharedAttributes = jest.fn();
-const mockGetDataType = jest.fn();
-const mockCompareTelemetryData = jest.fn();
+const mockSingleFlightLock = jest.fn<
+  Promise<{ status: string; data?: boolean }>,
+  [RedisService, string, () => Promise<boolean>]
+>();
+const mockPublishWebsocketMessage = jest.fn<Promise<void>, [RedisService, string, WebsocketPayload]>();
+const mockUpdateSharedAttributes = jest.fn<void, [EventEmitter2, string, Record<string, unknown>]>();
+const mockGetDataType = jest.fn<string, [unknown]>();
+const mockCompareTelemetryData = jest.fn<boolean, [unknown, unknown, CompareOperatorEnum]>();
 
 type RedisServiceMock1 = RedisServiceMock & {
   redisClient: {
@@ -66,25 +69,27 @@ type RedisServiceMock1 = RedisServiceMock & {
 };
 
 jest.mock('@/shared/utils/distributed-lock.util', () => ({
-  singleFlightLock: (...args: unknown[]): unknown => mockSingleFlightLock(...args),
+  singleFlightLock: (rs: RedisService, key: string, cb: () => Promise<boolean>) => mockSingleFlightLock(rs, key, cb),
 }));
 
 jest.mock('@/shared/utils/websocket.ultil', () => ({
-  publishWebsocketMessage: (...args: unknown[]): unknown => mockPublishWebsocketMessage(...args),
+  publishWebsocketMessage: (rs: RedisService, channel: string, payload: WebsocketPayload) =>
+    mockPublishWebsocketMessage(rs, channel, payload),
 }));
 
 jest.mock('@/shared/utils/mqtt.util', () => ({
   MqttPublish: {
-    updateSharedAttributes: (...args: unknown[]): unknown => mockUpdateSharedAttributes(...args),
+    updateSharedAttributes: (emitter: EventEmitter2, token: string, data: Record<string, unknown>) =>
+      mockUpdateSharedAttributes(emitter, token, data),
   },
 }));
 
 jest.mock('@/shared/utils/common.util', () => ({
-  getDataType: (...args: unknown[]): unknown => mockGetDataType(...args),
+  getDataType: (value: unknown) => mockGetDataType(value),
 }));
 
 jest.mock('@/shared/utils/compare.util', () => ({
-  compareTelemetryData: (...args: unknown[]): unknown => mockCompareTelemetryData(...args),
+  compareTelemetryData: (a: unknown, b: unknown, op: CompareOperatorEnum) => mockCompareTelemetryData(a, b, op),
 }));
 
 describe('AttributeService', () => {
@@ -131,9 +136,9 @@ describe('AttributeService', () => {
   beforeEach(async () => {
     const pipelineMock = {
       del: jest.fn().mockReturnThis(),
-      hset: jest.fn().mockReturnThis(),
+      hset: jest.fn<RedisPipelineMock, [string, Record<string, unknown>]>().mockReturnThis(),
       hexpire: jest.fn().mockReturnThis(),
-      expire: jest.fn().mockReturnThis(),
+      expire: jest.fn<RedisPipelineMock, [string, number]>().mockReturnThis(),
       setex: jest.fn().mockReturnThis(),
       exec: jest.fn().mockResolvedValue([]),
       lrange: jest.fn<RedisPipelineMock, [string, number, number]>(),
@@ -266,7 +271,7 @@ describe('AttributeService', () => {
       expect(result).toBe(false);
     });
 
-    it('should throw BadRequestException when retry > 3 (cache miss with failing lock)', async () => {
+    it('should throw BadRequestException when retry exhausted (cache miss with failing lock)', async () => {
       redisService.redisClient.checkTelemetryLimit.mockResolvedValue(2); // always cache miss
       mockSingleFlightLock.mockResolvedValue({ status: 'error' }); // never ok
 
@@ -278,25 +283,8 @@ describe('AttributeService', () => {
       expect(mockSingleFlightLock).toHaveBeenCalledTimes(3);
     });
 
-    it('should return true when cache is empty and DB has no metrics (no pipeline write)', async () => {
-      redisService.redisClient.checkTelemetryLimit.mockResolvedValue(2);
-      mockSingleFlightSuccess();
-      const chain = mockQueryBuilder({ getRawMany: [] });
-
-      const result = await service.checkFieldLimitNumber(deviceId, scope, payload);
-
-      expect(result).toBe(true);
-      // Query shape matches source: select(att.key, 'key'), where device_id, andWhere scope, withDeleted
-      expect(chain.select).toHaveBeenCalledWith('att.key', 'key');
-      expect(chain.where).toHaveBeenCalledWith('att.device_id = :deviceId', { deviceId });
-      expect(chain.andWhere).toHaveBeenCalledWith('att.scope = :scope', { scope });
-      expect(chain.withDeleted).toHaveBeenCalled();
-      // No metrics in DB => early return true, no pipeline usage
-      expect(redisService.redisClient.pipeline).not.toHaveBeenCalled();
-    });
-
     it('should return true when DB metrics + new metrics <= maxFieldNumber', async () => {
-      const pipelineMock = redisService.redisClient.pipeline(); // once
+      const pipelineMock = redisService.redisClient.pipeline();
       redisService.redisClient.checkTelemetryLimit.mockResolvedValue(2);
       mockSingleFlightSuccess();
       const existing = [{ key: 'a' }, { key: 'b' }]; // +2 new = 4 <= 30
@@ -307,10 +295,10 @@ describe('AttributeService', () => {
       expect(result).toBe(true);
       expect(redisService.redisClient.pipeline).toHaveBeenCalledTimes(2);
       expect(pipelineMock.hset).toHaveBeenCalledWith(HASH_KEY, {
-        a: true,
-        b: true,
-        temp: true,
-        humidity: true,
+        a: '1',
+        b: '1',
+        temp: '1',
+        humidity: '1',
       });
       expect(pipelineMock.expire).toHaveBeenCalledWith(HASH_KEY, 3600);
       expect(pipelineMock.exec).toHaveBeenCalled();
@@ -327,9 +315,8 @@ describe('AttributeService', () => {
 
       expect(result).toBe(false);
       const pipelineMock = redisService.redisClient.pipeline();
-      // On exceed, only the existing (unmerged) map is persisted
-      expect(pipelineMock.hset).toHaveBeenCalledWith(HASH_KEY, expect.objectContaining({ k0: true, k28: true }));
-      const persistedMap = pipelineMock.hset.mock.calls[0][1] as Record<string, boolean>;
+      expect(pipelineMock.hset).toHaveBeenCalledWith(HASH_KEY, expect.objectContaining({ k0: '1', k28: '1' }));
+      const [, persistedMap] = pipelineMock.hset.mock.calls[0] as [string, Record<string, string>];
       expect(persistedMap).not.toHaveProperty('temp');
       expect(persistedMap).not.toHaveProperty('humidity');
       expect(pipelineMock.expire).toHaveBeenCalledWith(HASH_KEY, 3600);
@@ -357,6 +344,17 @@ describe('AttributeService', () => {
 
       expect(result).toBe(true);
       expect(redisService.redisClient.checkTelemetryLimit).toHaveBeenCalledTimes(2);
+    });
+
+    it('should recurse when lock returns ok but callback was not executed (not producer)', async () => {
+      redisService.redisClient.checkTelemetryLimit.mockResolvedValueOnce(2).mockResolvedValueOnce(1);
+      mockSingleFlightLock.mockResolvedValue({ status: 'ok', data: true });
+
+      const result = await service.checkFieldLimitNumber(deviceId, scope, payload);
+
+      expect(result).toBe(true);
+      expect(redisService.redisClient.checkTelemetryLimit).toHaveBeenCalledTimes(2);
+      expect(mockSingleFlightLock).toHaveBeenCalledTimes(1);
     });
 
     it('should pass merged metric keys to singleFlightLock key = attributeLimit hash key', async () => {
@@ -423,9 +421,23 @@ describe('AttributeService', () => {
         AttributeScopeToWsChanel[scope],
         expect.objectContaining({ topics: ['user-1'] }),
       );
-      // scope SHARED => publish MQTT
       expect(mockUpdateSharedAttributes).toHaveBeenCalledWith(eventEmitter, mockDevice.token, payload.data);
       expect(ruleService.checkThresholdAndProcess).toHaveBeenCalledWith(deviceId, scope, 'temp', 25);
+    });
+
+    it('should publish WS message with correct action UPDATE and payload data', async () => {
+      await service.saveAttribute(deviceId, scope, payload, mockJwtPayload);
+
+      const [, , wsMessage] = mockPublishWebsocketMessage.mock.calls[0];
+      expect(wsMessage.payload).toEqual(
+        expect.objectContaining({
+          deviceId,
+          scope,
+          action: 'UPDATE',
+          data: payload.data,
+        }),
+      );
+      expect(typeof wsMessage.payload.timestamp).toBe('number');
     });
 
     it('should NOT publish MQTT when scope is not SHARED', async () => {
@@ -441,13 +453,21 @@ describe('AttributeService', () => {
       await expect(service.saveAttribute(deviceId, scope, payload, mockJwtPayload)).rejects.toBeInstanceOf(
         BadGatewayException,
       );
-      expect(redisService.del).toHaveBeenCalledWith(`attlm:${deviceId}:${scope}`);
+      expect(redisService.del).toHaveBeenCalledWith(RedisKey.attributeLimit(deviceId, scope));
     });
 
     it('should not throw when ruleService.checkThresholdAndProcess fails (error is swallowed)', async () => {
       ruleService.checkThresholdAndProcess.mockRejectedValueOnce(new Error('rule error'));
 
       await expect(service.saveAttribute(deviceId, scope, payload, mockJwtPayload)).resolves.toBeUndefined();
+    });
+
+    it('should call rule check for each metric in payload', async () => {
+      await service.saveAttribute(deviceId, scope, { data: { temp: 25, humidity: 60 } }, mockJwtPayload);
+
+      expect(ruleService.checkThresholdAndProcess).toHaveBeenCalledTimes(2);
+      expect(ruleService.checkThresholdAndProcess).toHaveBeenCalledWith(deviceId, scope, 'temp', 25);
+      expect(ruleService.checkThresholdAndProcess).toHaveBeenCalledWith(deviceId, scope, 'humidity', 60);
     });
 
     it('should use validateDeviceOwnership when currentUser provided', async () => {
@@ -515,6 +535,16 @@ describe('AttributeService', () => {
         where: { deviceId, scope, key: expect.anything() as unknown },
       });
     });
+
+    it('should not include key filter when metricNames is empty', async () => {
+      attributeRepository.find.mockResolvedValue([]);
+
+      await service.getAttribute(deviceId, [], scope);
+
+      const [findOptions] = attributeRepository.find.mock.calls[0] as [{ where: Record<string, unknown> }];
+      expect(findOptions.where).toEqual({ deviceId, scope });
+      expect(findOptions.where).not.toHaveProperty('key');
+    });
   });
 
   // =========================================================
@@ -547,6 +577,23 @@ describe('AttributeService', () => {
       expect(mockPublishWebsocketMessage).toHaveBeenCalled();
       expect(ruleService.checkDeleteThreshold).toHaveBeenCalledWith(deviceId, scope, query.metricName);
       expect(redisService.del).toHaveBeenCalledWith(RedisKey.attributeLimit(deviceId, scope));
+    });
+
+    it('should publish WS message with DELETE action and existing keys', async () => {
+      mockQueryBuilder({ getRawMany: [{ key: 'temp' }] });
+      attributeRepository.delete.mockResolvedValue({ affected: 1 });
+
+      await service.deleteAttribute(query, mockJwtPayload, deviceId, scope);
+
+      const [, , wsMessage] = mockPublishWebsocketMessage.mock.calls[0];
+      expect(wsMessage.payload).toEqual(
+        expect.objectContaining({
+          deviceId,
+          scope,
+          action: 'DELETE',
+          data: ['temp'],
+        }),
+      );
     });
 
     it('should return false when delete affected 0 rows', async () => {
@@ -596,6 +643,17 @@ describe('AttributeService', () => {
       const result = await service.compareWithValue(deviceId, scope, 'temp', CompareOperatorEnum.LT, 20);
 
       expect(result).toBe(false);
+    });
+
+    it('should query attribute by deviceId, scope and key', async () => {
+      attributeRepository.findOne.mockResolvedValue({ value: 25 });
+      mockCompareTelemetryData.mockReturnValue(true);
+
+      await service.compareWithValue(deviceId, scope, 'temp', CompareOperatorEnum.GT, 20);
+
+      expect(attributeRepository.findOne).toHaveBeenCalledWith({
+        where: { deviceId, scope, key: 'temp' },
+      });
     });
   });
 });

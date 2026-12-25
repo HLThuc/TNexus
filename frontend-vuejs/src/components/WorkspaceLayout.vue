@@ -161,6 +161,18 @@ function navigateToSettings(): void {
           </svg>
           <span>Users</span>
         </RouterLink>
+        <RouterLink
+          class="nav-link"
+          :class="{ 'nav-link--active': route.name === 'mqtt-lab' }"
+          to="/mqtt-lab"
+          aria-label="MQTT Lab"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M5 8.5a10 10 0 0 1 14 0M8 11.5a5.8 5.8 0 0 1 8 0M10.8 14.4a1.8 1.8 0 0 1 2.4 0M12 18h.01" />
+          </svg>
+          <span>MQTT Lab</span>
+          <span v-if="route.name === 'mqtt-lab'" class="nav-indicator" aria-hidden="true"></span>
+        </RouterLink>
       </nav>
       <div class="sidebar-settings-wrap">
         <RouterLink

@@ -2,6 +2,7 @@ import DashboardView from '@/views/DashboardView.vue'
 import DevicesView from '@/views/DevicesView.vue'
 import ForgotPasswordView from '@/views/ForgotPasswordView.vue'
 import LoginView from '@/views/LoginView.vue'
+import MqttLabView from '@/views/MqttLabView.vue'
 import RegisterView from '@/views/RegisterView.vue'
 import ResetPasswordView from '@/views/ResetPasswordView.vue'
 import RuleDetailView from '@/views/RuleDetailView.vue'
@@ -72,6 +73,12 @@ const router = createRouter({
       name: 'users',
       component: UsersView,
       meta: { title: 'Users' },
+    },
+    {
+      path: '/mqtt-lab',
+      name: 'mqtt-lab',
+      component: MqttLabView,
+      meta: { title: 'MQTT Lab' },
     },
     {
       path: '/settings',

@@ -10,7 +10,7 @@ type SubscriptionType = 'attributes/downstream' | 'rpc/oneway/request/+' | 'rpc/
 type LogEntry = { id: number; time: string; topic: string; payload: string; kind: string }
 type PendingRequest = { timer: number; scope: 'client' | 'shared' }
 
-const brokerUrl = ref(import.meta.env.VITE_MQTT_WS_URL || 'wss://mqtt.thuchl.io.vn')
+const brokerUrl = ref(import.meta.env.VITE_MQTT_WS_URL || 'wss://mqtt.thuchl.io.vn:9001')
 const deviceToken = ref('')
 const password = '1'
 const keepAlive = ref(60)

@@ -197,7 +197,8 @@ services:
       - 1883
       - 9001
     ports:
-      - "8883:8883"
+      - "${MQTT_TCP_PORT:-8883}:8883"
+      - "${MQTT_OVER_WS_PORT:-9001}:9001"
     volumes:
       - ./mosquitto/certs:/mosquitto/certs:ro
       - ./mosquitto/configs/prod/mosquitto.conf:/mosquitto/config/mosquitto.conf

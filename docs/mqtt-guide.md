@@ -24,6 +24,20 @@ v1/devices/:deviceToken/:scope
 
 The effective topics a client may publish or subscribe to depend on its backend-authorized MQTT ACL. The topic prefix alone does not grant access.
 
+## Subscribe-able topics
+
+Device clients can subscribe to these topics when their token matches the MQTT username and client ID, and the broker ACL authorizes the requested operation:
+
+| Topic                                           | Purpose                                |
+| ----------------------------------------------- | -------------------------------------- |
+| `v1/devices/:deviceToken/attributes/downstream` | Receive downstream attribute messages. |
+| `v1/devices/:deviceToken/rpc/oneway/request/+`  | Receive one-way RPC requests.          |
+| `v1/devices/:deviceToken/rpc/twoway/request/+`  | Receive two-way RPC requests.          |
+
+Attribute response topics are omitted because they are intended for one-time subscriptions matching an individual request ID, rather than standing subscriptions.
+
+The backend service also subscribes internally to telemetry, attribute, two-way RPC response, and device-status response topics. Those subscriptions are for backend processing and are not device-client topics.
+
 ## Telemetry ingestion
 
 Publish a JSON object to:
